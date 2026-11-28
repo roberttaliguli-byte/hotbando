@@ -27,11 +27,11 @@ router.get('/payments/ledger', async (req, res) => {
     const { business_id, partner_id, status, type, from, to } = req.query;
     const { clause, params } = getFilterClause({ business_id, partner_id, status, type, from, to });
     const [rows] = await db.execute(
-      `SELECT * FROM payments WHERE 1=1 ${clause} ORDER BY created_at DESC LIMIT 1000`,
+      `SELECT * FROM payment_ledger WHERE 1=1 ${clause} ORDER BY created_at DESC LIMIT 1000`,
       params
     );
     const [totals] = await db.execute(
-      `SELECT type, status, currency, COUNT(*) as count, COALESCE(SUM(amount),0) as total FROM payments WHERE 1=1 ${clause} GROUP BY type, status, currency`,
+      `SELECT type, status, currency, COUNT(*) as count, COALESCE(SUM(amount),0) as total FROM payment_ledger WHERE 1=1 ${clause} GROUP BY type, status, currency`,
       params
     );
     res.json({ success: true, payments: rows, totals });

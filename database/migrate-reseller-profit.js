@@ -44,6 +44,7 @@ async function main() {
         metadata JSON NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_ledger_clickpesa_transaction (clickpesa_transaction_id),
         INDEX idx_ledger_customer (customer_id),
         INDEX idx_ledger_order (order_reference),
         INDEX idx_ledger_created (created_at)
