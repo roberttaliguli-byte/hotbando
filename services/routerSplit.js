@@ -1,7 +1,7 @@
 'use strict';
 // Splits a router-attributed package sale between HQ, an equipment partner (repayment) and the reseller.
-// Runs inside the payment fulfillment transaction. A failure rolls back to a savepoint and is reported
-// to the caller, so a customer's payment is never blocked by a split problem.
+// Runs inside the payment fulfillment transaction. A failure aborts the whole
+// fulfillment so the payment is not marked complete without its financial split.
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const clampPct = (v) => Math.min(100, Math.max(0, Number(v) || 0));
@@ -19,7 +19,7 @@ function computeSplit(gross, hqPercent, repaymentPercent = 0, outstanding = 0) {
 }
 
 async function recordRouterSplit(executor, conn, p) {
-  const { orderReference, purpose, routerId, amount, currency, customerId } = p;
+  const { orderReference, purpose, routerId, amount, currency, customerId, ownershipSnapshot } = p;
   if (purpose !== 'package_purchase' || !routerId || routerId === 'null' || !(Number(amount) > 0)) {
     return { skipped: 'not_router_sale' };
   }
@@ -29,11 +29,22 @@ async function recordRouterSplit(executor, conn, p) {
     const [dup] = await executor.execute('SELECT id FROM router_sales WHERE order_reference = ? LIMIT 1', [orderReference]);
     if (dup.length) return { skipped: 'duplicate' };
 
-    const [asg] = await executor.execute(
-      'SELECT id, reseller_user_id, commission_percent FROM router_assignments WHERE router_id = ? AND unassigned_at IS NULL LIMIT 1',
-      [String(routerId)]
-    );
-    const a = asg[0] || null;
+    let a = null;
+    if (ownershipSnapshot && Object.prototype.hasOwnProperty.call(ownershipSnapshot, 'assignment_id')) {
+      if (ownershipSnapshot.assignment_id != null && ownershipSnapshot.reseller_user_id != null) {
+        a = {
+          id: ownershipSnapshot.assignment_id,
+          reseller_user_id: ownershipSnapshot.reseller_user_id,
+          commission_percent: ownershipSnapshot.commission_percent,
+        };
+      }
+    } else {
+      const [asg] = await executor.execute(
+        'SELECT id, reseller_user_id, commission_percent FROM router_assignments WHERE router_id = ? AND unassigned_at IS NULL LIMIT 1',
+        [String(routerId)]
+      );
+      a = asg[0] || null;
+    }
 
     let fin = null;
     if (a) {
@@ -74,8 +85,8 @@ async function recordRouterSplit(executor, conn, p) {
         );
         if (fin.router_id) {
           await executor.execute(
-            'UPDATE router_assignments SET commission_percent = ? WHERE router_id = ? AND unassigned_at IS NULL',
-            [clampPct(fin.maintenance_percent), String(fin.router_id)]
+            'UPDATE router_assignments SET commission_percent = ? WHERE id = ? AND unassigned_at IS NULL',
+            [clampPct(fin.maintenance_percent), a.id]
           );
         } else {
           await executor.execute(

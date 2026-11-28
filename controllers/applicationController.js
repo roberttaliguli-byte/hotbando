@@ -3,6 +3,9 @@ const logger = require('../utils/logger');
 const clickpesa = require('../utils/clickpesa');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { recordProviderStatus } = require('../utils/paymentState');
+const { createApplicationAccount } = require('../services/applicationFulfillment');
+const { processAndActivate } = require('./clickpesaController');
 
 const APPLICATION_FEES = {
   franchise_owner: 50000,
@@ -106,6 +109,11 @@ exports.submitApplication = async (req, res) => {
       [orderRef, null, receiptTokenHash, fee, normalizedPhone, 'application_fee', payResult.status || 'PROCESSING',
        JSON.stringify({ application_id: applicationId, role })]
     );
+    await db.execute(
+      `INSERT IGNORE INTO payment_reconciliation (order_reference, state, next_attempt_at)
+       VALUES (?, 'pending', DATE_ADD(NOW(), INTERVAL 30 SECOND))`,
+      [orderRef]
+    );
 
     res.json({
       success: true,
@@ -137,18 +145,26 @@ exports.checkApplicationStatus = async (req, res) => {
       const paymentData = Array.isArray(txResult) ? txResult[0] : txResult;
       const newStatus = paymentData?.status || 'UNKNOWN';
 
-      await db.execute('UPDATE clickpesa_transactions SET status = ?, clickpesa_response = ? WHERE order_reference = ?',
-        [newStatus, JSON.stringify(txResult), app.order_reference]);
+      const stateResult = await recordProviderStatus(
+        db, app.order_reference, newStatus, txResult,
+        paymentData?.paymentReference || paymentData?.providerRef || paymentData?.id || null
+      );
+      if (stateResult.conflict) {
+        return res.json({ success: true, status: stateResult.status, reconciliation_required: true });
+      }
 
       if (newStatus === 'SUCCESS' || newStatus === 'SETTLED') {
-        await db.execute('UPDATE applications SET status = "payment_made" WHERE id = ?', [applicationId]);
-
-        await createAccount(app);
+        await processAndActivate(app.order_reference, paymentData);
 
         return res.json({ success: true, status: 'approved', message: 'Malipo yamekamilika! Akaunti yako imeundwa.' });
       }
 
       if (newStatus === 'FAILED') {
+        await db.execute(
+          `UPDATE payment_reconciliation SET state = 'completed', next_attempt_at = NULL,
+              locked_by = NULL, locked_until = NULL WHERE order_reference = ?`,
+          [app.order_reference]
+        );
         await db.execute('UPDATE applications SET status = "payment_failed" WHERE id = ?', [applicationId]);
         return res.json({ success: false, status: 'payment_failed', message: 'Malipo yameshindikana' });
       }
@@ -199,35 +215,9 @@ exports.updateApplication = async (req, res) => {
 };
 
 async function createAccount(app) {
-  try {
-    const [existing] = await db.execute('SELECT id FROM users WHERE phone_number = ?', [app.phone]);
-    if (existing.length) {
-      await db.execute('UPDATE users SET role = ?, is_active = 1 WHERE id = ?', [app.role, existing[0].id]);
-      return existing[0].id;
-    }
-
-    const email = app.email || `${app.phone}@hotbando.co.tz`;
-    const [result] = await db.execute(
-      `INSERT INTO users (name, email, phone_number, password, role, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, NOW())`,
-      [app.name, email, app.phone, app.password_hash, app.role]
-    );
-
-    const userId = result.insertId;
-
-    await db.execute(
-      'INSERT INTO wallets (user_id, balance, total_deposited, created_at) VALUES (?, 0, 0, NOW())',
-      [userId]
-    );
-
-    await db.execute('UPDATE applications SET user_id = ?, status = "approved" WHERE id = ?', [userId, app.id]);
-
-    logger.info(`New ${app.role} account created from application #${app.id}: ${app.name}`);
-    return userId;
-  } catch (error) {
-    logger.error('Create account error', { error: error.message, applicationId: app.id });
-    return null;
-  }
+  const userId = await createApplicationAccount(db, app);
+  logger.info(`New ${app.role} account created from application #${app.id}: ${app.name}`);
+  return userId;
 }
 
 function getDescription(role) {

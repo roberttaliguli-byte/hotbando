@@ -3,10 +3,14 @@ jest.mock('../utils/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: j
 jest.mock('../utils/packageEntitlement', () => ({ extendUserPackage: jest.fn() }));
 jest.mock('../services/routerSplit', () => ({ recordRouterSplit: jest.fn().mockResolvedValue({ skipped: 'not_router_sale' }) }));
 jest.mock('../utils/pendingGrants', () => ({ createGiftGrant: jest.fn() }));
+jest.mock('../services/applicationFulfillment', () => ({ fulfillApplicationFee: jest.fn() }));
 
 const db = require('../config/database');
 const { recordRouterSplit } = require('../services/routerSplit');
 const { fulfillOrder } = require('../services/paymentFulfillment');
+const { extendUserPackage } = require('../utils/packageEntitlement');
+const { createGiftGrant } = require('../utils/pendingGrants');
+const { fulfillApplicationFee } = require('../services/applicationFulfillment');
 
 const goodEvidence = {
   amount: 250,
@@ -17,17 +21,20 @@ const goodEvidence = {
   providerRef: 'provider-77'
 };
 
-function database({ ledgerInsertError = null, processed = 0, ledgerRows = [] } = {}) {
+function database({
+  ledgerInsertError = null, processed = 0, ledgerRows = [], purpose = 'wallet_topup',
+  userId = 7, extraData = '{}', packageRows = [{ id: 4, duration_hours: 24 }], userRows = [{ id: 7 }],
+} = {}) {
   const tx = {
     id: 77,
     order_reference: 'CP-77',
     processed,
     status: 'SUCCESS',
-    purpose: 'other',
-    user_id: 7,
+    purpose,
+    user_id: userId,
     phone: '0712345678',
     amount: '250.00',
-    extra_data: '{}',
+    extra_data: typeof extraData === 'string' ? extraData : JSON.stringify(extraData),
     clickpesa_id: 'provider-77'
   };
   const ledger = ledgerRows;
@@ -38,6 +45,12 @@ function database({ ledgerInsertError = null, processed = 0, ledgerRows = [] } =
     release: jest.fn(),
     execute: jest.fn(async (sql, params = []) => {
       if (sql.includes('SELECT * FROM clickpesa_transactions')) return [[tx]];
+      if (sql.includes('SELECT * FROM packages')) return [packageRows];
+      if (sql.includes('SELECT id FROM packages')) return [packageRows.map(({ id }) => ({ id }))];
+      if (sql.includes('SELECT * FROM users')) return [userRows];
+      if (sql.includes('SELECT id FROM users')) return [userRows];
+      if (sql.includes('SELECT id FROM users WHERE id = ? AND role')) return [userRows];
+      if (sql.includes('SELECT id, balance FROM wallets')) return [[{ id: 3, balance: '0.00' }]];
       if (sql.includes('SELECT id, business_id, partner_id')) return [ledger];
       if (sql.includes('INSERT INTO payment_ledger')) {
         if (ledgerInsertError) throw ledgerInsertError;
@@ -63,11 +76,93 @@ function database({ ledgerInsertError = null, processed = 0, ledgerRows = [] } =
 describe('ClickPesa payment ledger and recovery', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  test('valid package purchase activates and persists entitlement before processing', async () => {
+    const state = database({ purpose: 'package_purchase', extraData: { package_id: 4 } });
+    extendUserPackage.mockResolvedValueOnce({ usageUntil: new Date(Date.now() + 86400000) });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual({
+      activated: true,
+      message: expect.any(String),
+    });
+    expect(extendUserPackage).toHaveBeenCalledWith(state.conn, 7, { id: 4, duration_hours: 24 });
+    expect(state.conn.execute.mock.calls.some(([sql]) => sql.includes('INSERT INTO payments'))).toBe(true);
+    expect(state.tx.processed).toBe(1);
+    expect(state.conn.commit).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['missing package identifier', { purpose: 'package_purchase', extraData: {} }, 'no package identifier'],
+    ['missing package row', { purpose: 'package_purchase', extraData: { package_id: 4 }, packageRows: [] }, 'does not exist'],
+    ['missing customer row', { purpose: 'package_purchase', extraData: { package_id: 4 }, userRows: [] }, 'does not exist'],
+    ['unknown purpose', { purpose: 'gift_purchase' }, 'Unsupported ClickPesa payment purpose'],
+  ])('rolls back when fulfillment has %s', async (_name, options, error) => {
+    const state = database(options);
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).rejects.toThrow(error);
+    expect(state.tx.processed).toBe(0);
+    expect(state.ledger).toHaveLength(0);
+    expect(state.conn.rollback).toHaveBeenCalledTimes(1);
+    expect(state.conn.commit).not.toHaveBeenCalled();
+  });
+
+  test('gift fulfillment grants the recipient without activating the buyer', async () => {
+    const state = database({
+      purpose: 'package_purchase',
+      extraData: { package_id: 4, gift: true, recipient_user_id: 9 },
+    });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual({
+      gifted: true,
+      message: expect.any(String),
+    });
+    expect(createGiftGrant).toHaveBeenCalledWith(state.conn, 9, 4, 'CP-77', '0712345678');
+    expect(extendUserPackage).not.toHaveBeenCalled();
+  });
+
+  test('gift purchase for an unregistered recipient creates one voucher and does not activate the buyer', async () => {
+    const state = database({
+      purpose: 'package_purchase',
+      extraData: { package_id: 4, gift: true, recipient_phone: '255700000000', recipient_user_id: null },
+    });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    const result = await fulfillOrder('CP-77', goodEvidence);
+    expect(result.voucher).toMatch(/^HB-/);
+    expect(state.conn.execute.mock.calls.some(([sql]) => sql.includes('INSERT INTO vouchers'))).toBe(true);
+    expect(extendUserPackage).not.toHaveBeenCalled();
+    expect(state.tx.processed).toBe(1);
+  });
+
+  test('application fee is processed only after account fulfillment succeeds', async () => {
+    const state = database({ purpose: 'application_fee', extraData: { application_id: 18, role: 'reseller' }, userId: null });
+    fulfillApplicationFee.mockResolvedValueOnce({ applicationId: 18, userId: 21 });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual(expect.objectContaining({ applicationId: 18 }));
+    expect(fulfillApplicationFee).toHaveBeenCalledWith(state.conn, 'CP-77', expect.objectContaining({ application_id: 18 }));
+    expect(state.tx.processed).toBe(1);
+    expect(state.ledger).toHaveLength(1);
+  });
+
+  test('application account failure rolls the payment and ledger back for retry', async () => {
+    const state = database({ purpose: 'application_fee', extraData: { application_id: 18 }, userId: null });
+    fulfillApplicationFee.mockRejectedValueOnce(new Error('application account write failed'));
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).rejects.toThrow('application account write failed');
+    expect(state.tx.processed).toBe(0);
+    expect(state.ledger).toHaveLength(0);
+    expect(state.conn.rollback).toHaveBeenCalledTimes(1);
+  });
+
   test('writes a single ledger payment within the fulfillment transaction', async () => {
     const state = database();
     db.getConnection.mockResolvedValue(state.conn);
 
-    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual({});
+    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual({ message: 'Salio limeongezwa!' });
 
     expect(state.ledger).toHaveLength(1);
     expect(state.ledger[0]).toEqual(expect.objectContaining({
@@ -128,6 +223,28 @@ describe('ClickPesa payment ledger and recovery', () => {
     db.getConnection.mockResolvedValue(state.conn);
 
     await expect(fulfillOrder('CP-77', goodEvidence)).rejects.toThrow('Payment ledger conflict');
+    expect(state.conn.rollback).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not invalidate an existing historical ledger attribution after router ownership changes', async () => {
+    const state = database({ processed: 1, extraData: { router_id: 'router-1' }, ledgerRows: [{
+      id: 88, business_id: null, partner_id: 55, customer_id: 7,
+      order_reference: 'CP-77', clickpesa_transaction_id: 77, type: 'payment',
+      amount: '250.00', currency: 'TZS', status: 'completed', provider: 'clickpesa',
+      provider_ref: 'provider-77', description: 'wallet_topup', metadata: '{"customer_phone":"255712345678"}'
+    }] });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).resolves.toEqual({ alreadyProcessed: true });
+    expect(state.conn.rollback).not.toHaveBeenCalled();
+  });
+
+  test('does not fabricate a missing historical ledger owner when no snapshot exists', async () => {
+    const state = database({ processed: 1, extraData: { router_id: 'router-1' } });
+    db.getConnection.mockResolvedValue(state.conn);
+
+    await expect(fulfillOrder('CP-77', goodEvidence)).rejects.toThrow('historical router ownership snapshot');
+    expect(state.ledger).toHaveLength(0);
     expect(state.conn.rollback).toHaveBeenCalledTimes(1);
   });
 

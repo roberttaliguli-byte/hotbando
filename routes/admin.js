@@ -65,6 +65,27 @@ router.get('/payments/webhook-events', async (req, res) => {
   }
 });
 
+router.get('/payments/reconciliation', async (req, res) => {
+  try {
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const [orders] = await db.execute(
+      `SELECT r.order_reference, r.state, r.attempt_count, r.last_attempt_at,
+              r.next_attempt_at, r.last_error, t.status AS provider_status,
+              t.purpose, t.amount, t.processed
+         FROM payment_reconciliation r
+         JOIN clickpesa_transactions t ON t.order_reference = r.order_reference
+        WHERE r.state IN ('pending','processing','manual_review')
+        ORDER BY CASE r.state WHEN 'manual_review' THEN 0 ELSE 1 END,
+                 r.updated_at DESC
+        LIMIT ${limit}`
+    );
+    res.json({ success: true, orders });
+  } catch (error) {
+    console.error('Payment reconciliation visibility error:', error);
+    res.status(500).json({ success: false, error: 'Failed to load payment reconciliation queue' });
+  }
+});
+
 // Unified payment and wallet ledger consumed by the Vue Payments page.
 const ledgerSql = `
   SELECT CONCAT('payment-', p.id) AS id, p.created_at,

@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { extendUserPackage } = require('../utils/packageEntitlement');
 const { recordRouterSplit } = require('./routerSplit');
 const { createGiftGrant } = require('../utils/pendingGrants');
+const { fulfillApplicationFee } = require('./applicationFulfillment');
 
 async function notifyGiftRecipient(executor, recipientUserId, amount) {
   await executor.execute(
@@ -49,7 +50,11 @@ function validatePaymentEvidence(tx, orderReference, evidence, extra) {
 async function recordPaymentLedger(executor, { tx, orderReference, providerRef, purpose, userId, extra, currency, customerPhone }) {
   const businessId = null; // No canonical business entity is defined in schema.sql.
   let partnerId = null;
-  if (extra.router_id) {
+  const hasOwnershipSnapshot = !!extra.ownership_snapshot
+    && Object.prototype.hasOwnProperty.call(extra.ownership_snapshot, 'partner_id');
+  if (hasOwnershipSnapshot) {
+    partnerId = extra.ownership_snapshot.partner_id == null ? null : Number(extra.ownership_snapshot.partner_id);
+  } else if (extra.router_id) {
     const [routers] = await executor.execute(
       `SELECT l.franchise_owner_id
        FROM mikrotiks m LEFT JOIN locations l ON l.id = m.location_id
@@ -64,6 +69,9 @@ async function recordPaymentLedger(executor, { tx, orderReference, providerRef, 
        FROM payment_ledger WHERE clickpesa_transaction_id = ? FOR UPDATE`,
     [tx.id]
   );
+  if (!existing.length && tx.processed && extra.router_id && !hasOwnershipSnapshot) {
+    throw new Error(`Cannot reconstruct ClickPesa transaction ${tx.id} without its historical router ownership snapshot`);
+  }
   if (existing.length) {
     const ledger = existing[0];
     const expectedRef = providerRef || tx.clickpesa_id || null;
@@ -75,7 +83,8 @@ async function recordPaymentLedger(executor, { tx, orderReference, providerRef, 
     if (String(ledger.order_reference) !== String(orderReference)
         || Number(ledger.clickpesa_transaction_id) !== Number(tx.id)
         || (ledger.business_id == null ? null : Number(ledger.business_id)) !== businessId
-        || (ledger.partner_id == null ? null : Number(ledger.partner_id)) !== (partnerId == null ? null : Number(partnerId))
+        || (hasOwnershipSnapshot
+          && (ledger.partner_id == null ? null : Number(ledger.partner_id)) !== (partnerId == null ? null : Number(partnerId)))
         || (ledger.customer_id == null ? null : Number(ledger.customer_id)) !== (userId == null ? null : Number(userId))
         || String(ledger.type).toLowerCase() !== 'payment'
         || Math.abs(Number(ledger.amount) - Number(tx.amount)) > 0.01
@@ -145,11 +154,13 @@ function generateVoucherCode() {
 
 async function activatePackage(userId, packageId, amount, extraData = {}, conn = null) {
   const executor = conn || db;
+  if (!userId) throw new Error('Package purchase has no customer');
+  if (!packageId) throw new Error('Package purchase has no package identifier');
   const [packages] = await executor.execute('SELECT * FROM packages WHERE id = ?', [packageId]);
-  if (!packages.length) return;
+  if (!packages.length) throw new Error(`Package ${packageId} does not exist`);
   const pkg = packages[0];
-  const [users] = await executor.execute('SELECT * FROM users WHERE id = ?', [userId]);
-  if (!users.length) return;
+  const [users] = await executor.execute('SELECT * FROM users WHERE id = ? FOR UPDATE', [userId]);
+  if (!users.length) throw new Error(`Customer ${userId} does not exist`);
   const user = users[0];
   const now = new Date();
   const { usageUntil: newUsageUntil } = await extendUserPackage(executor, userId, pkg);
@@ -180,6 +191,8 @@ async function activatePackage(userId, packageId, amount, extraData = {}, conn =
 }
 
 async function creditWallet(userId, amount, orderReference, description, executor) {
+  const [users] = await executor.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+  if (!users.length) throw new Error(`Payment wallet owner ${userId} does not exist`);
   // A wallet is created on first deposit; locking the row serializes concurrent credits.
   await executor.execute(
     'INSERT INTO wallets (user_id, balance, total_deposited) VALUES (?, 0, 0) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
@@ -216,6 +229,10 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   const { expectedCurrency, customerPhone } = validatePaymentEvidence(tx, orderReference, {
     providerStatus, amount, currency, providerOrderReference, providerPhone
   }, extra);
+  const supportedPurposes = new Set(['package_purchase', 'wallet_topup', 'reseller_topup', 'sponsor_deposit', 'application_fee']);
+  if (!supportedPurposes.has(String(purpose || '').toLowerCase())) {
+    throw new Error(`Unsupported ClickPesa payment purpose: ${purpose || '(missing)'}`);
+  }
   if (tx.processed) {
     if (!['SUCCESS', 'SETTLED', 'COMPLETED'].includes(String(tx.status || '').toUpperCase())) {
       throw new Error(`Processed ClickPesa transaction ${tx.id} has a non-success status`);
@@ -239,11 +256,21 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   } else if (purpose === 'package_purchase' && userId) {
     const packageId = extra.package_id;
     const isGift = extra.gift;
+    if (!packageId) throw new Error('Package purchase has no package identifier');
     if (isGift && extra.recipient_user_id) {
+      const [recipients] = await executor.execute(
+        "SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1 FOR UPDATE",
+        [extra.recipient_user_id]
+      );
+      if (!recipients.length) throw new Error(`Gift recipient ${extra.recipient_user_id} does not exist or is inactive`);
+      const [packages] = await executor.execute('SELECT id FROM packages WHERE id = ?', [packageId]);
+      if (!packages.length) throw new Error(`Package ${packageId} does not exist`);
       await createGiftGrant(executor, extra.recipient_user_id, packageId, orderReference, tx.phone || null);
       await notifyGiftRecipient(executor, extra.recipient_user_id, tx.amount);
       result = { gifted: true, message: 'Kifurushi kimetumwa kwa mpokeaji. Kitaanza kuhesabu mara atakapounganishwa WiFi ya HotBando.' };
     } else if (isGift) {
+      const [packages] = await executor.execute('SELECT id FROM packages WHERE id = ?', [packageId]);
+      if (!packages.length) throw new Error(`Package ${packageId} does not exist`);
       const voucherCode = generateVoucherCode();
       const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000);
       await executor.execute(
@@ -263,13 +290,25 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
       }
       result = { ...result, activated: true, message: 'Kifurushi chako kimewashwa. Unganisha tena au refresh Wi-Fi ili kuanza kutumia.' };
     }
+    if (!result.activated && !result.gifted && !result.voucher) {
+      throw new Error('Package purchase did not produce an activation, gift grant, or voucher');
+    }
   } else if (purpose === 'package_purchase' && extra.gift && !userId && extra.recipient_user_id && extra.package_id) {
+    const [recipients] = await executor.execute(
+      "SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1 FOR UPDATE",
+      [extra.recipient_user_id]
+    );
+    if (!recipients.length) throw new Error(`Gift recipient ${extra.recipient_user_id} does not exist or is inactive`);
+    const [packages] = await executor.execute('SELECT id FROM packages WHERE id = ?', [extra.package_id]);
+    if (!packages.length) throw new Error(`Package ${extra.package_id} does not exist`);
     await createGiftGrant(executor, extra.recipient_user_id, extra.package_id, orderReference, tx.phone || null);
     await notifyGiftRecipient(executor, extra.recipient_user_id, tx.amount);
     result = { gifted: true, message: 'Kifurushi kimetumwa kwa mpokeaji. Kitaanza kuhesabu mara atakapounganishwa WiFi ya HotBando.' };
   } else if (purpose === 'package_purchase' && extra.gift && !userId) {
     const packageId = extra.package_id;
     if (!packageId) throw new Error('Voucher purchase has no package');
+    const [packages] = await executor.execute('SELECT id FROM packages WHERE id = ?', [packageId]);
+    if (!packages.length) throw new Error(`Package ${packageId} does not exist`);
     const voucherCode = generateVoucherCode();
     const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000);
     await executor.execute(
@@ -288,11 +327,21 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   } else if (purpose === 'sponsor_deposit' && userId) {
     await creditWallet(userId, tx.amount, orderReference, 'Sponsor deposit via ClickPesa', executor);
     result = { message: 'Fedha zimeongezwa kwenye wallet!' };
+  } else if (purpose === 'application_fee') {
+    result = await fulfillApplicationFee(executor, orderReference, extra);
+  } else {
+    throw new Error(`ClickPesa payment purpose ${purpose} is missing its required customer or fulfillment data`);
   }
 
   // Update transaction
   await executor.execute('UPDATE clickpesa_transactions SET status = ?, processed = 1, clickpesa_id = COALESCE(?, clickpesa_id) WHERE order_reference = ?',
     ['SUCCESS', providerRef || null, orderReference]);
+  await executor.execute(
+    `UPDATE payment_reconciliation
+        SET state = 'completed', locked_by = NULL, locked_until = NULL, last_error = NULL
+      WHERE order_reference = ?`,
+    [orderReference]
+  );
 
   // Keep fulfillment and its auditable financial record atomic. A failed
   // ledger insert must abort the enclosing transaction and permit retry.
@@ -320,7 +369,8 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   // Commission, financing repayment and payment fulfillment commit together.
   // Any failure rolls back the order so the reconciler/webhook can retry.
   const split = await recordRouterSplit(executor, conn, {
-    orderReference, purpose, routerId: extra.router_id, amount: tx.amount, currency: orderCurrency, customerId: userId
+    orderReference, purpose, routerId: extra.router_id, amount: tx.amount, currency: orderCurrency, customerId: userId,
+    ownershipSnapshot: extra.ownership_snapshot
   });
   if (split && split.recorded) {
     logger.info('Router split recorded', { orderReference, router: extra.router_id, hq: split.hq, reseller: split.reseller });

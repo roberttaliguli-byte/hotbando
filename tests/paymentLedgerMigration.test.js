@@ -27,6 +27,30 @@ describe('payment ledger migration contracts', () => {
     expect(sql).toContain('payment_ledger');
   });
 
+  test('durable reconciliation schema matches the upgrade migration contract', () => {
+    const schema = fs.readFileSync(files[0], 'utf8').toLowerCase();
+    const migration = fs.readFileSync(path.join(__dirname, '../database/migrations/20261129_durable_payment_reconciliation.sql'), 'utf8').toLowerCase();
+    for (const fragment of [
+      "enum('pending','processing','manual_review','completed')",
+      'attempt_count', 'int unsigned', 'last_attempt_at', 'next_attempt_at',
+      'locked_by', 'locked_until', 'last_error', 'idx_payment_reconciliation_due',
+      'idx_payment_reconciliation_lock'
+    ]) {
+      expect(schema).toContain(fragment);
+      expect(migration).toContain(fragment);
+    }
+    expect(migration).toContain('insert ignore into payment_reconciliation');
+  });
+
+  test('application fulfillment table matches the fresh schema and upgrade migration', () => {
+    const schema = fs.readFileSync(files[0], 'utf8').toLowerCase();
+    const migration = fs.readFileSync(path.join(__dirname, '../database/migrations/20261129_application_fulfillment.sql'), 'utf8').toLowerCase();
+    for (const fragment of ['create table if not exists `applications`', '`password_hash`', '`order_reference`', '`user_id`', 'uniq_applications_order_reference']) {
+      expect(schema).toContain(fragment);
+      expect(migration).toContain(fragment);
+    }
+  });
+
   test('upgrade migration backfills only successful processed transactions idempotently', () => {
     const sql = fs.readFileSync(files[2], 'utf8').toLowerCase();
     expect(sql).toContain('where c.processed = 1');

@@ -13,7 +13,7 @@ function readEvidence(data, orderReference) {
   const amount = data.collectedAmount ?? data.paidAmount ?? data.totalAmount ?? data.amount;
   const currency = data.collectedCurrency || data.currency;
   const phone = data.phoneNumber || data.payerPhoneNumber || data.customerPhoneNumber || data.phone;
-  const providerOrderReference = data.orderReference || data.order_reference || data.merchantReference || orderReference;
+  const providerOrderReference = data.orderReference || data.order_reference || data.merchantReference || null;
   const providerRef = data.paymentReference || data.providerRef || data.providerReference || data.transactionId || data.id || null;
   return { status, amount, currency, phone, providerOrderReference, providerRef };
 }
@@ -32,7 +32,7 @@ async function resolvePaymentEvidence(orderReference, initialData) {
   if (!Number.isFinite(Number(evidence.amount)) || Number(evidence.amount) <= 0) {
     throw new Error('ClickPesa transaction has no valid settled amount');
   }
-  if (String(evidence.providerOrderReference) !== String(orderReference)) {
+  if (!evidence.providerOrderReference || String(evidence.providerOrderReference) !== String(orderReference)) {
     throw new Error('ClickPesa order reference mismatch');
   }
   if (typeof evidence.currency !== 'string' || !evidence.currency.trim()) {
