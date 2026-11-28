@@ -13,6 +13,48 @@ async function notifyGiftRecipient(executor, recipientUserId, amount) {
   );
 }
 
+async function recordPaymentLedger(executor, { tx, orderReference, providerRef, purpose, userId, extra, currency }) {
+  const [existing] = await executor.execute(
+    'SELECT id, order_reference, amount FROM payment_ledger WHERE clickpesa_transaction_id = ? FOR UPDATE',
+    [tx.id]
+  );
+  if (existing.length) {
+    const ledger = existing[0];
+    if (ledger.order_reference !== orderReference || Math.abs(Number(ledger.amount) - Number(tx.amount)) > 0.01) {
+      throw new Error(`Payment ledger conflict for ClickPesa transaction ${tx.id}`);
+    }
+    return ledger.id;
+  }
+
+  // There is no canonical business entity table in the current schema, so
+  // don't mislabel a location ID as a business ID.
+  const businessId = null;
+  let partnerId = null;
+  if (extra.router_id) {
+    // The canonical schema identifies routers by mikrotiks.router_id and
+    // associates them to a location and its franchise owner. The owner is
+    // the only supported partner attribution in the current schema.
+    const [routers] = await executor.execute(
+      `SELECT l.franchise_owner_id
+       FROM mikrotiks m LEFT JOIN locations l ON l.id = m.location_id
+       WHERE m.router_id = ? LIMIT 1`,
+      [String(extra.router_id)]
+    );
+    if (routers.length) {
+      partnerId = routers[0].franchise_owner_id;
+    }
+  }
+
+  const [result] = await executor.execute(
+    `INSERT INTO payment_ledger
+       (business_id, partner_id, customer_id, order_reference, clickpesa_transaction_id,
+        type, amount, currency, status, provider, provider_ref, description, metadata)
+     VALUES (?, ?, ?, ?, ?, 'payment', ?, ?, 'completed', 'clickpesa', ?, ?, ?)`,
+    [businessId, partnerId, userId, orderReference, tx.id, tx.amount, currency || 'TZS', providerRef || tx.clickpesa_id || null, purpose, JSON.stringify({ extra })]
+  );
+  return result.insertId;
+}
+
 // RouterOS auto-connect is best-effort and must never run inside an open DB
 // transaction. When a router is unreachable the password-retry loop inside
 // getRouterConnection can block for 20s+; holding a pooled connection (and
@@ -123,13 +165,15 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
     throw new Error('Order not found');
   }
   const tx = txRows[0];
-  if (tx.processed) {
-    return { alreadyProcessed: true };
-  }
-
   const purpose = tx.purpose;
   const userId = tx.user_id;
   const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
+  if (tx.processed) {
+    await recordPaymentLedger(executor, {
+      tx, orderReference, providerRef, purpose, userId, extra, currency: currency || tx.currency || 'TZS'
+    });
+    return { alreadyProcessed: true };
+  }
 
   // The package/wallet value stays at the order amount. ClickPesa adds the
   // disclosed mobile-money fee to the payer's total, so accept either amount.
@@ -208,6 +252,12 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   await executor.execute('UPDATE clickpesa_transactions SET status = ?, processed = 1, clickpesa_id = COALESCE(?, clickpesa_id) WHERE order_reference = ?',
     ['SUCCESS', providerRef || null, orderReference]);
 
+  // Keep fulfillment and its auditable financial record atomic. A failed
+  // ledger insert must abort the enclosing transaction and permit retry.
+  await recordPaymentLedger(executor, {
+    tx, orderReference, providerRef, purpose, userId, extra, currency: orderCurrency
+  });
+
   if (userId) {
     const isGift = purpose === 'package_purchase' && !!extra.gift;
     const title = result.gifted ? 'Zawadi imetumwa' : isGift ? 'Vocha yako iko tayari' : 'Malipo yamefanikiwa';
@@ -236,26 +286,6 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   } catch (e) {
     if (e && e.code === 'ER_LOCK_DEADLOCK') throw e;
     logger.error('Router split failed (payment still fulfilled)', { orderReference, error: e.message });
-  }
-
-  // Record in payments ledger
-  try {
-    let businessId = null;
-    let partnerId = null;
-    if (userId && extra.router_id) {
-      const [routers] = await executor.execute('SELECT business_id, partner_id FROM routers WHERE id = ?', [extra.router_id]);
-      if (routers.length) {
-        businessId = routers[0].business_id;
-        partnerId = routers[0].partner_id;
-      }
-    }
-    await executor.execute(
-      `INSERT INTO payment_ledger (business_id, partner_id, customer_id, order_reference, clickpesa_transaction_id, type, amount, currency, status, provider, provider_ref, description, metadata)
-       VALUES (?, ?, ?, ?, ?, 'payment', ?, ?, 'completed', 'clickpesa', ?, ?, ?)`,
-      [businessId, partnerId, userId, orderReference, tx.id, tx.amount, orderCurrency, providerRef || null, purpose, JSON.stringify({ extra })]
-    );
-  } catch (e) {
-    logger.warn('Failed to insert into payments ledger', { error: e.message });
   }
 
   // Gift purchases carry their voucher code for display to the buyer.
