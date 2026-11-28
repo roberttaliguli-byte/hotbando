@@ -6,8 +6,10 @@ jest.mock('../config/database', () => ({
     execute: jest.fn(async () => [[]]),
     query: jest.fn(async () => [[]])
 }));
+jest.mock('node-routeros', () => ({ RouterOSAPI: jest.fn() }));
 
 const db = require('../config/database');
+const { RouterOSAPI } = require('node-routeros');
 const detector = require('../utils/mikrotikDetector');
 
 afterEach(() => {
@@ -17,15 +19,15 @@ afterEach(() => {
 });
 
 describe('probeMikrotik', () => {
-    test('finds working credentials on api-ssl (8729)', async () => {
+    test('uses only explicitly supplied credentials on api-ssl (8729)', async () => {
         jest.spyOn(detector, 'verifyMikrotik').mockImplementation(async (ip, port, user, password) => {
-            if (port === 8729 && password === 'admin') {
+            if (port === 8729 && password === 'explicit-password') {
                 return { isMikrotik: true, identity: 'Site-A', model: 'hAP', firmware: '7.15' };
             }
             return { isMikrotik: true, authFailed: true };
         });
 
-        const result = await detector.probeMikrotik('10.7.0.9', 'admin', '');
+        const result = await detector.probeMikrotik('10.7.0.9', 'router-admin', 'explicit-password');
 
         expect(result.isMikrotik).toBe(true);
         expect(result.authFailed).toBeUndefined();
@@ -33,9 +35,10 @@ describe('probeMikrotik', () => {
         expect(result.credentialsFound).toBe(true);
         expect(result.identity).toBe('Site-A');
         expect(result.password).toBeUndefined();
+        expect(detector.verifyMikrotik).toHaveBeenCalledTimes(2);
     });
 
-    test('reports an auth failure instead of "not a MikroTik"', async () => {
+    test('reports auth failure without trying factory/default passwords', async () => {
         jest.spyOn(detector, 'verifyMikrotik').mockResolvedValue({ isMikrotik: true, authFailed: true });
 
         const result = await detector.probeMikrotik('192.168.88.1');
@@ -43,6 +46,26 @@ describe('probeMikrotik', () => {
         expect(result.isMikrotik).toBe(true);
         expect(result.authFailed).toBe(true);
         expect(result.portsTried).toEqual([8728, 8729]);
+        expect(detector.verifyMikrotik).toHaveBeenCalledTimes(2);
+    });
+
+    test('API-SSL probing requires certificate verification', async () => {
+        const connection = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            write: jest.fn(async (path) => path === '/system/identity/print'
+                ? [{ name: 'Site-A' }]
+                : [{ 'board-name': 'hAP', version: '7.15', uptime: '1d' }]),
+            close: jest.fn()
+        };
+        RouterOSAPI.mockImplementation(() => connection);
+
+        const result = await detector.verifyMikrotik('10.7.0.9', 8729, 'router-admin', 'provided-password');
+
+        expect(result.isMikrotik).toBe(true);
+        expect(RouterOSAPI).toHaveBeenCalledWith(expect.objectContaining({
+            port: 8729,
+            tls: { rejectUnauthorized: true }
+        }));
     });
 });
 

@@ -69,7 +69,7 @@
               <i class="fas mr-1" :class="autoDetecting ? 'fa-spinner fa-spin' : 'fa-radar'"></i>
               {{ autoDetecting ? 'Detecting...' : 'Auto-Detect Router' }}
             </button>
-            <button v-if="detectResult?.isMikrotik && !detectResult?.inDatabase" @click="quickConfigure()" :disabled="configRunning" class="btn btn-secondary">
+            <button v-if="detectResult?.isMikrotik && !detectResult?.authFailed && !detectResult?.inDatabase" @click="quickConfigure()" :disabled="configRunning" class="btn btn-secondary">
               <i class="fas mr-1" :class="configRunning ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>
               {{ configRunning ? 'Configuring...' : 'Auto-Configure Now' }}
             </button>
@@ -77,19 +77,19 @@
           <div v-if="detectResult" class="p-4 rounded-xl space-y-2" :style="detectResult.isMikrotik ? 'background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.2)' : 'background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2)'">
             <p v-if="detectResult.isMikrotik" class="text-sm font-medium" style="color: #34d399"><i class="fas fa-check-circle mr-1"></i> MikroTik Detected ({{ detectForm.ip }})</p>
             <p v-else class="text-sm font-medium" style="color: #f87171"><i class="fas fa-times-circle mr-1"></i> {{ detectResult.message || 'Not a MikroTik device' }}</p>
+            <p v-if="detectResult.isMikrotik && detectResult.authFailed" class="text-xs mt-2" style="color: #fbbf24">
+              RouterOS responded, but the supplied credentials were rejected. Enter valid router API credentials and verify again.
+            </p>
             <div v-if="detectResult.isMikrotik" class="grid grid-cols-2 gap-2 mt-2">
               <div class="text-xs"><span style="color: #6b7280">Identity:</span> <span class="text-white font-medium">{{ detectResult.identity }}</span></div>
               <div class="text-xs"><span style="color: #6b7280">Model:</span> <span class="text-white font-medium">{{ detectResult.model }}</span></div>
               <div class="text-xs"><span style="color: #6b7280">Firmware:</span> <span class="text-white font-medium">{{ detectResult.firmware }}</span></div>
               <div class="text-xs"><span style="color: #6b7280">In DB:</span> <span :class="detectResult.inDatabase ? 'text-yellow-400' : 'text-green-400'">{{ detectResult.inDatabase ? 'Yes' : 'No' }}</span></div>
             </div>
-            <p v-if="detectResult.credentialsAuto" class="text-xs mt-2" style="color: #FF7A30">
-              <i class="fas fa-key mr-1"></i> Default credentials detected automatically — no password needed
-            </p>
             <button v-if="detectResult.useSiteSetup || (!detectResult.isMikrotik && detectResult.message)" @click="activeTab = 'sitesetup'" class="btn btn-primary btn-sm w-full mt-2">
               <i class="fas fa-location-dot mr-1"></i> Open Site Setup
             </button>
-            <button v-if="detectResult.isMikrotik && !detectResult.inDatabase" @click="activeTab = 'configure'" class="btn btn-secondary btn-sm w-full mt-2">
+            <button v-if="detectResult.isMikrotik && !detectResult.authFailed && !detectResult.inDatabase" @click="activeTab = 'configure'" class="btn btn-secondary btn-sm w-full mt-2">
               <i class="fas fa-sliders mr-1"></i> Custom Configure (name, location, SSID)
             </button>
           </div>
@@ -682,21 +682,15 @@ async function detectRouter() {
   detecting.value = true
   detectResult.value = null
   try {
-    const params = new URLSearchParams({
+    const r = await adminPost('/mikrotik-setup/detect', {
       ip: detectForm.value.ip,
       port: detectForm.value.port,
       user: detectForm.value.user,
       password: detectForm.value.password
     })
-    const r = await adminGet('/mikrotik-setup/detect?' + params.toString())
     detectResult.value = r
     if (r.isMikrotik && !r.inDatabase) {
       configForm.value.routerName = r.identity || ''
-    }
-    if (r.credentialsAuto) {
-      detectForm.value.user = r.credentialsAuto.user
-      detectForm.value.password = r.credentialsAuto.password
-      showToast('Default MikroTik credentials detected automatically — ready to configure', 'success')
     }
   } catch (e) {
     detectResult.value = { isMikrotik: false, message: e.response?.data?.message || e.message || 'Connection failed' }

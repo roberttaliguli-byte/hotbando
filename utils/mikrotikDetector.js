@@ -316,16 +316,23 @@ class MikrotikDetector {
                 password: password,
                 port: apiPort,
                 timeout: 3000,
-                // api-ssl (8729) is common on secured routers.
-                ...(apiPort === 8729 ? { tls: { rejectUnauthorized: false } } : {})
+                // Never accept an untrusted API-SSL certificate. Routers using
+                // private/self-signed certificates must be configured with a
+                // certificate trusted by this Node process before probing.
+                ...(apiPort === 8729 ? { tls: { rejectUnauthorized: true } } : {})
             });
 
-            await Promise.race([
-                conn.connect(),
-                new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('Connection timeout')), 4000)
-                )
-            ]);
+            let timeout;
+            try {
+                await Promise.race([
+                    conn.connect(),
+                    new Promise((_, reject) => {
+                        timeout = setTimeout(() => reject(new Error('Connection timeout')), 4000);
+                    })
+                ]);
+            } finally {
+                if (timeout) clearTimeout(timeout);
+            }
             const [identity] = await conn.write('/system/identity/print');
             const [resource] = await conn.write('/system/resource/print');
             try { conn.close(); } catch (e) {}
@@ -349,58 +356,19 @@ class MikrotikDetector {
     }
 
     /**
-     * Try a known set of factory/default credentials on a MikroTik API.
-     * Returns the first working set, or null.
-     */
-    async findWorkingCredentials(ip, port = 8728) {
-        const candidates = [
-            ['admin', ''],
-            ['admin', 'admin'],
-            ['admin', '1234'],
-            ['admin', 'root']
-        ];
-        for (const [user, password] of candidates) {
-            const result = await this.verifyMikrotik(ip, parseInt(port), user, password);
-            if (result.isMikrotik && !result.authFailed) {
-                return { user, password, ...result };
-            }
-        }
-        return null;
-    }
-
-    /**
      * Probe a device without treating "authentication rejected" as "not a
-     * MikroTik". Tries both RouterOS API ports, the supplied credentials and
-     * the factory defaults. An auth failure is returned as a positive
-     * identification so the operator can enter the real password instead of
-     * the device silently disappearing from scan results.
+     * MikroTik". Try only the credentials explicitly supplied by an admin; do
+     * not brute-force factory defaults or return router credentials to callers.
      */
     async probeMikrotik(ip, user = 'admin', password = '') {
-        const defaults = [
-            ['admin', ''],
-            ['admin', 'admin'],
-            ['admin', '1234'],
-            ['admin', 'root']
-        ];
         let authFailed = false;
 
         for (const port of [8728, 8729]) {
             const primary = await this.verifyMikrotik(ip, port, user, password);
             if (primary.isMikrotik && !primary.authFailed) {
-                // Never put the password in a device object: /auto-detect/status
-                // returns those objects verbatim to the admin UI.
                 return { ...primary, port, user, credentialsFound: true };
             }
-            if (!primary.authFailed) continue;
-
-            authFailed = true;
-            for (const [defaultUser, defaultPassword] of defaults) {
-                if (defaultUser === user && defaultPassword === password) continue;
-                const result = await this.verifyMikrotik(ip, port, defaultUser, defaultPassword);
-                if (result.isMikrotik && !result.authFailed) {
-                    return { ...result, port, user: defaultUser, credentialsFound: true };
-                }
-            }
+            if (primary.authFailed) authFailed = true;
         }
 
         return authFailed
