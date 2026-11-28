@@ -4,6 +4,8 @@ const logger = require('../utils/logger');
 const crypto = require('crypto');
 const { findCustomerByPhone } = require('../utils/pendingGrants');
 const { resolvePaymentEvidence } = require('../services/paymentEvidence');
+const { recordProviderStatus } = require('../utils/paymentState');
+const { parseClickPesaWebhookPayload } = require('../utils/parseClickPesaWebhookPayload');
 
 function generateOrderRef(prefix = 'HB') {
   const suffix = crypto.randomBytes(4).readUInt32BE(0) % (36 ** 4);
@@ -92,9 +94,38 @@ async function getPackageAmount(packageId) {
   return rows.length ? Number(rows[0].price) : null;
 }
 
+async function snapshotRouterOwnership(routerId) {
+  if (!routerId) return null;
+  const [assignments] = await db.execute(
+    `SELECT id, reseller_user_id, commission_percent
+       FROM router_assignments
+      WHERE router_id = ? AND unassigned_at IS NULL
+      ORDER BY assigned_at DESC, id DESC LIMIT 1`,
+    [String(routerId)]
+  );
+  const [locations] = await db.execute(
+    `SELECT l.franchise_owner_id AS partner_id
+       FROM mikrotiks m LEFT JOIN locations l ON l.id = m.location_id
+      WHERE m.router_id = ? LIMIT 1`,
+    [String(routerId)]
+  );
+  const assignment = assignments[0] || null;
+  return {
+    captured_at: new Date().toISOString(),
+    assignment_id: assignment?.id ?? null,
+    reseller_user_id: assignment?.reseller_user_id ?? null,
+    commission_percent: assignment ? Number(assignment.commission_percent) : 100,
+    partner_id: locations[0]?.partner_id ?? null,
+  };
+}
+
 exports.previewPayment = async (req, res) => {
   try {
     const { purpose, package_id, amount: requestedAmount } = req.body;
+    const allowedPurposes = new Set(['package_purchase', 'wallet_topup', 'reseller_topup', 'sponsor_deposit']);
+    if (!allowedPurposes.has(String(purpose || '').toLowerCase())) {
+      return res.status(400).json({ error: `Aina ya malipo haitumiki: ${purpose || 'haijawekwa'}` });
+    }
     const user = currentPaymentUser(req);
     if (purpose === 'package_purchase' && !user && !req.body.gift) {
       return res.status(401).json({ error: 'Ingia kwanza ili kununua kifurushi.' });
@@ -125,6 +156,11 @@ exports.initiatePayment = async (req, res) => {
   try {
     const { phoneNumber, purpose, package_id, gift, recipient_phone } = req.body;
     const user = currentPaymentUser(req);
+    const purposeFinal = purpose || '';
+    const allowedPurposes = new Set(['package_purchase', 'wallet_topup', 'reseller_topup', 'sponsor_deposit']);
+    if (!allowedPurposes.has(String(purposeFinal).toLowerCase())) {
+      return res.status(400).json({ error: `Aina ya malipo haitumiki: ${purposeFinal || 'haijawekwa'}` });
+    }
 
     if (!phoneNumber) {
       return res.status(400).json({ error: 'Namba ya simu inahitajika' });
@@ -142,10 +178,9 @@ exports.initiatePayment = async (req, res) => {
     let recipientUserId = null;
     if (gift) {
       const recipient = await findCustomerByPhone(db, recipientPhone);
-      if (!recipient) {
-        return res.status(400).json({ error: 'Mpokeaji hajajisajili HotBando. Mwambie ajisajili kwenye customer portal kwanza.' });
-      }
-      recipientUserId = recipient.id;
+      // Registered recipients receive an order-linked package grant. A phone
+      // that is not registered receives a redeemable voucher after payment.
+      recipientUserId = recipient?.id || null;
     }
     const orderReference = generateOrderRef();
     const receiptToken = generateReceiptToken();
@@ -153,7 +188,9 @@ exports.initiatePayment = async (req, res) => {
 
     // Server-side amount validation: amount must match the package price from DB
     let amount = req.body.amount;
-    const purposeFinal = purpose || 'payment';
+    if (purposeFinal === 'package_purchase' && !package_id) {
+      return res.status(400).json({ error: 'Chagua kifurushi kabla ya kuendelea.' });
+    }
 
     if (purposeFinal === 'package_purchase' && package_id) {
       const [pkgs] = await db.execute('SELECT id, price, duration_hours, name FROM packages WHERE id = ? AND is_active = 1', [package_id]);
@@ -177,6 +214,7 @@ exports.initiatePayment = async (req, res) => {
       });
     }
 
+    const routerId = user?.last_router_id || req.session?.routerID || null;
     const extraData = {
       package_id: package_id || null,
       package_name: null,
@@ -185,7 +223,8 @@ exports.initiatePayment = async (req, res) => {
       recipient_phone: recipientPhone,
       recipient_user_id: recipientUserId,
       mac_address: user?.mac_address || req.session?.mac || null,
-      router_id: user?.last_router_id || req.session?.routerID || null,
+      router_id: routerId,
+      ownership_snapshot: await snapshotRouterOwnership(routerId),
       provider_fee: feeQuote?.fee ?? null,
       customer_total: feeQuote?.total ?? null,
       fee_channel: feeQuote?.channel ?? null,
@@ -204,6 +243,11 @@ exports.initiatePayment = async (req, res) => {
       'INSERT INTO clickpesa_transactions (order_reference, user_id, receipt_token_hash, amount, phone, purpose, status, extra_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [orderReference, user?.id || null, receiptTokenHash, amount, phone, purposeFinal, 'PENDING', JSON.stringify(extraData)]
     );
+    await db.execute(
+      `INSERT IGNORE INTO payment_reconciliation (order_reference, state, next_attempt_at)
+       VALUES (?, 'pending', DATE_ADD(NOW(), INTERVAL 30 SECOND))`,
+      [orderReference]
+    );
 
     const result = await clickpesa.initiateUSSDPush({
       amount,
@@ -214,6 +258,11 @@ exports.initiatePayment = async (req, res) => {
     if (result.status === 'FAILED') {
       await db.execute('UPDATE clickpesa_transactions SET status = ?, clickpesa_response = ? WHERE order_reference = ?',
         ['FAILED', JSON.stringify(result), orderReference]);
+      await db.execute(
+        `UPDATE payment_reconciliation SET state = 'completed', next_attempt_at = NULL,
+            locked_by = NULL, locked_until = NULL WHERE order_reference = ?`,
+        [orderReference]
+      );
       return res.status(400).json({ error: result.message || 'Malipo yameshindikana' });
     }
 
@@ -256,24 +305,13 @@ exports.checkStatus = async (req, res) => {
     if (!ownsPayment(req, tx)) return notFound(res);
     const storedStatus = String(tx.status || '').toUpperCase();
     if (tx.processed) {
-      // The checkout modal polls this endpoint every few seconds. Only run
-      // the (transactional) recovery activation when the buyer really has no
-      // active entitlement — a cheap read-only check, not a transaction per poll.
-      if (tx.purpose === 'package_purchase' && tx.user_id) {
-        const [users] = await db.execute(
-          'SELECT usage_until, free_bytes FROM users WHERE id = ?',
-          [tx.user_id]
-        );
-        const u = users[0];
-        const hasEntitlement = u && (u.usage_until && new Date(u.usage_until) > new Date() || Number(u.free_bytes || 0) > 0);
-        if (!hasEntitlement) {
-          await processAndActivate(orderReference);
-        }
-      }
+      // `processed` is the committed fulfillment marker. Serve this durable
+      // local state directly; status polling must not contact ClickPesa or
+      // reactivate an expired entitlement.
       const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
       return res.json({
         success: true,
-        status: ['SUCCESS', 'SETTLED', 'COMPLETED'].includes(storedStatus) ? 'completed' : storedStatus,
+        status: 'completed',
         ...(extra.voucher_code ? { voucher: extra.voucher_code } : {}),
         ...(extra.voucher_code ? { message: 'Malipo yamekamilika. Voucher yako iko tayari.' } : { message: 'Malipo yamekamilika!' }),
       });
@@ -291,8 +329,13 @@ exports.checkStatus = async (req, res) => {
     const paymentData = Array.isArray(result) ? result[0] : result;
     const newStatus = paymentData?.status || 'UNKNOWN';
 
-    await db.execute('UPDATE clickpesa_transactions SET status = ?, clickpesa_response = ? WHERE order_reference = ?',
-      [newStatus, JSON.stringify(result), orderReference]);
+    const stateResult = await recordProviderStatus(
+      db, orderReference, newStatus, result,
+      paymentData?.paymentReference || paymentData?.providerRef || paymentData?.id || null
+    );
+    if (stateResult.conflict) {
+      return res.json({ success: true, status: stateResult.status, reconciliation_required: true });
+    }
 
     if (newStatus === 'SUCCESS' || newStatus === 'SETTLED') {
       const activationResult = await processAndActivate(orderReference, paymentData);
@@ -318,7 +361,6 @@ exports.confirmPayment = async (req, res) => {
     const tx = rows[0];
     if (!ownsPayment(req, tx)) return notFound(res);
     if (tx.processed) {
-      await processAndActivate(orderReference);
       const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
       if (extra.gift && extra.voucher_code) {
         return res.json({ success: true, status: 'completed', voucher: extra.voucher_code, message: 'Voucher imegeneratiwa!' });
@@ -330,8 +372,13 @@ exports.confirmPayment = async (req, res) => {
     const paymentData = Array.isArray(result) ? result[0] : result;
     const newStatus = paymentData?.status || tx.status;
 
-    await db.execute('UPDATE clickpesa_transactions SET status = ?, clickpesa_response = ? WHERE order_reference = ?',
-      [newStatus, JSON.stringify(result), orderReference]);
+    const stateResult = await recordProviderStatus(
+      db, orderReference, newStatus, result,
+      paymentData?.paymentReference || paymentData?.providerRef || paymentData?.id || null
+    );
+    if (stateResult.conflict) {
+      return res.json({ success: true, status: stateResult.status, reconciliation_required: true });
+    }
 
     if (newStatus === 'SUCCESS' || newStatus === 'SETTLED') {
       const activationResult = await processAndActivate(orderReference, paymentData);
@@ -348,7 +395,7 @@ exports.confirmPayment = async (req, res) => {
 exports.webhook = async (req, res) => {
   try {
     const signature = req.headers['x-clickpesa-signature'];
-    const payload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const payload = parseClickPesaWebhookPayload(req.body);
     const isValid = clickpesa.verifyWebhookChecksum(payload, signature);
     if (!isValid) {
       logger.warn('ClickPesa webhook invalid checksum');
@@ -359,10 +406,22 @@ exports.webhook = async (req, res) => {
     logger.info('ClickPesa webhook received', { orderReference, status, id });
 
     if (orderReference) {
-      await db.execute(
-        'UPDATE clickpesa_transactions SET status = ?, channel = ?, clickpesa_id = ?, clickpesa_response = ? WHERE order_reference = ?',
-        [status || 'UNKNOWN', channel || null, id || null, JSON.stringify(payload), orderReference]
-      );
+      const stateResult = await recordProviderStatus(db, orderReference, status || 'UNKNOWN', payload, id || null);
+      if (stateResult.conflict) {
+        await db.execute(
+          `UPDATE payment_reconciliation SET state = 'manual_review', next_attempt_at = NULL,
+              locked_by = NULL, locked_until = NULL, last_error = ? WHERE order_reference = ?`,
+          ['Conflicting provider status after a paid state', orderReference]
+        );
+        return res.status(200).json({ status: 'received', conflict: true });
+      }
+      if (['FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED', 'REFUNDED'].includes(String(status).toUpperCase())) {
+        await db.execute(
+          `UPDATE payment_reconciliation SET state = 'completed', next_attempt_at = NULL,
+              locked_by = NULL, locked_until = NULL WHERE order_reference = ?`,
+          [orderReference]
+        );
+      }
 
       if (status === 'SUCCESS' || status === 'SETTLED') {
         await processAndActivate(orderReference, payload);

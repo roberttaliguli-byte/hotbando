@@ -89,9 +89,12 @@ async function markEvent(eventId, status, errorMessage = null) {
 
 async function notifyPaymentFailure(conn, orderRef, reason) {
   const [orders] = await conn.execute(
-    'SELECT user_id FROM clickpesa_transactions WHERE order_reference = ? FOR UPDATE',
+    'SELECT user_id, status, processed FROM clickpesa_transactions WHERE order_reference = ? FOR UPDATE',
     [orderRef]
   );
+  const priorStatus = String(orders[0]?.status || '').toUpperCase();
+  const alreadyPaid = ['SUCCESS', 'SETTLED', 'COMPLETED'].includes(priorStatus);
+  if (alreadyPaid) return true;
   await conn.execute('UPDATE clickpesa_transactions SET status = ? WHERE order_reference = ?', ['FAILED', orderRef]);
   if (orders[0]?.user_id) {
     await conn.execute(
@@ -100,6 +103,7 @@ async function notifyPaymentFailure(conn, orderRef, reason) {
       [orders[0].user_id, reason ? `ClickPesa haijakamilisha malipo: ${String(reason).slice(0, 300)}` : 'ClickPesa haijakamilisha malipo. Tafadhali jaribu tena.']
     );
   }
+  return false;
 }
 
 async function processEvent({ eventId, eventType, orderRef, providerRef, payload, verifiedData }) {
@@ -108,6 +112,7 @@ async function processEvent({ eventId, eventType, orderRef, providerRef, payload
     : null;
   const conn = await db.getConnection();
   let connect = null;
+  let stateConflict = false;
   try {
     await conn.beginTransaction();
     if (eventType === 'PAYMENT RECEIVED') {
@@ -126,14 +131,21 @@ async function processEvent({ eventId, eventType, orderRef, providerRef, payload
       }
     } else if (eventType === 'PAYMENT FAILED') {
       const details = eventData(payload);
-      await notifyPaymentFailure(conn, orderRef, details.message || details.failureReason);
+      stateConflict = await notifyPaymentFailure(conn, orderRef, details.message || details.failureReason);
+      await conn.execute(
+        `UPDATE payment_reconciliation
+            SET state = ?, next_attempt_at = NULL, locked_by = NULL, locked_until = NULL,
+                last_error = ?
+          WHERE order_reference = ?`,
+        [stateConflict ? 'manual_review' : 'completed', stateConflict ? 'Conflicting failure after paid state' : null, orderRef]
+      );
     }
     // Payout events are preserved verbatim in payment_events. This app does
     // not initiate ClickPesa payouts, so webhook events must not fabricate a
     // row in the legacy customer-payments table.
     await conn.execute(
       'UPDATE payment_events SET status = ?, error_message = NULL, processed_at = NOW() WHERE id = ?',
-      ['processed', eventId]
+      [stateConflict ? 'conflict' : 'processed', eventId]
     );
     await conn.commit();
   } catch (error) {

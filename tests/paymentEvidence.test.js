@@ -32,10 +32,14 @@ describe('ClickPesa fulfillment evidence', () => {
     })).rejects.toThrow('order reference mismatch');
 
     await expect(resolvePaymentEvidence('HB-3', {
+      status: 'SUCCESS', amount: 500, currency: 'TZS', phoneNumber: '255712345678'
+    })).rejects.toThrow('order reference mismatch');
+
+    await expect(resolvePaymentEvidence('HB-3', {
       status: 'PENDING', amount: 500, currency: 'TZS', phoneNumber: '255712345678'
     })).rejects.toThrow('not confirmed successful');
 
-    clickpesa.queryPaymentStatus.mockResolvedValue({ status: 'SUCCESS', amount: 500, currency: 'TZS' });
+    clickpesa.queryPaymentStatus.mockResolvedValue({ status: 'SUCCESS', amount: 500, currency: 'TZS', orderReference: 'HB-3' });
     await expect(resolvePaymentEvidence('HB-3', null)).rejects.toThrow('no payer identity');
   });
 });

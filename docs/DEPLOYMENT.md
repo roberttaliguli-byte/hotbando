@@ -132,6 +132,31 @@ docker compose build app
 
 ## Step 5 — Start the stack
 
+### Payment reconciliation schema upgrade
+
+For an existing installation, take a verified database backup and apply the
+application table migration, then the durable ClickPesa retry migration,
+**before** deploying application code that uses them:
+
+```bash
+mysql --host="$DB_HOST" --user="$DB_USER" --password "$DB_NAME" \
+  < database/migrations/20261129_application_fulfillment.sql
+mysql --host="$DB_HOST" --user="$DB_USER" --password "$DB_NAME" \
+  < database/migrations/20261129_durable_payment_reconciliation.sql
+```
+
+The SQL files are repeatable. They create `applications` and
+`payment_reconciliation`; the latter seeds eligible unprocessed ClickPesa
+orders with `INSERT IGNORE`. They do not delete or rewrite payment history.
+Check both tables and review the seeded queue row count before deploying. Fresh
+databases get the same tables from `database/schema.sql`.
+Do not replay the entire historical migration directory as one command: several
+older files are not idempotent. The project still has no central migration
+runner, so apply reviewed migrations individually in chronological order.
+
+After the application is deployed, monitor the admin-only
+`/api/admin/payments/reconciliation` endpoint for `manual_review` rows.
+
 ```bash
 docker compose up -d
 docker compose ps

@@ -950,6 +950,32 @@ CREATE TABLE IF NOT EXISTS `clickpesa_transactions` (
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Public franchise/sponsor/bank/investor/reseller applications and their fee
+-- payment state. The paid account creation path is fulfilled transactionally.
+CREATE TABLE IF NOT EXISTS `applications` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `role` VARCHAR(50) NOT NULL,
+  `name` VARCHAR(255) NOT NULL,
+  `email` VARCHAR(255) NULL,
+  `phone` VARCHAR(20) NOT NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `company` VARCHAR(255) NULL,
+  `location` VARCHAR(255) NULL,
+  `business_type` VARCHAR(100) NULL,
+  `notes` TEXT NULL,
+  `fee_amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `user_id` INT(11) NULL,
+  `order_reference` VARCHAR(64) NULL,
+  `clickpesa_response` JSON NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_applications_order_reference` (`order_reference`),
+  KEY `idx_applications_phone_status` (`phone`, `status`),
+  KEY `idx_applications_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Verified provider callbacks are kept separately from customer collections so
 -- retries and payout notifications remain auditable without double-counting.
 CREATE TABLE IF NOT EXISTS `payment_events` (
@@ -968,6 +994,23 @@ CREATE TABLE IF NOT EXISTS `payment_events` (
   KEY `idx_order_ref` (`order_reference`),
   KEY `idx_event_type` (`event_type`),
   KEY `idx_received_at` (`received_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Durable ClickPesa status/fulfillment retries shared by all app processes.
+CREATE TABLE IF NOT EXISTS `payment_reconciliation` (
+  `order_reference` VARCHAR(64) NOT NULL,
+  `state` ENUM('pending','processing','manual_review','completed') NOT NULL DEFAULT 'pending',
+  `attempt_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_attempt_at` DATETIME NULL,
+  `next_attempt_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  `locked_by` VARCHAR(64) NULL,
+  `locked_until` DATETIME NULL,
+  `last_error` TEXT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`order_reference`),
+  KEY `idx_payment_reconciliation_due` (`state`, `next_attempt_at`),
+  KEY `idx_payment_reconciliation_lock` (`locked_until`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Canonical financial ledger for provider payments. The `payments` table
