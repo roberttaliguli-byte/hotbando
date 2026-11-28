@@ -1,6 +1,6 @@
 // utils/mikrotik.js
 // Extended MikroTik Service with full remote management via WireGuard
-const RouterOSAPI = require('node-routeros').RouterOSAPI;
+const { connectRouterOS } = require('./routerOSConnection');
 
 // Fix a node-routeros defect at the source: when a RouterOS print command
 // matches NOTHING the router replies "!empty" FOLLOWED BY "!done" (same
@@ -156,57 +156,30 @@ class MikrotikService {
             const dbWhere = isNumericId ? 'id = ?' : 'router_id = ?';
             const dbValue = isNumericId ? parseInt(routerID) : routerID;
 
-            // Try passwords: DB password first, then 'admin' (provisioning default),
-            // then MIKROTIK_API_PASSWORD, then empty (default RouterOS)
-            const apiPassword = process.env.MIKROTIK_API_PASSWORD || 'HotBandoApi2024!Secure';
-            const passwordsToTry = [routerPassword];
-            if (routerPassword !== 'admin') passwordsToTry.push('admin');
-            if (routerPassword !== apiPassword) passwordsToTry.push(apiPassword);
-            if (routerPassword !== '') passwordsToTry.push('');
-
-            let lastError = null;
-            for (const pwd of passwordsToTry) {
-                try {
-                    // Create new connection (works via WireGuard if host is WG IP)
-                    const conn = new RouterOSAPI({
-                        host: router.host,
-                        user: router.user,
-                        password: pwd,
-                        port: router.port || 8728,
-                        timeout: router.timeout || 10
-                    });
-
-                    await Promise.race([
-                        conn.connect(),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('connect-timeout')), 5000))
-                    ]);
-                    this._patchConnectionWrites(conn);
-                    this.connections.set(routerID, conn);
-
-                    // If a different password worked, update DB to match
-                    if (pwd !== routerPassword) {
-                        const { encrypt } = require('./encryption');
-                        await db.execute(
-                            `UPDATE mikrotiks SET password = ? WHERE ${dbWhere}`,
-                            [encrypt(pwd), dbValue]
-                        );
-                        console.log(`⚠️ Updated router ${router.router_name} password to match router`);
-                    }
-
-                    // Update router status
-                    await db.execute(
-                        `UPDATE mikrotiks SET status = "online", last_seen = NOW() WHERE ${dbWhere}`,
-                        [dbValue]
-                    );
-
-                    console.log(`✅ Connected to router ${router.router_name} (${router.host})`);
-                    return conn;
-                } catch (err) {
-                    lastError = err;
-                }
+            if (!router.user || !routerPassword) {
+                throw new Error(`Router ${routerID} has no saved API username or password`);
             }
 
-            throw lastError;
+            // Detection and management share one connection builder, including
+            // strict certificate verification for API-SSL (8729).
+            const conn = await connectRouterOS({
+                host: router.host,
+                user: router.user,
+                password: routerPassword,
+                port: router.port || 8728,
+                timeout: router.timeout || 10,
+                connectTimeoutMs: 5000
+            });
+            this._patchConnectionWrites(conn);
+            this.connections.set(routerID, conn);
+
+            await db.execute(
+                `UPDATE mikrotiks SET status = "online", last_seen = NOW() WHERE ${dbWhere}`,
+                [dbValue]
+            );
+
+            console.log(`✅ Connected to router ${router.router_name} (${router.host})`);
+            return conn;
         } catch (error) {
             console.error(`❌ Router connection error for ${routerID}:`, error.message);
 

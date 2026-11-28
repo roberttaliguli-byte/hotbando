@@ -30,11 +30,14 @@ async function reconcilePayments() {
   lastRunAt = Date.now();
 
   const [rows] = await db.execute(
-    `SELECT order_reference FROM clickpesa_transactions
+    `SELECT order_reference, status FROM clickpesa_transactions
      WHERE processed = 0
        AND purpose IN ('package_purchase', 'wallet_topup', 'reseller_topup', 'sponsor_deposit')
-       AND status NOT IN ('FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED', 'REFUNDED')
-       AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)
+       AND (
+         (UPPER(status) IN ('SUCCESS', 'SETTLED', 'COMPLETED'))
+         OR (UPPER(status) NOT IN ('FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED', 'REFUNDED')
+             AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY))
+       )
      ORDER BY updated_at ASC
      LIMIT ${ORDERS_PER_RUN}`
   );
@@ -43,7 +46,11 @@ async function reconcilePayments() {
   for (const row of rows) {
     const orderReference = row.order_reference;
     const checks = checksByOrder.get(orderReference) || 0;
-    if (checks >= MAX_CHECKS_PER_ORDER || !takeBudget()) continue;
+    const alreadyConfirmed = PAID_STATUSES.includes(String(row.status || '').toUpperCase());
+    // A confirmed payment that failed an internal ledger/commission write is
+    // retained as processed=0 and retried indefinitely. Pending orders remain
+    // rate-limited to avoid spending the ClickPesa status budget.
+    if ((!alreadyConfirmed && checks >= MAX_CHECKS_PER_ORDER) || !takeBudget()) continue;
     checksByOrder.set(orderReference, checks + 1);
     try {
       const result = await clickpesa.queryPaymentStatus(orderReference);
@@ -55,7 +62,7 @@ async function reconcilePayments() {
         [status, JSON.stringify(result), orderReference]
       );
       if (PAID_STATUSES.includes(status)) {
-        await processAndActivate(orderReference);
+        await processAndActivate(orderReference, data);
         activated += 1;
         logger.info('Payment activated by reconciler', { orderReference, status });
       }

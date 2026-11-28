@@ -47,6 +47,50 @@ PREPARE hb_ledger_unique_stmt FROM @hb_ledger_unique_ddl;
 EXECUTE hb_ledger_unique_stmt;
 DEALLOCATE PREPARE hb_ledger_unique_stmt;
 
+-- Also complete indexes when this upgrades a payment_ledger table created by
+-- the older standalone migration utility.
+SET @hb_ledger_business_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_business');
+SET @hb_ledger_business_ddl = IF(@hb_ledger_business_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_business (business_id)', 'SELECT 1');
+PREPARE hb_ledger_business_stmt FROM @hb_ledger_business_ddl;
+EXECUTE hb_ledger_business_stmt;
+DEALLOCATE PREPARE hb_ledger_business_stmt;
+
+SET @hb_ledger_partner_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_partner');
+SET @hb_ledger_partner_ddl = IF(@hb_ledger_partner_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_partner (partner_id)', 'SELECT 1');
+PREPARE hb_ledger_partner_stmt FROM @hb_ledger_partner_ddl;
+EXECUTE hb_ledger_partner_stmt;
+DEALLOCATE PREPARE hb_ledger_partner_stmt;
+
+SET @hb_ledger_customer_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_customer');
+SET @hb_ledger_customer_ddl = IF(@hb_ledger_customer_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_customer (customer_id)', 'SELECT 1');
+PREPARE hb_ledger_customer_stmt FROM @hb_ledger_customer_ddl;
+EXECUTE hb_ledger_customer_stmt;
+DEALLOCATE PREPARE hb_ledger_customer_stmt;
+
+SET @hb_ledger_order_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_order');
+SET @hb_ledger_order_ddl = IF(@hb_ledger_order_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_order (order_reference)', 'SELECT 1');
+PREPARE hb_ledger_order_stmt FROM @hb_ledger_order_ddl;
+EXECUTE hb_ledger_order_stmt;
+DEALLOCATE PREPARE hb_ledger_order_stmt;
+
+SET @hb_ledger_type_status_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_type_status');
+SET @hb_ledger_type_status_ddl = IF(@hb_ledger_type_status_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_type_status (type, status)', 'SELECT 1');
+PREPARE hb_ledger_type_status_stmt FROM @hb_ledger_type_status_ddl;
+EXECUTE hb_ledger_type_status_stmt;
+DEALLOCATE PREPARE hb_ledger_type_status_stmt;
+
+SET @hb_ledger_provider_ref_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_provider_ref');
+SET @hb_ledger_provider_ref_ddl = IF(@hb_ledger_provider_ref_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_provider_ref (provider_ref)', 'SELECT 1');
+PREPARE hb_ledger_provider_ref_stmt FROM @hb_ledger_provider_ref_ddl;
+EXECUTE hb_ledger_provider_ref_stmt;
+DEALLOCATE PREPARE hb_ledger_provider_ref_stmt;
+
+SET @hb_ledger_created_exists = (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'payment_ledger' AND index_name = 'idx_ledger_created');
+SET @hb_ledger_created_ddl = IF(@hb_ledger_created_exists = 0, 'ALTER TABLE payment_ledger ADD KEY idx_ledger_created (created_at)', 'SELECT 1');
+PREPARE hb_ledger_created_stmt FROM @hb_ledger_created_ddl;
+EXECUTE hb_ledger_created_stmt;
+DEALLOCATE PREPARE hb_ledger_created_stmt;
+
 -- Preserve the auditable history for already-fulfilled ClickPesa transactions.
 -- This is repeatable because the unique transaction key is checked first.
 INSERT INTO payment_ledger
@@ -64,7 +108,7 @@ SELECT NULL,
        'clickpesa',
        c.clickpesa_id,
        c.purpose,
-       JSON_OBJECT('extra', c.extra_data)
+       JSON_OBJECT('extra', c.extra_data, 'customer_phone', c.phone)
 FROM clickpesa_transactions c
 LEFT JOIN mikrotiks m
   ON m.router_id = JSON_UNQUOTE(JSON_EXTRACT(c.extra_data, '$.router_id'))

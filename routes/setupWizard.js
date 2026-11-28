@@ -7,6 +7,7 @@ const logger = require('../utils/logger');
 const router = express.Router();
 const routerManager = require('../utils/routerManager');
 const mikrotikService = require('../utils/mikrotik');
+const mikrotikDetector = require('../utils/mikrotikDetector');
 const db = require('../config/database');
 const { adminAuth } = require('../middleware/authMiddleware');
 
@@ -176,16 +177,29 @@ router.post('/quick-setup/:routerID', async (req, res) => {
             ssid = 'HotBando-Free-WiFi'
         } = req.body;
 
+        if (!req.body.host || typeof req.body.user !== 'string' || !req.body.user.trim()
+            || typeof req.body.password !== 'string' || !req.body.password.trim()) {
+            return res.status(400).json({ success: false, message: 'Router host, username and password are required' });
+        }
+        const verification = await mikrotikDetector.verifyMikrotik(
+            req.body.host, req.body.port || 8728, req.body.user, req.body.password
+        );
+        if (!verification.isMikrotik || verification.authFailed) {
+            return res.status(verification.authFailed ? 401 : 400).json({
+                success: false, message: verification.authFailed ? 'Router credentials were rejected' : 'Router could not be verified'
+            });
+        }
+
         logger.info(`🚀 Starting quick setup for router ${routerID}...`);
 
         // Step 1: Add/update router in database
         const addResult = await routerManager.addRouter({
             routerID,
             routerName: routerName || `Router-${routerID}`,
-            host: req.body.host || '10.7.0.4',
+            host: req.body.host,
             port: 8728,
-            user: req.body.user || 'admin',
-            password: req.body.password || process.env.MIKROTIK_DEFAULT_PASSWORD || 'admin',
+            user: req.body.user,
+            password: req.body.password,
             ssid
         });
 
@@ -531,7 +545,18 @@ function getStep7Instructions(routerID) {
 
 async function executeStep1_Register(routerID, config) {
     try {
-        const { host = '192.168.88.1', user = 'admin', password = process.env.MIKROTIK_DEFAULT_PASSWORD || 'admin', routerName, ssid } = config;
+        const { host, user, password, routerName, ssid } = config;
+        if (!host || typeof user !== 'string' || !user.trim() || typeof password !== 'string' || !password.trim()) {
+            return { success: false, message: 'Router host, username and password are required', instructions: getStep1Instructions(routerID) };
+        }
+        const verification = await mikrotikDetector.verifyMikrotik(host, config.port || 8728, user, password);
+        if (!verification.isMikrotik || verification.authFailed) {
+            return {
+                success: false,
+                message: verification.authFailed ? 'Router credentials were rejected' : 'Router could not be verified',
+                instructions: getStep1Instructions(routerID)
+            };
+        }
 
         const result = await routerManager.addRouter({
             routerID,

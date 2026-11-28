@@ -13,7 +13,7 @@
 const http = require('http');
 const express = require('express');
 const WebSocket = require('ws');
-const RouterOSAPI = require('node-routeros').RouterOSAPI;
+const { connectRouterOS } = require('../utils/routerOSConnection');
 
 const COLLECTOR_KEY = process.env.COLLECTOR_KEY || '';
 const COLLECTOR_NAME = process.env.COLLECTOR_NAME || 'site-collector';
@@ -23,7 +23,7 @@ const RECONNECT_MS = 5000;
 
 // Router discovery is configurable: a site is not required to use the
 // MikroTik factory gateway (192.168.88.1) or the default admin/blank login.
-const API_USER = process.env.COLLECTOR_API_USER || 'admin';
+const API_USER = process.env.COLLECTOR_API_USER || '';
 const API_PASSWORD = process.env.COLLECTOR_API_PASSWORD || '';
 
 function parseRouterCandidates(raw) {
@@ -54,18 +54,19 @@ function connectRouter(entry) {
   // Avoid opening a second connection when discovery and a proxy command
   // arrive for the same router at the same time.
   if (entry.connecting) return null;
+  if (!entry.user || !entry.password) {
+    entry.error = 'COLLECTOR_API_USER and COLLECTOR_API_PASSWORD must be configured';
+    return null;
+  }
   entry.connecting = true;
 
-  const conn = new RouterOSAPI({
+  connectRouterOS({
     host: entry.host,
     user: entry.user,
     password: entry.password,
     port: entry.port || 8728,
-    timeout: 8,
-    ...(entry.port === 8729 ? { tls: { rejectUnauthorized: false } } : {})
-  });
-
-  conn.connect().then(async () => {
+    timeout: 8
+  }).then(async (conn) => {
     entry.conn = conn;
     entry.error = null;
     entry.lastSeen = new Date().toISOString();

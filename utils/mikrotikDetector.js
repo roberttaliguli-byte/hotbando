@@ -7,6 +7,8 @@ const util = require('util');
 const execPromise = util.promisify(exec);
 const fs = require('fs');
 const db = require('../config/database');
+const { connectRouterOS, validateRouterConnectionOptions } = require('./routerOSConnection');
+const { decrypt, isEncrypted } = require('./encryption');
 
 // Validate network input to prevent command injection
 function sanitizeNetworkInput(input) {
@@ -304,35 +306,18 @@ class MikrotikDetector {
      * Verify if a device is actually a MikroTik router
      * Tries to connect via API and get identity
      */
-    async verifyMikrotik(ip, port = 8728, user = 'admin', password = '') {
+    async verifyMikrotik(ip, port = 8728, user, password) {
+        try {
+            validateRouterConnectionOptions({ host: ip, port, user, password });
+        } catch (_) {
+            return { isMikrotik: false, credentialsRequired: true };
+        }
         let conn;
         try {
-            const RouterOSAPI = require('node-routeros').RouterOSAPI;
-
             const apiPort = parseInt(port, 10);
-            conn = new RouterOSAPI({
-                host: ip,
-                user: user,
-                password: password,
-                port: apiPort,
-                timeout: 3000,
-                // Never accept an untrusted API-SSL certificate. Routers using
-                // private/self-signed certificates must be configured with a
-                // certificate trusted by this Node process before probing.
-                ...(apiPort === 8729 ? { tls: { rejectUnauthorized: true } } : {})
+            conn = await connectRouterOS({
+                host: ip, user, password, port: apiPort, timeout: 3, connectTimeoutMs: 4000
             });
-
-            let timeout;
-            try {
-                await Promise.race([
-                    conn.connect(),
-                    new Promise((_, reject) => {
-                        timeout = setTimeout(() => reject(new Error('Connection timeout')), 4000);
-                    })
-                ]);
-            } finally {
-                if (timeout) clearTimeout(timeout);
-            }
             const [identity] = await conn.write('/system/identity/print');
             const [resource] = await conn.write('/system/resource/print');
             try { conn.close(); } catch (e) {}
@@ -360,13 +345,18 @@ class MikrotikDetector {
      * MikroTik". Try only the credentials explicitly supplied by an admin; do
      * not brute-force factory defaults or return router credentials to callers.
      */
-    async probeMikrotik(ip, user = 'admin', password = '') {
+    async probeMikrotik(ip, user, password) {
+        try {
+            validateRouterConnectionOptions({ host: ip, port: 8728, user, password });
+        } catch (_) {
+            return { isMikrotik: false, credentialsRequired: true };
+        }
         let authFailed = false;
 
         for (const port of [8728, 8729]) {
             const primary = await this.verifyMikrotik(ip, port, user, password);
             if (primary.isMikrotik && !primary.authFailed) {
-                return { ...primary, port, user, credentialsFound: true };
+                return { ...primary, port, credentialsFound: true };
             }
             if (primary.authFailed) authFailed = true;
         }
@@ -401,15 +391,16 @@ class MikrotikDetector {
      * still list them as detected/managed.
      */
     async getTunnelDevices() {
-        const [rows] = await db.execute(
-            `SELECT router_id, router_name, wireguard_ip, model, firmware_version
+            const [rows] = await db.execute(
+            `SELECT router_id, router_name, wireguard_ip, model, firmware_version, port, user, password
                FROM mikrotiks WHERE wireguard_ip IS NOT NULL AND wireguard_ip != ''`
         );
         const devices = [];
         for (const r of rows) {
             let live = null;
-            if (await this.tcpOpen(r.wireguard_ip, 8728)) {
-                live = await this.verifyMikrotik(r.wireguard_ip, 8728, 'admin', '');
+            const storedPassword = r.password && isEncrypted(r.password) ? decrypt(r.password) : r.password;
+            if (r.user && storedPassword && await this.tcpOpen(r.wireguard_ip, r.port || 8728)) {
+                live = await this.verifyMikrotik(r.wireguard_ip, r.port || 8728, r.user, storedPassword);
             }
             devices.push({
                 ip: r.wireguard_ip,
@@ -422,7 +413,9 @@ class MikrotikDetector {
                 model: (live && live.model) || r.model || null,
                 firmware: (live && live.firmware) || r.firmware_version || null,
                 inDatabase: true,
-                existingRouter: { router_id: r.router_id, router_name: r.router_name }
+                existingRouter: { router_id: r.router_id, router_name: r.router_name },
+                candidate: !live || !live.isMikrotik,
+                needsCredentials: !live || !!live.credentialsRequired || !!live.authFailed
             });
         }
         return devices;
@@ -438,28 +431,32 @@ class MikrotikDetector {
             // If not sure it's MikroTik, verify it. A rejected login is still
             // proof that the device is a RouterOS box — keep it in the results
             // with needsCredentials so the operator can supply the password.
-            if (!device.isMikrotik || device.confidence !== 'high') {
-                const verification = await this.probeMikrotik(
-                    device.ip,
-                    'admin',
-                    process.env.MIKROTIK_API_PASSWORD || ''
-                );
-                if (!verification.isMikrotik) {
-                    continue; // Genuinely not a MikroTik device
-                }
-                Object.assign(device, verification);
-                if (verification.authFailed) device.needsCredentials = true;
-            }
-
             // Check if already in database (LAN host or assigned tunnel IP)
             const [existing] = await db.execute(
-                `SELECT router_id, router_name, setup_status FROM mikrotiks
+                `SELECT router_id, router_name, setup_status, port, user, password FROM mikrotiks
                   WHERE host = ? OR wireguard_ip = ? LIMIT 1`,
                 [device.ip, device.ip]
             );
 
+            if (existing.length) {
+                const storedPassword = existing[0].password && isEncrypted(existing[0].password)
+                    ? decrypt(existing[0].password) : existing[0].password;
+                const verification = existing[0].user && storedPassword
+                    ? await this.probeMikrotik(device.ip, existing[0].user, storedPassword)
+                    : { credentialsRequired: true };
+                if (verification.isMikrotik) Object.assign(device, verification);
+                if (verification.authFailed || verification.credentialsRequired) device.needsCredentials = true;
+            } else {
+                // Discovery is unauthenticated: keep the candidate visible for
+                // manual credential entry instead of trying factory defaults.
+                device.needsCredentials = true;
+                device.candidate = true;
+            }
+
             device.inDatabase = existing.length > 0;
-            device.existingRouter = existing[0] || null;
+            device.existingRouter = existing.length
+                ? { router_id: existing[0].router_id, router_name: existing[0].router_name, setup_status: existing[0].setup_status }
+                : null;
 
             enriched.push(device);
         }

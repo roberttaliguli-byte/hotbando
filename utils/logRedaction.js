@@ -13,8 +13,14 @@ const SENSITIVE_KEYS = new Set([
     'wpapass', 'csrf', '_csrf', 'session'
 ]);
 
+function isSensitiveKey(key) {
+    const normalized = String(key).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return SENSITIVE_KEYS.has(String(key).toLowerCase())
+        || /password|passwd|secret|token|apikey|privatekey|presharedkey|csrf/.test(normalized);
+}
+
 function redactValue(key, value) {
-    if (!SENSITIVE_KEYS.has(String(key).toLowerCase())) return value;
+    if (!isSensitiveKey(key)) return value;
     return '[REDACTED]';
 }
 
@@ -30,7 +36,15 @@ function redactQuery(query) {
 
 /** Redact sensitive keys in a flat body/headers-like object (for diagnostics). */
 function redactFields(fields = {}) {
-    return redactQuery(fields);
+    if (Array.isArray(fields)) return fields.map((value) => redactFields(value));
+    if (!fields || typeof fields !== 'object') return fields;
+    const safe = {};
+    for (const [key, value] of Object.entries(fields)) {
+        safe[key] = isSensitiveKey(key)
+            ? '[REDACTED]'
+            : value && typeof value === 'object' ? redactFields(value) : value;
+    }
+    return safe;
 }
 
 module.exports = { SENSITIVE_KEYS, redactValue, redactQuery, redactFields };

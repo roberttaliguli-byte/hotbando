@@ -19,7 +19,6 @@ function computeSplit(gross, hqPercent, repaymentPercent = 0, outstanding = 0) {
 }
 
 async function recordRouterSplit(executor, conn, p) {
-  if (process.env.ROUTER_SPLIT_ENABLED === 'false') return { skipped: 'disabled' };
   const { orderReference, purpose, routerId, amount, currency, customerId } = p;
   if (purpose !== 'package_purchase' || !routerId || routerId === 'null' || !(Number(amount) > 0)) {
     return { skipped: 'not_router_sale' };

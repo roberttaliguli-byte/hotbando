@@ -17,7 +17,7 @@ const routerManager = require('../utils/routerManager');
 const wireguardService = require('../utils/wireguard');
 const db = require('../config/database');
 const logger = require('../utils/logger');
-const RouterOSAPI = require('node-routeros').RouterOSAPI;
+const { connectRouterOS } = require('../utils/routerOSConnection');
 
 function isPrivateLanIp(ip) {
     if (!ip) return false;
@@ -59,8 +59,11 @@ function createSSE(res) {
 // ── POST /detect — Verify a MikroTik using credentials in the request body ──
 router.post('/detect', async (req, res) => {
     try {
-        const { ip, port = 8728, user = 'admin', password = '' } = req.body || {};
+        const { ip, port = 8728, user, password } = req.body || {};
         if (!ip) return res.status(400).json({ success: false, message: 'IP is required' });
+        if (typeof user !== 'string' || !user.trim() || typeof password !== 'string' || !password.trim()) {
+            return res.status(400).json({ success: false, message: 'Router username and password are required' });
+        }
 
         const result = await mikrotikDetector.verifyMikrotik(ip, parseInt(port), user, password);
 
@@ -132,6 +135,7 @@ router.get('/scan', async (req, res) => {
             devices: devices.map(d => ({
                 ip: d.ip, mac: d.mac || null, source: d.source,
                 isMikrotik: d.isMikrotik, needsCredentials: !!d.needsCredentials,
+                candidate: !!d.candidate,
                 credentialsFound: !!d.credentialsFound, identity: d.identity,
                 model: d.model, firmware: d.firmware,
                 inDatabase: d.inDatabase, existingRouter: d.existingRouter
@@ -144,19 +148,12 @@ router.get('/scan', async (req, res) => {
 
 // ── POST /configure — SSE: full detect → register → WireGuard configure ──
 router.post('/configure', async (req, res) => {
+    const { ip, port = 8728, user, password, routerName, locationId, ssid = 'HotBando-Free-WiFi', latitude, longitude } = req.body || {};
+    if (!ip || typeof user !== 'string' || !user.trim() || typeof password !== 'string' || !password.trim()) {
+        return res.status(400).json({ success: false, message: 'Router IP, username and password are required' });
+    }
     const sse = createSSE(res);
     const log = (msg, type = 'info') => sse.send('log', { message: msg, type, time: new Date().toISOString() });
-
-    const {
-        ip, port = 8728, user = 'admin', password = '',
-        routerName, locationId, ssid = 'HotBando-Free-WiFi',
-        latitude, longitude
-    } = req.body;
-
-    if (!ip) {
-        sse.send('error', { message: 'IP address is required' });
-        return sse.close();
-    }
 
     (async () => {
         try {
@@ -164,17 +161,14 @@ router.post('/configure', async (req, res) => {
             log('Connecting to MikroTik at ' + ip + ':' + port + '...');
             sse.send('progress', { step: 1, total: 8, label: 'Detecting MikroTik' });
 
-            const RouterOSAPI = require('node-routeros').RouterOSAPI;
             let conn;
             try {
-                conn = new RouterOSAPI({ host: ip, user, password, port: parseInt(port), timeout: 8000 });
-                await Promise.race([
-                    conn.connect(),
-                    new Promise((_, rej) => setTimeout(() => rej(new Error('Connection timeout (8s)')), 9000))
-                ]);
+                conn = await connectRouterOS({
+                    host: ip, user, password, port: parseInt(port), timeout: 8, connectTimeoutMs: 9000
+                });
             } catch (connectErr) {
-                log('Connection failed: ' + connectErr.message, 'error');
-                sse.send('error', { message: 'Cannot connect to router: ' + connectErr.message, step: 'detect' });
+                log('Connection failed (credentials, network, or certificate verification)', 'error');
+                sse.send('error', { message: 'Cannot securely connect to router with the supplied credentials.', step: 'detect' });
                 return sse.close();
             }
 

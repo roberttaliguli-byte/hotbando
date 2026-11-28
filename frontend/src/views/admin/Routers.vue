@@ -86,7 +86,7 @@
               <div class="text-xs"><span style="color: #6b7280">Firmware:</span> <span class="text-white font-medium">{{ detectResult.firmware }}</span></div>
               <div class="text-xs"><span style="color: #6b7280">In DB:</span> <span :class="detectResult.inDatabase ? 'text-yellow-400' : 'text-green-400'">{{ detectResult.inDatabase ? 'Yes' : 'No' }}</span></div>
             </div>
-            <button v-if="detectResult.useSiteSetup || (!detectResult.isMikrotik && detectResult.message)" @click="activeTab = 'sitesetup'" class="btn btn-primary btn-sm w-full mt-2">
+            <button v-if="detectResult.useSiteSetup" @click="activeTab = 'sitesetup'" class="btn btn-primary btn-sm w-full mt-2">
               <i class="fas fa-location-dot mr-1"></i> Open Site Setup
             </button>
             <button v-if="detectResult.isMikrotik && !detectResult.authFailed && !detectResult.inDatabase" @click="activeTab = 'configure'" class="btn btn-secondary btn-sm w-full mt-2">
@@ -101,10 +101,10 @@
               <div><label class="input-label">API Port</label><input v-model.number="detectForm.port" type="number" class="form-input" placeholder="8728"></div>
             </div>
             <div class="grid grid-cols-2 gap-3 mt-3">
-              <div><label class="input-label">Username</label><input v-model="detectForm.user" class="form-input" placeholder="admin"></div>
-              <div><label class="input-label">Password</label><input v-model="detectForm.password" type="password" class="form-input" placeholder="admin"></div>
+              <div><label class="input-label">Username *</label><input v-model="detectForm.user" class="form-input" autocomplete="off" placeholder="Router API username"></div>
+              <div><label class="input-label">Password *</label><input v-model="detectForm.password" type="password" class="form-input" autocomplete="new-password" placeholder="Router API password"></div>
             </div>
-            <button @click="detectRouter()" :disabled="!detectForm.ip || detecting" class="btn btn-secondary w-full mt-3">
+            <button @click="detectRouter()" :disabled="!detectForm.ip || !detectForm.user || !detectForm.password || detecting" class="btn btn-secondary w-full mt-3">
               <i class="fas mr-1" :class="detecting ? 'fa-spinner fa-spin' : 'fa-plug'"></i>
               {{ detecting ? 'Connecting...' : 'Detect This IP' }}
             </button>
@@ -136,7 +136,7 @@
                   <span v-if="d.model" class="text-xs px-2 py-0.5 rounded-full" style="background: rgba(59,130,246,0.1); color: #60a5fa">{{ d.model }}</span>
                   <span v-if="d.source === 'tunnel'" class="text-xs px-2 py-0.5 rounded-full" style="background: rgba(139,92,246,0.15); color: #a78bfa" title="Remote router reachable over WireGuard tunnel — as if local">TUNNEL</span>
                   <span v-if="d.inDatabase" class="text-xs px-2 py-0.5 rounded-full" style="background: rgba(245,158,11,0.1); color: #f59e0b">In DB</span>
-                  <button v-if="d.isMikrotik && !d.inDatabase" @click="useDetected(d)" class="text-xs px-2 py-1 rounded-lg" style="background: rgba(255,122,48,0.1); color: #FF7A30">
+                  <button v-if="(d.isMikrotik || d.candidate) && !d.inDatabase" @click="useDetected(d)" class="text-xs px-2 py-1 rounded-lg" style="background: rgba(255,122,48,0.1); color: #FF7A30">
                     <i class="fas fa-arrow-right mr-1"></i>Use
                   </button>
                   <button v-if="d.source === 'tunnel'" @click="checkDetected(d)" class="text-xs px-2 py-1 rounded-lg" style="background: rgba(139,92,246,0.1); color: #a78bfa" title="Run Detect on this tunnel IP">
@@ -489,7 +489,7 @@
             <div><label class="input-label">Port</label><input v-model.number="form.port" type="number" class="form-input" placeholder="8728"></div>
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <div><label class="input-label">Username *</label><input v-model="form.user" required class="form-input" placeholder="admin"></div>
+            <div><label class="input-label">Username *</label><input v-model="form.user" required autocomplete="off" class="form-input" placeholder="Router API username"></div>
             <div><label class="input-label">Password *</label><input v-model="form.password" type="password" class="form-input"></div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -548,7 +548,7 @@ const toast = ref(null)
 let liveRefreshTimer = null
 
 // Detect
-const detectForm = ref({ ip: '', port: 8728, user: 'admin', password: '' })
+const detectForm = ref({ ip: '', port: 8728, user: '', password: '' })
 const detecting = ref(false)
 const autoDetecting = ref(false)
 const detectResult = ref(null)
@@ -583,7 +583,7 @@ const terminalLines = ref([])
 const showForm = ref(false)
 const editing = ref(null)
 const saving = ref(false)
-const form = ref({ router_id: '', router_name: '', host: '', port: 8728, user: 'admin', password: '', ssid: '', location_id: null })
+const form = ref({ router_id: '', router_name: '', host: '', port: 8728, user: '', password: '', ssid: '', location_id: null })
 const detailRouter = ref(null)
 
 // WireGuard
@@ -627,6 +627,11 @@ const detailInfoItems = computed(() => {
 function showToast(message, type = 'success') {
   toast.value = { message, type }
   setTimeout(() => { toast.value = null }, 3000)
+}
+
+function hasSecureCredentialTransport() {
+  const localDevelopment = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+  return window.location.protocol === 'https:' || localDevelopment
 }
 
 onMounted(async () => {
@@ -682,6 +687,7 @@ async function detectRouter() {
   detecting.value = true
   detectResult.value = null
   try {
+    if (!hasSecureCredentialTransport()) throw new Error('HTTPS is required before sending router credentials.')
     const r = await adminPost('/mikrotik-setup/detect', {
       ip: detectForm.value.ip,
       port: detectForm.value.port,
@@ -723,7 +729,7 @@ async function autoDetect() {
   detectResult.value = null
   try {
     await scanNetwork()
-    const fresh = scanResults.value.filter(d => d.isMikrotik && !d.inDatabase)
+    const fresh = scanResults.value.filter(d => (d.isMikrotik || d.candidate) && !d.inDatabase)
     if (!fresh.length) {
       const registered = scanResults.value.filter(d => d.inDatabase)
       if (!scanResults.value.length) {
@@ -744,11 +750,11 @@ async function autoDetect() {
     const d = fresh[0]
     detectForm.value.ip = d.ip
     detectForm.value.port = d.port || 8728
-    detectForm.value.user = 'admin'
     detectForm.value.password = ''
-    await detectRouter()
-    if (detectResult.value?.isMikrotik && !detectResult.value?.inDatabase) {
-      showToast('Router detected — press Auto-Configure Now', 'success')
+    detectResult.value = {
+      isMikrotik: false,
+      needsCredentials: true,
+      message: 'Router candidate found. Enter its API username and password, then press Detect.'
     }
   } finally {
     autoDetecting.value = false
@@ -788,6 +794,7 @@ function onLocationSelect() {
 
 function startWireGuardConfig() {
   if (!detectForm.value.ip) return showToast('Enter router IP first', 'error')
+  if (!hasSecureCredentialTransport()) return showToast('HTTPS is required before sending router credentials.', 'error')
 
   terminalLines.value = []
   terminalRunning.value = true
@@ -915,7 +922,7 @@ function downloadBootstrap() {
 
 // ── Fleet management ──
 function editRouter(r) {
-  form.value = { router_id: r.router_id, router_name: r.router_name, host: r.host, port: r.port || 8728, user: r.user || 'admin', password: '', ssid: r.ssid, location_id: r.location_id }
+  form.value = { router_id: r.router_id, router_name: r.router_name, host: r.host, port: r.port || 8728, user: r.user || '', password: '', ssid: r.ssid, location_id: r.location_id }
   editing.value = r
   showForm.value = true
 }
@@ -925,6 +932,7 @@ function viewRouter(r) { detailRouter.value = r }
 async function saveRouter() {
   saving.value = true
   try {
+    if (!hasSecureCredentialTransport()) throw new Error('HTTPS is required before sending router credentials.')
     if (editing.value) {
       const payload = { ...form.value }
       if (!payload.password) delete payload.password

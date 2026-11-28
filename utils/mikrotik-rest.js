@@ -62,7 +62,7 @@ class RouterOSRestClient {
                     'Authorization': `Basic ${auth}`,
                     'Content-Type': 'application/json',
                 },
-                rejectUnauthorized: process.env.NODE_ENV === 'production',
+                rejectUnauthorized: true,
             }, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);
@@ -91,7 +91,7 @@ class RouterOSRestClient {
         const host = conn.host;
         const port = this.defaultRestPort;
         const user = conn.user;
-        const password = conn.password;
+        const password = isEncrypted(conn.password) ? decrypt(conn.password) : conn.password;
         const auth = Buffer.from(`${user}:${password}`).toString('base64');
         const bodyStr = JSON.stringify(body);
 
@@ -108,7 +108,7 @@ class RouterOSRestClient {
                     'Content-Type': 'application/json',
                     'Content-Length': Buffer.byteLength(bodyStr),
                 },
-                rejectUnauthorized: process.env.NODE_ENV === 'production',
+                rejectUnauthorized: true,
             }, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);
@@ -138,7 +138,7 @@ class RouterOSRestClient {
         const host = conn.host;
         const port = this.defaultRestPort;
         const user = conn.user;
-        const password = conn.password;
+        const password = isEncrypted(conn.password) ? decrypt(conn.password) : conn.password;
         const auth = Buffer.from(`${user}:${password}`).toString('base64');
         const bodyStr = JSON.stringify(body);
 
@@ -155,7 +155,7 @@ class RouterOSRestClient {
                     'Content-Type': 'application/json',
                     'Content-Length': Buffer.byteLength(bodyStr),
                 },
-                rejectUnauthorized: process.env.NODE_ENV === 'production',
+                rejectUnauthorized: true,
             }, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);
@@ -185,7 +185,7 @@ class RouterOSRestClient {
         const host = conn.host;
         const port = this.defaultRestPort;
         const user = conn.user;
-        const password = conn.password;
+        const password = isEncrypted(conn.password) ? decrypt(conn.password) : conn.password;
         const auth = Buffer.from(`${user}:${password}`).toString('base64');
         const bodyStr = JSON.stringify(body);
 
@@ -202,7 +202,7 @@ class RouterOSRestClient {
                     'Content-Type': 'application/json',
                     'Content-Length': Buffer.byteLength(bodyStr),
                 },
-                rejectUnauthorized: process.env.NODE_ENV === 'production',
+                rejectUnauthorized: true,
             }, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);
@@ -232,7 +232,7 @@ class RouterOSRestClient {
         const host = conn.host;
         const port = this.defaultRestPort;
         const user = conn.user;
-        const password = conn.password;
+        const password = isEncrypted(conn.password) ? decrypt(conn.password) : conn.password;
         const auth = Buffer.from(`${user}:${password}`).toString('base64');
 
         return new Promise((resolve, reject) => {
@@ -247,7 +247,7 @@ class RouterOSRestClient {
                     'Authorization': `Basic ${auth}`,
                     'Content-Type': 'application/json',
                 },
-                rejectUnauthorized: process.env.NODE_ENV === 'production',
+                rejectUnauthorized: true,
             }, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);

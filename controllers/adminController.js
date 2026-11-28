@@ -1312,6 +1312,9 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { id } = req.params;
       const { router_name, host, user, password, port, ssid, status } = req.body;
+      if (typeof user !== 'string' || !user.trim()) {
+        return res.status(400).json({ success: false, message: 'Router username is required' });
+      }
       const [routers] = await db.execute('SELECT id FROM mikrotiks WHERE id = ?', [id]);
       if (routers.length === 0) {
         return res.status(404).json({ success: false, message: 'Router hakupatikana' });
