@@ -87,8 +87,10 @@ async function resolveRouter({ serial, identity, model, firmware, publicIp, rout
             `INSERT INTO mikrotiks
                 (router_id, router_name, host, port, \`user\`, password, ssid, status, setup_status, setup_step,
                  serial_number, model, firmware_version, location_id)
-             VALUES (?, ?, '', 8728, 'admin', ?, ?, 'offline', 'pending', 1, ?, ?, ?, ?)`,
-            [id, name, encrypt('admin'), DEFAULT_SSID, serial || null, model || null, firmware || null, locationId || null]
+             VALUES (?, ?, '', 8728, ?, ?, ?, 'offline', 'pending', 1, ?, ?, ?, ?)`,
+            [id, name, MIKROTIK_API_PASSWORD ? 'hotbando-api' : '',
+                MIKROTIK_API_PASSWORD ? encrypt(MIKROTIK_API_PASSWORD) : '', DEFAULT_SSID,
+                serial || null, model || null, firmware || null, locationId || null]
         );
         const [rows] = await db.execute('SELECT * FROM mikrotiks WHERE id = ?', [result.insertId]);
         router = rows[0] || null;

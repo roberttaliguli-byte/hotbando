@@ -14,6 +14,7 @@ const router = express.Router();
 const db = require('../config/database');
 const { adminAuth } = require('../middleware/authMiddleware');
 const { setupCollectorTunnel, responseWaiters } = require('../utils/collectorTunnel');
+const { encrypt } = require('../utils/encryption');
 
 let collectorTunnel = null;
 function setTunnel(tunnel) { collectorTunnel = tunnel; }
@@ -123,11 +124,12 @@ router.post('/mikrotik', async (req, res) => {
 router.post('/register', async (req, res) => {
     try {
         const {
-            routerID, routerName, host, port = 8728, user = 'admin', password,
+            routerID, routerName, host, port = 8728, user, password,
             ssid, locationName, latitude, longitude
         } = req.body;
-        if (!routerID || !routerName || !host) {
-            return res.status(400).json({ success: false, message: 'routerID, routerName and host are required' });
+        if (!routerID || !routerName || !host || typeof user !== 'string' || !user.trim()
+            || typeof password !== 'string' || !password.trim()) {
+            return res.status(400).json({ success: false, message: 'routerID, routerName, host, username and password are required' });
         }
 
         const [exists] = await db.execute('SELECT id FROM mikrotiks WHERE router_id = ?', [routerID]);
@@ -140,7 +142,7 @@ router.post('/register', async (req, res) => {
               (router_id, router_name, host, port, user, password, ssid,
                location_name, latitude, longitude, status, setup_status, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline', 'detected', NOW(), NOW())`,
-            [routerID, routerName, host, port, user, password || '', ssid || '',
+            [routerID, routerName, host, port, user, encrypt(password), ssid || '',
              locationName || null, latitude || null, longitude || null]
         );
 

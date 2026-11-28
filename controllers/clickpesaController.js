@@ -3,6 +3,7 @@ const db = require('../config/database');
 const logger = require('../utils/logger');
 const crypto = require('crypto');
 const { findCustomerByPhone } = require('../utils/pendingGrants');
+const { resolvePaymentEvidence } = require('../services/paymentEvidence');
 
 function generateOrderRef(prefix = 'HB') {
   const suffix = crypto.randomBytes(4).readUInt32BE(0) % (36 ** 4);
@@ -266,9 +267,7 @@ exports.checkStatus = async (req, res) => {
         const u = users[0];
         const hasEntitlement = u && (u.usage_until && new Date(u.usage_until) > new Date() || Number(u.free_bytes || 0) > 0);
         if (!hasEntitlement) {
-          try {
-            await processAndActivate(orderReference);
-          } catch (e) {}
+          await processAndActivate(orderReference);
         }
       }
       const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
@@ -296,7 +295,7 @@ exports.checkStatus = async (req, res) => {
       [newStatus, JSON.stringify(result), orderReference]);
 
     if (newStatus === 'SUCCESS' || newStatus === 'SETTLED') {
-      const activationResult = await processAndActivate(orderReference);
+      const activationResult = await processAndActivate(orderReference, paymentData);
       return res.json({ success: true, status: newStatus, activated: true, ...activationResult });
     }
 
@@ -319,9 +318,7 @@ exports.confirmPayment = async (req, res) => {
     const tx = rows[0];
     if (!ownsPayment(req, tx)) return notFound(res);
     if (tx.processed) {
-      try {
-        await processAndActivate(orderReference);
-      } catch (e) {}
+      await processAndActivate(orderReference);
       const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
       if (extra.gift && extra.voucher_code) {
         return res.json({ success: true, status: 'completed', voucher: extra.voucher_code, message: 'Voucher imegeneratiwa!' });
@@ -337,7 +334,7 @@ exports.confirmPayment = async (req, res) => {
       [newStatus, JSON.stringify(result), orderReference]);
 
     if (newStatus === 'SUCCESS' || newStatus === 'SETTLED') {
-      const activationResult = await processAndActivate(orderReference);
+      const activationResult = await processAndActivate(orderReference, paymentData);
       return res.json({ success: true, status: 'completed', ...activationResult });
     }
 
@@ -368,7 +365,7 @@ exports.webhook = async (req, res) => {
       );
 
       if (status === 'SUCCESS' || status === 'SETTLED') {
-        await processAndActivate(orderReference);
+        await processAndActivate(orderReference, payload);
       }
     }
 
@@ -401,7 +398,8 @@ exports.getBalance = async (req, res) => {
   }
 };
 
-async function processAndActivate(orderReference) {
+async function processAndActivate(orderReference, providerData = null) {
+  const evidence = await resolvePaymentEvidence(orderReference, providerData);
   const conn = await db.getConnection();
   const { fulfillClickPesaPayment, activatePackage, connectUserToRouterBestEffort } = require('../services/paymentFulfillment');
   let connect = null;
@@ -413,39 +411,34 @@ async function processAndActivate(orderReference) {
     const tx = rows[0];
     result = await fulfillClickPesaPayment({
       orderReference,
-      amount: tx.amount,
-      currency: 'TZS',
-      providerRef: tx.clickpesa_id,
+      ...evidence,
+      providerRef: evidence.providerRef || tx.clickpesa_id,
     }, conn);
     if (result && result.__connect) {
       connect = result.__connect;
       connect.orderReference = orderReference;
     }
     if (result && result.alreadyProcessed && tx.user_id && tx.purpose === 'package_purchase') {
-      try {
-        const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
-        if (extra.package_id) {
-          const [users] = await conn.execute('SELECT usage_until FROM users WHERE id = ? FOR UPDATE', [tx.user_id]);
-          const user = users[0];
-          const now = new Date();
-          const hasActive = user && user.usage_until && new Date(user.usage_until) > now;
-          // Recovery must never re-grant a package that was already applied
-          // once and simply expired — polling an old order reference must not
-          // become a free-package fountain.
-          const [applied] = await conn.execute(
-            'SELECT id FROM payments WHERE user_id = ? AND package_id = ? AND activated = 1 ORDER BY id DESC LIMIT 1',
-            [tx.user_id, extra.package_id]
-          );
-          if (!hasActive && !applied.length) {
-            const activation = await activatePackage(tx.user_id, extra.package_id, tx.amount, extra, conn);
-            if (activation && activation.connect) {
-              connect = activation.connect;
-              connect.orderReference = orderReference;
-            }
+      const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
+      if (extra.package_id) {
+        const [users] = await conn.execute('SELECT usage_until FROM users WHERE id = ? FOR UPDATE', [tx.user_id]);
+        const user = users[0];
+        const now = new Date();
+        const hasActive = user && user.usage_until && new Date(user.usage_until) > now;
+        // Recovery must never re-grant a package that was already applied
+        // once and simply expired — polling an old order reference must not
+        // become a free-package fountain.
+        const [applied] = await conn.execute(
+          'SELECT id FROM payments WHERE user_id = ? AND package_id = ? AND activated = 1 ORDER BY id DESC LIMIT 1',
+          [tx.user_id, extra.package_id]
+        );
+        if (!hasActive && !applied.length) {
+          const activation = await activatePackage(tx.user_id, extra.package_id, tx.amount, extra, conn);
+          if (activation && activation.connect) {
+            connect = activation.connect;
+            connect.orderReference = orderReference;
           }
         }
-      } catch (e) {
-        logger.error('Recovery activation failed', { error: e.message, orderReference });
       }
     }
     await conn.commit();

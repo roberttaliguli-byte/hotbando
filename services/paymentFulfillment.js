@@ -13,36 +13,81 @@ async function notifyGiftRecipient(executor, recipientUserId, amount) {
   );
 }
 
-async function recordPaymentLedger(executor, { tx, orderReference, providerRef, purpose, userId, extra, currency }) {
-  const [existing] = await executor.execute(
-    'SELECT id, order_reference, amount FROM payment_ledger WHERE clickpesa_transaction_id = ? FOR UPDATE',
-    [tx.id]
-  );
-  if (existing.length) {
-    const ledger = existing[0];
-    if (ledger.order_reference !== orderReference || Math.abs(Number(ledger.amount) - Number(tx.amount)) > 0.01) {
-      throw new Error(`Payment ledger conflict for ClickPesa transaction ${tx.id}`);
-    }
-    return ledger.id;
-  }
+function normalizedPhone(value) {
+  let phone = String(value || '').replace(/\D/g, '');
+  if (phone.startsWith('0')) phone = `255${phone.slice(1)}`;
+  return phone;
+}
 
-  // There is no canonical business entity table in the current schema, so
-  // don't mislabel a location ID as a business ID.
-  const businessId = null;
+function validatePaymentEvidence(tx, orderReference, evidence, extra) {
+  const successStatuses = new Set(['SUCCESS', 'SETTLED', 'COMPLETED']);
+  if (String(tx.order_reference) !== String(orderReference)
+      || String(evidence.providerOrderReference) !== String(orderReference)) {
+    throw new Error('Payment order reference mismatch');
+  }
+  if (!successStatuses.has(String(evidence.providerStatus || '').toUpperCase())) {
+    throw new Error('Payment provider has not confirmed success');
+  }
+  const orderAmount = Number(tx.amount);
+  const paidAmount = Number(evidence.amount);
+  const payerTotal = Number(extra.customer_total || orderAmount);
+  if (!Number.isFinite(paidAmount) || ![orderAmount, payerTotal].some(expected => Math.abs(paidAmount - expected) <= 0.01)) {
+    throw new Error('Amount mismatch');
+  }
+  const expectedCurrency = String(tx.currency || extra.currency || 'TZS').toUpperCase();
+  if (String(evidence.currency || '').toUpperCase() !== expectedCurrency) {
+    throw new Error('Currency mismatch');
+  }
+  const expectedPhone = normalizedPhone(tx.phone);
+  const paidPhone = normalizedPhone(evidence.providerPhone);
+  if (!expectedPhone || !paidPhone || expectedPhone !== paidPhone) {
+    throw new Error('Payment customer identity mismatch');
+  }
+  return { orderAmount, expectedCurrency, customerPhone: expectedPhone };
+}
+
+async function recordPaymentLedger(executor, { tx, orderReference, providerRef, purpose, userId, extra, currency, customerPhone }) {
+  const businessId = null; // No canonical business entity is defined in schema.sql.
   let partnerId = null;
   if (extra.router_id) {
-    // The canonical schema identifies routers by mikrotiks.router_id and
-    // associates them to a location and its franchise owner. The owner is
-    // the only supported partner attribution in the current schema.
     const [routers] = await executor.execute(
       `SELECT l.franchise_owner_id
        FROM mikrotiks m LEFT JOIN locations l ON l.id = m.location_id
        WHERE m.router_id = ? LIMIT 1`,
       [String(extra.router_id)]
     );
-    if (routers.length) {
-      partnerId = routers[0].franchise_owner_id;
+    if (routers.length) partnerId = routers[0].franchise_owner_id;
+  }
+  const [existing] = await executor.execute(
+    `SELECT id, business_id, partner_id, customer_id, order_reference, clickpesa_transaction_id,
+            type, amount, currency, status, provider, provider_ref, description, metadata
+       FROM payment_ledger WHERE clickpesa_transaction_id = ? FOR UPDATE`,
+    [tx.id]
+  );
+  if (existing.length) {
+    const ledger = existing[0];
+    const expectedRef = providerRef || tx.clickpesa_id || null;
+    let metadata = ledger.metadata;
+    if (typeof metadata === 'string') {
+      try { metadata = JSON.parse(metadata); } catch (_) { metadata = null; }
     }
+    const recordedPhone = normalizedPhone(metadata?.customer_phone);
+    if (String(ledger.order_reference) !== String(orderReference)
+        || Number(ledger.clickpesa_transaction_id) !== Number(tx.id)
+        || (ledger.business_id == null ? null : Number(ledger.business_id)) !== businessId
+        || (ledger.partner_id == null ? null : Number(ledger.partner_id)) !== (partnerId == null ? null : Number(partnerId))
+        || (ledger.customer_id == null ? null : Number(ledger.customer_id)) !== (userId == null ? null : Number(userId))
+        || String(ledger.type).toLowerCase() !== 'payment'
+        || Math.abs(Number(ledger.amount) - Number(tx.amount)) > 0.01
+        || String(ledger.currency).toUpperCase() !== String(currency).toUpperCase()
+        || String(ledger.status).toLowerCase() !== 'completed'
+        || String(ledger.provider).toLowerCase() !== 'clickpesa'
+        || (ledger.provider_ref || null) !== expectedRef
+        || String(ledger.description || '') !== String(purpose || '')
+        || (userId == null && recordedPhone !== customerPhone)) {
+      throw new Error(`Payment ledger conflict for ClickPesa transaction ${tx.id}`);
+    }
+    return ledger.id;
   }
 
   const [result] = await executor.execute(
@@ -50,7 +95,7 @@ async function recordPaymentLedger(executor, { tx, orderReference, providerRef, 
        (business_id, partner_id, customer_id, order_reference, clickpesa_transaction_id,
         type, amount, currency, status, provider, provider_ref, description, metadata)
      VALUES (?, ?, ?, ?, ?, 'payment', ?, ?, 'completed', 'clickpesa', ?, ?, ?)`,
-    [businessId, partnerId, userId, orderReference, tx.id, tx.amount, currency || 'TZS', providerRef || tx.clickpesa_id || null, purpose, JSON.stringify({ extra })]
+    [businessId, partnerId, userId, orderReference, tx.id, tx.amount, currency, providerRef || tx.clickpesa_id || null, purpose, JSON.stringify({ extra, customer_phone: customerPhone })]
   );
   return result.insertId;
 }
@@ -157,7 +202,7 @@ async function creditWallet(userId, amount, orderReference, description, executo
   );
 }
 
-async function fulfillClickPesaPayment({ orderReference, amount, currency, providerRef }, conn) {
+async function fulfillClickPesaPayment({ orderReference, amount, currency, providerRef, providerStatus, providerOrderReference, providerPhone }, conn) {
   const executor = conn || db;
   // Find transaction
   const [txRows] = await executor.execute('SELECT * FROM clickpesa_transactions WHERE order_reference = ? FOR UPDATE', [orderReference]);
@@ -168,26 +213,23 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   const purpose = tx.purpose;
   const userId = tx.user_id;
   const extra = tx.extra_data ? (typeof tx.extra_data === 'string' ? JSON.parse(tx.extra_data) : tx.extra_data) : {};
+  const { expectedCurrency, customerPhone } = validatePaymentEvidence(tx, orderReference, {
+    providerStatus, amount, currency, providerOrderReference, providerPhone
+  }, extra);
   if (tx.processed) {
+    if (!['SUCCESS', 'SETTLED', 'COMPLETED'].includes(String(tx.status || '').toUpperCase())) {
+      throw new Error(`Processed ClickPesa transaction ${tx.id} has a non-success status`);
+    }
     await recordPaymentLedger(executor, {
-      tx, orderReference, providerRef, purpose, userId, extra, currency: currency || tx.currency || 'TZS'
+      tx, orderReference, providerRef, purpose, userId, extra, currency: expectedCurrency, customerPhone
     });
     return { alreadyProcessed: true };
   }
 
-  // The package/wallet value stays at the order amount. ClickPesa adds the
-  // disclosed mobile-money fee to the payer's total, so accept either amount.
+  // Provider fees are a payer total; the ledger/package amount remains the
+  // order amount stored when checkout began.
   const orderAmount = Number(tx.amount);
-  const paidAmount = amount !== undefined && amount !== null ? Number(amount) : orderAmount;
-  const payerTotal = Number(extra.customer_total || orderAmount);
-  const orderCurrency = tx.currency || 'TZS';
-  const paidCurrency = currency || orderCurrency;
-  if (![orderAmount, payerTotal].some(expected => Math.abs(paidAmount - expected) <= 0.01)) {
-    throw new Error('Amount mismatch');
-  }
-  if (paidCurrency !== orderCurrency) {
-    throw new Error('Currency mismatch');
-  }
+  const orderCurrency = expectedCurrency;
 
   let result = {};
 
@@ -255,7 +297,7 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   // Keep fulfillment and its auditable financial record atomic. A failed
   // ledger insert must abort the enclosing transaction and permit retry.
   await recordPaymentLedger(executor, {
-    tx, orderReference, providerRef, purpose, userId, extra, currency: orderCurrency
+    tx, orderReference, providerRef, purpose, userId, extra, currency: orderCurrency, customerPhone
   });
 
   if (userId) {
@@ -275,17 +317,13 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
     );
   }
 
-  // Router/reseller revenue split. Never blocks the customer's payment.
-  try {
-    const split = await recordRouterSplit(executor, conn, {
-      orderReference, purpose, routerId: extra.router_id, amount: tx.amount, currency: orderCurrency, customerId: userId
-    });
-    if (split && split.recorded) {
-      logger.info('Router split recorded', { orderReference, router: extra.router_id, hq: split.hq, reseller: split.reseller });
-    }
-  } catch (e) {
-    if (e && e.code === 'ER_LOCK_DEADLOCK') throw e;
-    logger.error('Router split failed (payment still fulfilled)', { orderReference, error: e.message });
+  // Commission, financing repayment and payment fulfillment commit together.
+  // Any failure rolls back the order so the reconciler/webhook can retry.
+  const split = await recordRouterSplit(executor, conn, {
+    orderReference, purpose, routerId: extra.router_id, amount: tx.amount, currency: orderCurrency, customerId: userId
+  });
+  if (split && split.recorded) {
+    logger.info('Router split recorded', { orderReference, router: extra.router_id, hq: split.hq, reseller: split.reseller });
   }
 
   // Gift purchases carry their voucher code for display to the buyer.
@@ -308,13 +346,13 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
 // Fulfill an order in its own transaction, then connect the customer's device
 // to the router AFTER the commit. This is the safe entry point for callers
 // that do not manage their own transaction (reconciler, dashboard fallback).
-async function fulfillOrder(orderReference, { amount, currency, providerRef } = {}) {
+async function fulfillOrder(orderReference, evidence = {}) {
   const conn = await db.getConnection();
   let result;
   let connect = null;
   try {
     await conn.beginTransaction();
-    result = await fulfillClickPesaPayment({ orderReference, amount, currency, providerRef }, conn);
+    result = await fulfillClickPesaPayment({ orderReference, ...evidence }, conn);
     await conn.commit();
   } catch (error) {
     await conn.rollback();

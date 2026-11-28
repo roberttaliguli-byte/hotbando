@@ -7,7 +7,7 @@ const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
 const { collectRouterCandidates, assessPortalRouter } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
-const { fulfillOrder } = require('../services/paymentFulfillment');
+const { processAndActivate } = require('../controllers/clickpesaController');
 
 // Dashboard-poll fulfillment guard: once this process has tried to fulfill a
 // given order reference we never retry it here (the webhook, status poll and
@@ -196,10 +196,10 @@ router.get('/dashboard', requireWifi, async (req, res) => {
                     if (txs.length && !txs[0].processed && !dashboardFulfillmentAttempts.has(txs[0].order_reference)) {
                         dashboardFulfillmentAttempts.add(txs[0].order_reference);
                         try {
-                            // fulfillOrder runs in its OWN transaction and connects
-                            // the device to the router AFTER commit, so an
-                            // unreachable router can no longer freeze this poll.
-                            await fulfillOrder(txs[0].order_reference, { amount: txs[0].amount, currency: 'TZS' });
+                            // Provider status and payer identity are verified
+                            // before transactional fulfillment. Router connect
+                            // still happens after the database commit.
+                            await processAndActivate(txs[0].order_reference);
                             const [freshUsers2] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
                             if (freshUsers2.length) {
                                 req.session.hotbando_user = { ...publicSessionUser(freshUsers2[0]), mac_address: req.session.hotbando_user.mac_address, last_router_id: req.session.hotbando_user.last_router_id };

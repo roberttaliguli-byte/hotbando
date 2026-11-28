@@ -47,6 +47,7 @@ router.get('/scan', async (req, res) => {
                 source: d.source,
                 confidence: d.confidence,
                 isMikrotik: d.isMikrotik,
+                candidate: !!d.candidate,
                 needsCredentials: !!d.needsCredentials,
                 credentialsFound: !!d.credentialsFound,
                 identity: d.identity || null,
@@ -90,10 +91,13 @@ router.get('/status', async (req, res) => {
  */
 router.post('/verify', async (req, res) => {
     try {
-        const { ip, port = 8728, user = 'admin', password = '' } = req.body;
+        const { ip, port = 8728, user, password } = req.body || {};
         
         if (!ip) {
             return res.status(400).json({ success: false, message: 'IP address is required' });
+        }
+        if (typeof user !== 'string' || !user.trim() || typeof password !== 'string' || !password.trim()) {
+            return res.status(400).json({ success: false, message: 'Router username and password are required' });
         }
 
         logger.info(`🔍 Verifying ${ip}...`);
@@ -119,8 +123,8 @@ router.post('/quick-setup', async (req, res) => {
         const {
             ip,
             port = 8728,
-            user = 'admin',
-            password = process.env.MIKROTIK_DEFAULT_PASSWORD || 'admin',
+            user,
+            password,
             routerName,
             serverIP,
             radiusSecret = process.env.RADIUS_SECRET || '',
@@ -138,6 +142,9 @@ router.post('/quick-setup', async (req, res) => {
         if (!ip) {
             return res.status(400).json({ success: false, message: 'Router IP is required' });
         }
+        if (typeof user !== 'string' || !user.trim() || typeof password !== 'string' || !password.trim()) {
+            return res.status(400).json({ success: false, message: 'Router username and password are required' });
+        }
 
         if (!serverIP) {
             return res.status(400).json({ success: false, message: 'Server IP is required' });
@@ -147,10 +154,12 @@ router.post('/quick-setup', async (req, res) => {
 
         // Step 1: Verify it's a MikroTik
         const verification = await mikrotikDetector.verifyMikrotik(ip, port, user, password);
-        if (!verification.isMikrotik) {
-            return res.json({
+        if (!verification.isMikrotik || verification.authFailed) {
+            return res.status(verification.authFailed ? 401 : 400).json({
                 success: false,
-                message: 'Device at ' + ip + ' is not a MikroTik router',
+                message: verification.authFailed
+                    ? 'Router credentials were rejected.'
+                    : 'Device at ' + ip + ' is not a MikroTik router',
                 step: 'verify'
             });
         }

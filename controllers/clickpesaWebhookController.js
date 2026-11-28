@@ -2,6 +2,7 @@ const clickpesa = require('../utils/clickpesa');
 const db = require('../config/database');
 const logger = require('../utils/logger');
 const { fulfillClickPesaPayment, connectUserToRouterBestEffort } = require('../services/paymentFulfillment');
+const { resolvePaymentEvidence } = require('../services/paymentEvidence');
 
 function eventData(payload) {
   return payload?.data && typeof payload.data === 'object' ? payload.data : (payload || {});
@@ -102,6 +103,9 @@ async function notifyPaymentFailure(conn, orderRef, reason) {
 }
 
 async function processEvent({ eventId, eventType, orderRef, providerRef, payload, verifiedData }) {
+  const paymentEvidence = eventType === 'PAYMENT RECEIVED'
+    ? await resolvePaymentEvidence(orderRef, verifiedData)
+    : null;
   const conn = await db.getConnection();
   let connect = null;
   try {
@@ -111,9 +115,11 @@ async function processEvent({ eventId, eventType, orderRef, providerRef, payload
       // `verifiedData` is either the signature-verified webhook body or the
       // authoritative ClickPesa status response. Never fulfill from an
       // unverified callback amount.
-      const amount = getAmount(verifiedData);
-      const currency = getCurrency(verifiedData);
-      const result = await fulfillClickPesaPayment({ orderReference: orderRef, amount, currency, providerRef }, conn);
+      const result = await fulfillClickPesaPayment({
+        orderReference: orderRef,
+        ...paymentEvidence,
+        providerRef: providerRef || paymentEvidence.providerRef
+      }, conn);
       if (result && result.__connect) {
         connect = result.__connect;
         connect.orderReference = orderRef;
@@ -132,6 +138,24 @@ async function processEvent({ eventId, eventType, orderRef, providerRef, payload
     await conn.commit();
   } catch (error) {
     await conn.rollback();
+    if (eventType === 'PAYMENT RECEIVED' && paymentEvidence) {
+      // Fulfillment-side failures (ledger/split/database writes) must remain
+      // eligible for the durable reconciler after this transaction rolls
+      // back. processed stays 0 so retries cannot double-fulfill.
+      try {
+        await db.execute(
+          `UPDATE clickpesa_transactions
+              SET status = ?, clickpesa_id = COALESCE(?, clickpesa_id), clickpesa_response = ?
+            WHERE order_reference = ? AND processed = 0`,
+          [paymentEvidence.providerStatus, providerRef || paymentEvidence.providerRef || null,
+            JSON.stringify(verifiedData), orderRef]
+        );
+      } catch (persistError) {
+        logger.error('Could not persist verified payment for reconciliation', {
+          orderRef, error: persistError.message
+        });
+      }
+    }
     logger.error('ClickPesa webhook processing failed', { eventId, eventType, orderRef, error: error.message });
     await markEvent(eventId, 'failed', error.message);
     throw error;

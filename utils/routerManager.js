@@ -21,10 +21,11 @@ function routerWhere(routerID) {
 /**
  * Register (or update) a router in the database
  */
-async function addRouter({ routerID, routerName, host, port = 8728, user = 'admin', password = 'admin', ssid = DEFAULT_SSID }) {
+async function addRouter({ routerID, routerName, host, port = 8728, user, password, ssid = DEFAULT_SSID }) {
     try {
-        if (!routerID || !host) {
-            return { success: false, message: 'Router ID and host are required' };
+        if (!routerID || !host || typeof user !== 'string' || !user.trim()
+            || typeof password !== 'string' || !password.trim()) {
+            return { success: false, message: 'Router ID, host, username and password are required' };
         }
 
         const encryptedPassword = encrypt(password);

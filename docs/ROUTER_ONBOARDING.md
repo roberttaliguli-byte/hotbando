@@ -38,14 +38,21 @@ and the router talks to FreeRADIUS (UDP 1812/1813) for hotspot auth/accounting.
 ## Router API password rotation
 
 This release requires `MIKROTIK_API_PASSWORD` to be explicitly configured but
-does not rotate or change its current value. For a later rotation, inventory
-the API username and credential stored for each router, confirm backup access
-over WireGuard, and stage the replacement credential on routers while the old
-credential remains valid. Update and verify each router's stored connection
-credentials, then change the server environment value after the fleet is
-confirmed on the replacement. Remove the old router credential only after the
-server successfully reconnects to every router. Do not rotate the shared value
-first: it is also used by provisioning and as a connection fallback.
+does not rotate or change its current value. It is used only when provisioning
+the least-privilege API account; router detection and management use the
+explicit per-router credentials saved for that router. For a later rotation,
+inventory the API username and credential stored for each router, confirm
+backup access over WireGuard, and stage the replacement credential on routers
+while the old credential remains valid. Update and verify each router's stored
+connection credentials, then change the server environment value after the
+fleet is confirmed on the replacement. Remove the old router credential only
+after the server successfully reconnects to every router.
+
+Router discovery does not log in with factory credentials. Enter the router's
+API username and password in the admin UI; those values are sent in the HTTPS
+request body and stored encrypted when the router is registered. A LAN
+collector also requires explicit `COLLECTOR_API_USER` and
+`COLLECTOR_API_PASSWORD` values in its own service environment.
 
 ---
 
