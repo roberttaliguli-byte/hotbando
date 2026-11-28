@@ -56,24 +56,13 @@ function createSSE(res) {
     return { send, close, isClosed: () => closed };
 }
 
-// ── GET /detect — Verify a MikroTik at IP ──
-router.get('/detect', async (req, res) => {
+// ── POST /detect — Verify a MikroTik using credentials in the request body ──
+router.post('/detect', async (req, res) => {
     try {
-        const { ip, port = 8728, user = 'admin', password = '' } = req.query;
+        const { ip, port = 8728, user = 'admin', password = '' } = req.body || {};
         if (!ip) return res.status(400).json({ success: false, message: 'IP is required' });
 
         const result = await mikrotikDetector.verifyMikrotik(ip, parseInt(port), user, password);
-
-        // Auto-discover factory/default credentials when the supplied ones fail
-        // AUTH on a real RouterOS box (so a fresh router can be onboarded
-        // without typing a password). Non-routers stay fast (single attempt).
-        if (result.authFailed) {
-            const found = await mikrotikDetector.findWorkingCredentials(ip, parseInt(port));
-            if (found) {
-                Object.assign(result, found);
-                result.credentialsAuto = { user: found.user, password: found.password };
-            }
-        }
 
         if (result.isMikrotik && !result.authFailed) {
             // Check if already in DB
