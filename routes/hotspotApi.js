@@ -89,6 +89,7 @@ router.post('/login', authRateLimit, hotspotController.loginUser);
 router.post('/register', authRateLimit, hotspotController.register);
 router.post('/connect', requireWifi, hotspotController.connect);
 router.post('/disconnect', requireWifi, hotspotController.disconnect);
+router.get('/device-status', requireWifi, hotspotController.getDeviceStatus);
 router.post('/voucher', requireWifi, hotspotController.voucher);
 router.post('/voucher/redeem', requireWifi, hotspotController.voucher);
 router.get('/get-ad', requireWifi, hotspotController.getAd);

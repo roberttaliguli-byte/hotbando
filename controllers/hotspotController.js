@@ -1784,45 +1784,35 @@ const hotspotController = {
 
     // Get real device status
     async getDeviceStatus(req, res) {
+        const user = req.session.hotbando_user;
+        if (!user) return res.status(401).json({ success: false, message: 'Not logged in' });
+
+        const routerID = req.session.routerID || user.last_router_id;
+        const mac = normalizeMAC(req.session.mac || user.mac_address);
+        if (!routerID || !mac) {
+            return res.json({ success: true, connectionStatus: 'disconnected', isConnectedToRouter: false });
+        }
+
         try {
-            const user = req.session.hotbando_user;
-            if (!user) {
-                return res.json({ success: false, message: 'Not logged in' });
-            }
-
-            const deviceInfo = {
-                mac: req.session.mac,
-                ip: req.session.clientIP || req.ip,
-                location: req.session.location,
-                router: req.session.routerID,
-                ssid: req.session.ssidshow,
-                userAgent: req.headers['user-agent'],
-                timestamp: new Date()
-            };
-
-            let isConnectedToRouter = false;
-            try {
-                const sessions = await mikrotikService.getActiveSessions(req.session.routerID || 'router-default');
-                isConnectedToRouter = sessions.some(session => session['mac-address'] === req.session.mac);
-            } catch (error) {
-                console.warn('⚠️ Could not check router connection status');
-            }
-
-            res.json({
+            // Query RouterOS directly so API failures remain distinguishable
+            // from a valid response containing no active session.
+            const conn = await mikrotikService.getRouterConnection(routerID);
+            const sessions = await conn.write('/ip/hotspot/active/print');
+            const isConnectedToRouter = (sessions || []).some(session =>
+                normalizeMAC(session['mac-address']) === mac
+            );
+            return res.json({
                 success: true,
-                device: deviceInfo,
-                isConnectedToRouter: isConnectedToRouter,
-                user: {
-                    name: user.name,
-                    phone: user.phone_number,
-                    package: user.package,
-                    status: new Date(user.usage_until) > new Date() ? 'active' : 'inactive'
-                }
+                connectionStatus: isConnectedToRouter ? 'active_session' : 'disconnected',
+                isConnectedToRouter
             });
-
         } catch (error) {
             console.error('❌ Device status error:', error);
-            res.json({ success: false, message: 'Failed to get device status' });
+            return res.status(503).json({
+                success: false,
+                connectionStatus: 'unknown',
+                message: 'Router connection status is temporarily unavailable.'
+            });
         }
     },
 
