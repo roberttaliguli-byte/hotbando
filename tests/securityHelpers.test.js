@@ -1,5 +1,21 @@
 const { redactQuery, redactFields, SENSITIVE_KEYS } = require('../utils/logRedaction');
 const { safeSecretEqual } = require('../utils/secretComparison');
+const requestContext = require('../middleware/requestContext');
+
+describe('request correlation context', () => {
+    test('creates a server-owned ID and exposes it on the response', () => {
+        const req = { headers: { 'x-request-id': 'untrusted-client-value' } };
+        const res = { setHeader: jest.fn() };
+        const next = jest.fn();
+
+        requestContext(req, res, next);
+
+        expect(req.requestId).toMatch(/^[0-9a-f-]{36}$/i);
+        expect(req.requestId).not.toBe('untrusted-client-value');
+        expect(res.setHeader).toHaveBeenCalledWith('X-Request-ID', req.requestId);
+        expect(next).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('request log redaction', () => {
     test('redacts registration secrets but keeps diagnostic parameters', () => {

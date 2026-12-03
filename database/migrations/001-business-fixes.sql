@@ -31,7 +31,7 @@ CALL hb_add_column('payments', 'package_id', '`package_id` INT NULL AFTER `user_
 -- 1b. payments.activated — atomic claim so one payment extends time exactly once
 CALL hb_add_column('payments', 'activated', '`activated` TINYINT(1) NOT NULL DEFAULT 0');
 
--- 2. user_connection_logs.bytes_charged — free-tier consumption marker
+-- 2. user_connection_logs.bytes_charged — legacy marker; byte deduction is handled by FreeRADIUS Perl
 CALL hb_add_column('user_connection_logs', 'bytes_charged', '`bytes_charged` TINYINT(1) NOT NULL DEFAULT 0');
 
 -- 2b. user_connection_logs.action — allow connect_failed (written by mikrotik.js)
