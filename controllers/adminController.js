@@ -1418,6 +1418,9 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getActiveHotspotSessions(routerID);
+      if (!result.success) {
+        return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha sessions za router', error: result.error });
+      }
       return res.json({ success: true, sessions: result.sessions || [], count: result.count || 0 });
     } catch (error) {
       console.error('Hitilafu katika kupata hotspot sessions:', error);
@@ -1429,6 +1432,9 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getHotspotUsersList(routerID);
+      if (!result.success) {
+        return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha users za router', error: result.error });
+      }
       return res.json({ success: true, users: result.users || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata hotspot users:', error);
@@ -1455,6 +1461,7 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getIpBindings(routerID);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha bindings za router', error: result.error });
       return res.json({ success: true, bindings: result.bindings || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata bindings:', error);
@@ -1466,6 +1473,7 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getInterfaces(routerID);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha interfaces za router', error: result.error });
       return res.json({ success: true, interfaces: result.interfaces || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata interfaces:', error);
@@ -1478,6 +1486,7 @@ async getAdViewsForAnalytics(req, res) {
       const { routerID } = req.params;
       const limit = parseInt(req.query.limit) || 50;
       const result = await mikrotikService.getSystemLogs(routerID, limit);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha logs za router', error: result.error });
       return res.json({ success: true, logs: result.logs || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata logs:', error);

@@ -1,13 +1,50 @@
 # HotBando Repair Report
 
-## Dashboard active-session state
+**Follow-up branch:** `codex/core-integrity-followup-20261203`
+**Starting point:** clean `f386b2813c8c4db4907f1781fbe568ef359f0671`
+**Release/deployment:** none. The mission explicitly forbids deployment; no push, merge, production change, or migration was performed.
 
-- **Root cause:** Dashboard rendered connection success based on entitlement and portal/router association. A source handler that queried active RouterOS sessions existed but was not reachable by the frontend.
-- **Repair:** Added `GET /api/hotspot/device-status` behind the existing Wi-Fi gate. The controller directly queries RouterOS, normalizes MACs, returns `active_session` or `disconnected`, and returns `unknown`/503 on query failure. Dashboard connection status now uses this endpoint. Successful provisioning is described as awaiting session verification until an active session is observed.
-- **Files:** `routes/hotspotApi.js`, `controllers/hotspotController.js`, `frontend/src/views/hotspot/Dashboard.vue`, `tests/hotspotDeviceStatus.test.js`.
-- **Compatibility:** Existing login, entitlement, connect, and disconnect routes remain. The status response only adds a read endpoint and does not change payment or entitlement state.
-- **Limit:** Active RouterOS session does not establish that internet forwarding, NAT, route, DNS, or WAN works.
+## HBC-001 — Typed RouterOS command result
 
-## Prior repair set
+- Added `RouterOSOperationError` codes for per-write timeout, operation timeout, malformed print result, write failure, router connection failure, and explicit offline state in `utils/mikrotik.js`.
+- Print deadlines now reject instead of resolving as `[]`; only a valid empty result (including RouterOS `!empty` normalization) is an empty collection.
+- `getActiveSessions()` and `getHotspotUsers()` propagate read failures. Admin router handlers now preserve service `success:false` responses for active sessions, hotspot users, bindings, interfaces, and logs.
+- Timeout/malformed failures no longer fall through to default hotspot profile/server selection. MAC auth setup must be verified before the user setup operation reports success.
+- Router removal now verifies absence after removing rows and returns false if a session remains. Connection status distinguishes explicit DB offline from an unknown/unreachable router.
 
-RADIUS accounting, expiry scheduler, request correlation, and agent tracing guidance were previously applied on this working branch. See `FAILURE_REGISTER.md`, `VERIFICATION_REPORT.md`, and `erro_trace_skills.md`; those changes were not duplicated in this pass.
+## HBC-002 — Unknown versus disconnected
+
+- `getDeviceStatus()` requires current identity and returns HTTP 503 `connectionStatus: unknown` for missing/stale identity, RouterOS failure, or malformed session rows.
+- A valid empty print or valid rows with no current MAC+IP match are the only disconnected outcomes.
+- Frontend still labels the account Connected only for an active current HotSpot session. That does not assert internet reachability.
+
+## HBC-003 — Current identity instead of historical binding
+
+- `collectRouterCandidates()` no longer includes `user.last_router_id`.
+- `/api/hotspot/session` only reuses server session router context when the saved client IP is the current request IP. It resolves the current request IP to a MAC on the selected registered router and rejects a mismatch with a reported MAC; absent/unavailable identity clears current router/MAC/on-Wi-Fi flags.
+- `requireWifi` no longer promotes an old account router because its DB status is online. It requires current verified session identity and the same client IP, and clears stale session identity on mismatch.
+- Login, registration, connect, status, and disconnect do not fall back to the account's historical MAC/router for current authorization or router operations.
+- Active-session checks and disconnect target both current MAC and IP so an old session on the same router/MAC at a different client IP is not treated as this device.
+
+## HBC-004 — Verified disconnect
+
+- `removeUserFromRouter` is idempotent only when a valid RouterOS print proves the target MAC+IP absent. It removes the current target, then queries again; a remaining row is failure.
+- Controller responds with 200 only after verified absence, 409 if a recheck finds it active, and 503/unknown when router state cannot be verified.
+- Dashboard state changes only on a successful API response; failure leaves state unconfirmed.
+
+## HBC-005 — RADIUS post-auth fail closed
+
+- `post_auth()` rejects absent username, failed/empty allowance lookup, thrown DB/query errors, and no-current-allowance states.
+- `authorize()` and `authenticate()` convert unexpected Perl/database exceptions into an explicit reject instead of letting an exception escape the RADIUS module.
+- Valid active unlimited, active capped, and free/ad allowances retain their appropriate reply attributes. Expired paid bytes do not mask active free bytes.
+- `RLM_MODULE_REJECT` is used for a definite Access-Reject. The FreeRADIUS project documents this return as an immediate reject ([FreeRADIUS module return codes](https://wiki.freeradius.org/contributing/Modules3)).
+
+## Prior fixes preserved
+
+The existing RADIUS accounting row-lock/delta behavior, single-writer scheduler correction, request correlation, agent tracing guide, ClickPesa implementation, and earlier audit docs were preserved. This follow-up does not change payment-provider code or schema.
+
+## Files changed in this follow-up
+
+`utils/mikrotik.js`, `utils/portalRouterIdentity.js`, `routes/hotspotApi.js`, `controllers/hotspotController.js`, `controllers/adminController.js`, `freeradius/perl/hotbando_auth.pl`, and regression tests under `tests/`. The five required reports are updated under `docs/`.
+
+Evidence and acceptance boundaries are in [HOTBANDO_INCONSISTENCY_REGISTER.md](HOTBANDO_INCONSISTENCY_REGISTER.md), [HOTBANDO_REGRESSION_REPORT.md](HOTBANDO_REGRESSION_REPORT.md), and [PHYSICAL_ROUTER_TEST_PLAN.md](PHYSICAL_ROUTER_TEST_PLAN.md).

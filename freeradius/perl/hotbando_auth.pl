@@ -136,7 +136,16 @@ sub authorize {
     my $username = $RAD_REQUEST{'User-Name'} || '';
     return RLM_MODULE_NOTFOUND unless $username;
 
-    my $result = _find_entitled_user($username);
+    my $result;
+    my $looked_up = eval {
+        $result = _find_entitled_user($username);
+        1;
+    };
+    unless ($looked_up) {
+        my $error = $@ || 'authorization lookup failed';
+        warn "HB-RADIUS-AUTH-AUTHORIZE-001: entitlement lookup failed; rejecting authorization: $error\n";
+        return RLM_MODULE_REJECT;
+    }
     return RLM_MODULE_NOTFOUND unless $result;
 
     if (_is_mac($username)) {
@@ -162,7 +171,15 @@ sub authenticate {
     # but keep this as a safety net for Auth-Type PAP flows).
     return RLM_MODULE_OK if _is_mac($username);
 
-    my $stored_hash = _find_entitled_user($username);
+    my $stored_hash;
+    my $looked_up = eval {
+        $stored_hash = _find_entitled_user($username);
+        1;
+    };
+    unless ($looked_up) {
+        warn "HB-RADIUS-AUTHENTICATE-001: entitlement lookup failed; rejecting authentication: " . ($@ || 'unknown error') . "\n";
+        return RLM_MODULE_REJECT;
+    }
     return RLM_MODULE_REJECT unless $stored_hash;
 
     my $result = crypt($password, $stored_hash);
@@ -171,12 +188,34 @@ sub authenticate {
 
 sub post_auth {
     my $username = $RAD_REQUEST{'User-Name'} || '';
-    return RLM_MODULE_OK unless $username;
+    unless ($username) {
+        warn "HB-RADIUS-AUTH-POSTAUTH-001: missing username; rejecting authorization\n";
+        return RLM_MODULE_REJECT;
+    }
 
-    my $allowance = _load_allowance($username);
-    return RLM_MODULE_OK unless $allowance;
+    my $allowance;
+    my $loaded = eval {
+        $allowance = _load_allowance($username);
+        1;
+    };
+    unless ($loaded && $allowance) {
+        my $error = $@ || 'allowance row unavailable';
+        warn "HB-RADIUS-AUTH-POSTAUTH-002: failed to revalidate allowance; rejecting authorization: $error\n";
+        return RLM_MODULE_REJECT;
+    }
 
     my ($free_bytes, $paid_bytes, $paid_limit, $seconds_left, $paid) = @$allowance;
+
+    # Authorization and post-auth can be separated by time or a DB failure.
+    # Recheck that a currently valid paid entitlement or free balance remains
+    # before returning Access-Accept; a missing quota row is never unlimited.
+    my $paid_valid = $paid && $seconds_left > 0 &&
+        (!$paid_limit || $paid_limit <= 0 || $paid_bytes > 0);
+    my $free_valid = !$paid_valid && $free_bytes > 0;
+    unless ($paid_valid || $free_valid) {
+        warn "HB-RADIUS-AUTH-POSTAUTH-003: no current allowance; rejecting authorization\n";
+        return RLM_MODULE_REJECT;
+    }
 
     if ($paid && $seconds_left > 0) {
         # Paid package: let the session live for the remaining package time.

@@ -1,13 +1,13 @@
 const { collectRouterCandidates, assessPortalRouter } = require('../utils/portalRouterIdentity');
 
 describe('portal router identity candidates', () => {
-    test('query param wins, then header, then session, then user binding', () => {
+    test('query param wins, then header, then current verified session; ignores account history', () => {
         expect(collectRouterCandidates({
             query: { router_id: 'RT-QUERY' },
             headers: { 'x-router-id': 'RT-HEADER' },
             session: { routerID: 'RT-SESSION' },
             user: { last_router_id: 'RT-USER' }
-        })).toEqual(['RT-QUERY', 'RT-HEADER', 'RT-SESSION', 'RT-USER']);
+        })).toEqual(['RT-QUERY', 'RT-HEADER', 'RT-SESSION']);
     });
 
     test('wrong router identity in the query does not hide a header-provided one', () => {
@@ -20,6 +20,10 @@ describe('portal router identity candidates', () => {
     test('header-only portal entry is now detectable', () => {
         expect(collectRouterCandidates({ headers: { 'x-router-id': 'RT-HEADER' } }))
             .toEqual(['RT-HEADER']);
+    });
+
+    test('historical user router binding is never a current portal candidate', () => {
+        expect(collectRouterCandidates({ user: { last_router_id: 'RT-HISTORICAL' } })).toEqual([]);
     });
 
     test('duplicates removed, malformed values ignored', () => {
