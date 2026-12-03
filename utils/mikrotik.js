@@ -271,40 +271,88 @@ class MikrotikService {
      * means a MAC user added by the portal is never auto-authenticated.
      */
     async ensureMacLogin(conn) {
+        // Do not guess which profile is active. RouterOS defaults created by
+        // Hotspot Setup are commonly named "hsprof1", so filtering only
+        // hotbando*/hb-* / default silently skipped the real server profile.
+        const enabled = (value) => value === true || /^(true|yes|1)$/i.test(String(value || ''));
         try {
-            const profiles = await conn.write('/ip/hotspot/profile/print');
-            let hasMac = false;
-            for (const p of profiles) {
-                if (!p.name || (!/^(hotbando|hb-)/i.test(p.name) && p.name !== 'default')) continue;
-                const loginBy = String(p['login-by'] || '')
-                    .split(',').map(s => s.trim()).filter(Boolean);
-                const needsLogin = !loginBy.includes('mac');
-                const needsMode = p['mac-auth-mode'] !== 'mac-as-username-and-password';
+            const servers = await conn.write('/ip/hotspot/print');
+            const activeServers = (Array.isArray(servers) ? servers : [])
+                .filter(server => !enabled(server.disabled));
+            const profileNames = [...new Set(activeServers.map(server => server.profile).filter(Boolean))];
 
-                if (!needsLogin && !needsMode) {
-                    hasMac = true;
+            if (profileNames.length === 0) {
+                console.warn('Cannot enable MAC/RADIUS login: no active HotSpot server profile was found');
+                return false;
+            }
+
+            const radiusRows = await conn.write('/radius/print');
+            const hasHotspotRadius = (Array.isArray(radiusRows) ? radiusRows : []).some(radius => {
+                const services = String(radius.service || '').split(',').map(value => value.trim().toLowerCase());
+                return services.includes('hotspot') && !enabled(radius.disabled);
+            });
+            if (!hasHotspotRadius) {
+                console.warn('Cannot enable MAC/RADIUS login: router has no enabled RADIUS server for hotspot');
+                return false;
+            }
+
+            const profiles = await conn.write('/ip/hotspot/profile/print');
+            const byName = new Map((Array.isArray(profiles) ? profiles : []).map(profile => [profile.name, profile]));
+            let ready = true;
+
+            for (const profileName of profileNames) {
+                const profile = byName.get(profileName);
+                if (!profile || !profile['.id']) {
+                    console.warn(`Active HotSpot server references missing profile "${profileName}"`);
+                    ready = false;
                     continue;
                 }
 
-                if (needsLogin) loginBy.push('mac');
+                const loginBy = String(profile['login-by'] || '')
+                    .split(',').map(value => value.trim()).filter(Boolean);
+                if (!loginBy.includes('mac')) loginBy.push('mac');
+
                 const args = [
-                    `=.id=${p['.id']}`,
+                    `=.id=${profile['.id']}`,
                     `=login-by=${loginBy.join(',')}`
                 ];
-                if (needsMode) {
+                if (!enabled(profile['use-radius'])) args.push('=use-radius=yes');
+                if (!enabled(profile['radius-accounting'])) args.push('=radius-accounting=yes');
+                if (String(profile['radius-interim-update'] || '').toLowerCase() !== '30s') {
+                    args.push('=radius-interim-update=30s');
+                }
+                // mac-auth-mode exists only on some RouterOS versions. When
+                // exposed, align it with the MAC-as-username/password user
+                // records created below; absence is not treated as failure.
+                if (profile['mac-auth-mode'] !== undefined &&
+                    profile['mac-auth-mode'] !== 'mac-as-username-and-password') {
                     args.push('=mac-auth-mode=mac-as-username-and-password');
                 }
+
                 try {
                     await conn.write('/ip/hotspot/profile/set', args);
-                    console.log(`Enabled MAC login on hotspot profile ${p.name}`);
-                    hasMac = true;
                 } catch (profileErr) {
-                    console.warn(`Could not enable MAC login on ${p.name}:`, profileErr.message);
+                    console.warn(`Could not configure active HotSpot profile "${profileName}": ${profileErr.message}`);
+                    ready = false;
                 }
             }
-            return hasMac;
+
+            // Verify the settings on every profile actually used by an enabled
+            // HotSpot server. A successful API write alone is not enough.
+            const verifiedProfiles = await conn.write('/ip/hotspot/profile/print');
+            const verifiedByName = new Map((Array.isArray(verifiedProfiles) ? verifiedProfiles : []).map(profile => [profile.name, profile]));
+            for (const profileName of profileNames) {
+                const profile = verifiedByName.get(profileName);
+                const loginBy = String(profile?.['login-by'] || '').split(',').map(value => value.trim());
+                if (!profile || !loginBy.includes('mac') || !enabled(profile['use-radius'])) {
+                    console.warn(`MAC/RADIUS login verification failed for active HotSpot profile "${profileName}"`);
+                    ready = false;
+                }
+            }
+
+            return ready;
         } catch (error) {
-            console.warn('Could not verify MAC login profile:', error.message);
+            console.warn('Could not verify MAC/RADIUS login profile:', error.message);
             return false;
         }
     }
@@ -329,6 +377,9 @@ class MikrotikService {
             }
             const conn = await this.getRouterConnection(routerID);
             const macLoginReady = await this.ensureMacLogin(conn);
+            if (!macLoginReady) {
+                throw new Error('Active HotSpot profile is not ready for MAC authentication through RADIUS');
+            }
 
             const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
 
