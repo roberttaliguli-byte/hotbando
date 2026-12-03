@@ -49,6 +49,10 @@ function normalizeMAC(raw) {
     return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(cleaned) ? cleaned : null;
 }
 
+function normalizeClientIP(value) {
+    return String(value || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+}
+
 // Get real client MAC address from various sources.
 // Never invent a MAC: an invented MAC can never be authorised on the router.
 function getRealClientMAC(req) {
@@ -222,52 +226,26 @@ const hotspotController = {
                 return res.status(400).json({ error: 'Neno la siri au namba ya simu si sahihi.' });
             }
             
-            let currentMAC = normalizeMAC(req.body.mac) || normalizeMAC(req.session.mac) || getRealClientMAC(req);
-
-            // Explicit router (captive redirect ?router_id= / header / form) wins
-            // over a possibly stale session value; only registered routers are accepted.
-            const explicitRouter = req.body.router_id || req.query.routerID || req.query.routerid ||
-                req.query.router_id || req.headers['x-router-id'] || null;
-            let currentRouterID = await resolveRegisteredRouter(explicitRouter);
-            if (!currentRouterID) {
-                currentRouterID = await resolveRegisteredRouter(req.session.routerID);
-            }
-            if (!currentRouterID) {
-                currentRouterID = await resolveRegisteredRouter(user.last_router_id);
-            }
-
-            // Resolve the real device MAC from the router when the redirect did
-            // not carry it. Never persist a fabricated MAC. Make it non-blocking with timeout.
-            if (!currentMAC && currentRouterID) {
-                try {
-                    currentMAC = await Promise.race([
-                        mikrotikService.resolveClientMAC(currentRouterID, req.ip),
-                        new Promise((resolve) => setTimeout(() => resolve(null), 3000))
-                    ]);
-                } catch (e) {
-                    currentMAC = null;
-                }
-            }
-
-            const currentLocation = req.session.location || await getRealLocation(currentRouterID);
             const currentIP = req.ip;
+            const currentIdentity = req.session.portalIdentityVerified === true &&
+                normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(currentIP);
+            const currentRouterID = currentIdentity
+                ? await resolveRegisteredRouter(req.session.routerID)
+                : null;
+            const currentMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
 
-            // Keep a known-good binding when this request came from outside the
-            // hotspot, but never preserve a fabricated legacy value
-            // (ROUTER_DEFAULT / non-MAC text) that the router can never match.
-            const bindMAC = currentMAC || normalizeMAC(user.mac_address) || null;
+            const currentLocation = currentRouterID ? await getRealLocation(currentRouterID) : null;
+            // Account history may be retained in the database, but it is not
+            // current-device evidence and must never authorize this login.
+            const bindMAC = currentMAC || null;
             const bindRouter = currentRouterID || null;
 
-            await db.execute(
-                `UPDATE users SET 
-                 mac_address = ?, 
-                 last_router_id = ?, 
-                 location = ?, 
-                 ip_address = ?,
-                 updated_at = NOW() 
-                 WHERE id = ?`,
-                [bindMAC, bindRouter, currentLocation, currentIP, user.id]
-            );
+            if (currentIdentity && bindMAC && bindRouter) {
+                await db.execute(
+                    `UPDATE users SET mac_address = ?, last_router_id = ?, location = ?, ip_address = ?, updated_at = NOW() WHERE id = ?`,
+                    [bindMAC, bindRouter, currentLocation, currentIP, user.id]
+                );
+            }
 
             if (bindRouter && await claimPendingGrants(db, user.id)) {
                 const [fresh] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
@@ -291,7 +269,9 @@ const hotspotController = {
             req.session.mac = bindMAC;
             req.session.routerID = bindRouter;
             req.session.location = currentLocation;
-            req.session.onWifi = !!bindRouter;
+            req.session.onWifi = !!(currentIdentity && bindMAC && bindRouter);
+            req.session.portalIdentityVerified = !!(currentIdentity && bindMAC && bindRouter);
+            req.session.portalClientIP = req.session.portalIdentityVerified ? normalizeClientIP(currentIP) : null;
             req.session.ssidshow = req.session.ssidshow || getRealSSID(req);
             
             console.log(`✅ REAL User ${user.name} logged in:`, {
@@ -375,11 +355,10 @@ const hotspotController = {
             
             const hashedPassword = await bcrypt.hash(password, 12);
             
-            const routerID = await resolveRegisteredRouter(req.body.router_id || getRealRouterID(req));
-            let clientMAC = normalizeMAC(req.body.mac) || getRealClientMAC(req) || normalizeMAC(req.session.mac) || null;
-            if (!clientMAC && routerID) {
-                clientMAC = await mikrotikService.resolveClientMAC(routerID, req.ip);
-            }
+            const currentIdentity = req.session.portalIdentityVerified === true &&
+                normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
+            const routerID = currentIdentity ? await resolveRegisteredRouter(req.session.routerID) : null;
+            const clientMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
             const location = routerID ? await getRealLocation(routerID) : (req.session.location || null);
             const clientIP = req.ip || null;
             
@@ -419,7 +398,9 @@ const hotspotController = {
             req.session.mac = clientMAC;
             req.session.routerID = routerID;
             req.session.location = location;
-            req.session.onWifi = !!routerID;
+            req.session.onWifi = !!(currentIdentity && routerID && clientMAC);
+            req.session.portalIdentityVerified = !!(currentIdentity && routerID && clientMAC);
+            req.session.portalClientIP = req.session.portalIdentityVerified ? normalizeClientIP(req.ip) : null;
             req.session.ssidshow = req.session.ssidshow || getRealSSID(req);
             
             console.log(`✅ REAL New user registered:`, {
@@ -475,14 +456,10 @@ const hotspotController = {
             // A captive portal redirect on another registered router carries
             // the current station MAC. Prefer it over the account's previous
             // router binding so an existing login can roam between hotspots.
-            let routerID = await resolveRegisteredRouter(req.session.routerID) ||
-                await resolveRegisteredRouter(user.last_router_id);
-
-            let mac = normalizeMAC(req.session.mac);
-            if (!mac && routerID) {
-                mac = await mikrotikService.resolveClientMAC(routerID, req.ip);
-            }
-            if (!mac) mac = normalizeMAC(user.mac_address);
+            const currentIdentity = req.session.portalIdentityVerified === true &&
+                normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
+            let routerID = currentIdentity ? await resolveRegisteredRouter(req.session.routerID) : null;
+            const mac = currentIdentity ? normalizeMAC(req.session.mac) : null;
             if (!mac || !routerID) {
                 return res.json({
                     success: false,
@@ -1787,10 +1764,18 @@ const hotspotController = {
         const user = req.session.hotbando_user;
         if (!user) return res.status(401).json({ success: false, message: 'Not logged in' });
 
-        const routerID = req.session.routerID || user.last_router_id;
-        const mac = normalizeMAC(req.session.mac || user.mac_address);
-        if (!routerID || !mac) {
-            return res.json({ success: true, connectionStatus: 'disconnected', isConnectedToRouter: false });
+        const identityVerified = req.session.portalIdentityVerified === true &&
+            req.session.onWifi === true &&
+            normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
+        const routerID = identityVerified ? req.session.routerID : null;
+        const mac = identityVerified ? normalizeMAC(req.session.mac) : null;
+        const clientIP = normalizeClientIP(req.ip);
+        if (!routerID || !mac || !clientIP) {
+            return res.status(503).json({
+                success: false,
+                connectionStatus: 'unknown',
+                message: 'Current router and device identity could not be verified.'
+            });
         }
 
         try {
@@ -1798,8 +1783,12 @@ const hotspotController = {
             // from a valid response containing no active session.
             const conn = await mikrotikService.getRouterConnection(routerID);
             const sessions = await conn.write('/ip/hotspot/active/print');
-            const isConnectedToRouter = (sessions || []).some(session =>
-                normalizeMAC(session['mac-address']) === mac
+            if (!Array.isArray(sessions) || sessions.some(session =>
+                !session || typeof session !== 'object' || !session['mac-address'] || !session.address
+            )) throw new Error('RouterOS returned malformed active session data');
+            const isConnectedToRouter = sessions.some(session =>
+                normalizeMAC(session['mac-address']) === mac &&
+                normalizeClientIP(session.address) === clientIP
             );
             return res.json({
                 success: true,
@@ -1827,22 +1816,42 @@ const hotspotController = {
                 });
             }
 
-            const mac = user.mac_address;
-            const routerID = user.last_router_id;
+            const identityVerified = req.session.portalIdentityVerified === true &&
+                req.session.onWifi === true &&
+                normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
+            const mac = identityVerified ? normalizeMAC(req.session.mac) : null;
+            const routerID = identityVerified ? req.session.routerID : null;
+            if (!mac || !routerID) {
+                return res.status(503).json({ success: false, connectionStatus: 'unknown', message: 'Current device connection cannot be verified.' });
+            }
 
-            await mikrotikService.removeUserFromRouter(mac, routerID);
-            
-            console.log(`🔗 User ${user.name} manually disconnected from router`);
+            const removed = await mikrotikService.removeUserFromRouter(mac, routerID, req.ip);
+            if (removed === true) {
+                console.log(`🔗 User ${user.name} verified disconnected from router`);
+                return res.json({ success: true, connectionStatus: 'disconnected', message: 'Umeondolewa kwenye mtandao.' });
+            }
 
-            res.json({ 
-                success: true,
-                message: 'Umeondolewa kwenye mtandao.'
-            });
+            // A false result can mean the router was unreachable, timed out,
+            // or the session remained. Recheck before choosing active vs unknown.
+            try {
+                const sessions = await mikrotikService.getActiveSessions(routerID);
+                const stillActive = sessions.some(session =>
+                    normalizeMAC(session['mac-address']) === mac &&
+                    normalizeClientIP(session.address) === normalizeClientIP(req.ip)
+                );
+                if (stillActive) {
+                    return res.status(409).json({ success: false, connectionStatus: 'active_session', isConnectedToRouter: true, message: 'Router bado inathibitisha kipindi hiki.' });
+                }
+                return res.json({ success: true, connectionStatus: 'disconnected', message: 'Kipindi hiki tayari kimefungwa.' });
+            } catch (_) {
+                return res.status(503).json({ success: false, connectionStatus: 'unknown', message: 'Muunganisho hauwezi kuthibitishwa kwa sasa.' });
+            }
 
         } catch (error) {
             console.error('❌ Disconnect error:', error);
-            res.json({ 
+            return res.status(503).json({
                 success: false, 
+                connectionStatus: 'unknown',
                 message: 'Imeshindikana kukutoka kwenye mtandao.' 
             });
         }

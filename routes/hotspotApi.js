@@ -20,17 +20,21 @@ function publicSessionUser(user) {
     return safe;
 }
 
+function normalizeClientIP(value) {
+    return String(value || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+}
+
 // Establish device session (mirrors GET /hotspot)
 router.get('/session', async (req, res) => {
     try {
         // Accept the x-router-id header the controller already supports, while
         // preserving query/session precedence for existing portal clients.
-        const candidates = collectRouterCandidates({
-            query: req.query,
-            headers: req.headers,
-            session: req.session,
-            user: req.session.hotbando_user
-        });
+        const sameVerifiedClient = req.session.portalIdentityVerified === true &&
+            normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
+        const requestCandidates = collectRouterCandidates({ query: req.query, headers: req.headers });
+        const candidates = requestCandidates.length > 0
+            ? requestCandidates
+            : (sameVerifiedClient ? collectRouterCandidates({ session: req.session }) : []);
 
         // Only accept a router that is actually registered. A stale or
         // fabricated id (ROUTER_DEFAULT) must never overwrite a valid session.
@@ -52,20 +56,36 @@ router.get('/session', async (req, res) => {
             } catch (_) {}
         }
 
-        let mac = getRealClientMAC(req) || req.session.mac || null;
+        const reportedMac = getRealClientMAC(req) || (sameVerifiedClient ? req.session.mac : null) || null;
+        let observedMac = null;
+        if (registeredRouter) {
+            try {
+                observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, req.ip);
+            } catch (_) {
+                observedMac = null;
+            }
+        }
+        const reportedNormalized = reportedMac ? String(reportedMac).replace(/[^a-f\d]/gi, '').toLowerCase() : null;
+        const observedNormalized = observedMac ? String(observedMac).replace(/[^a-f\d]/gi, '').toLowerCase() : null;
+        const mac = observedNormalized && (!reportedNormalized || reportedNormalized === observedNormalized)
+            ? observedMac
+            : null;
         const ssidshow = getRealSSID(req);
         const location = registeredRouter
             ? registeredRouter.location
             : (req.session.location || 'Tanzania');
 
-        req.session.mac = mac || req.session.mac;
+        const identityVerified = !!(registeredRouter && mac);
+        req.session.mac = identityVerified ? mac : null;
         req.session.routerID = registeredRouter ? registeredRouter.router_id : null;
         req.session.ssidshow = ssidshow || req.session.ssidshow;
         req.session.location = location;
         // Default (non-strict) mode preserves the existing `!!registeredRouter`
         // behavior. Strict eligibility is prepared for owner-controlled rollout.
-        req.session.onWifi = assessPortalRouter(registeredRouter).onWifi;
+        req.session.onWifi = identityVerified && assessPortalRouter(registeredRouter).onWifi;
         req.session.clientIP = req.ip;
+        req.session.portalClientIP = identityVerified ? normalizeClientIP(req.ip) : null;
+        req.session.portalIdentityVerified = identityVerified;
         req.session.userAgent = req.headers['user-agent'];
 
         res.json({
@@ -75,6 +95,7 @@ router.get('/session', async (req, res) => {
             location: req.session.location || '',
             onWifi: req.session.onWifi,
             registeredRouter,
+            identityStatus: identityVerified ? 'verified' : (registeredRouter ? 'unavailable' : 'unverified'),
             user: publicSessionUser(req.session.hotbando_user)
         });
     } catch (error) {
@@ -89,7 +110,7 @@ router.post('/login', authRateLimit, hotspotController.loginUser);
 router.post('/register', authRateLimit, hotspotController.register);
 router.post('/connect', requireWifi, hotspotController.connect);
 router.post('/disconnect', requireWifi, hotspotController.disconnect);
-router.get('/device-status', requireWifi, hotspotController.getDeviceStatus);
+router.get('/device-status', hotspotController.getDeviceStatus);
 router.post('/voucher', requireWifi, hotspotController.voucher);
 router.post('/voucher/redeem', requireWifi, hotspotController.voucher);
 router.get('/get-ad', requireWifi, hotspotController.getAd);
@@ -113,45 +134,16 @@ router.get('/packages', async (req, res) => {
 
 // Middleware: require WiFi connection from registered MikroTik
 async function requireWifi(req, res, next) {
-    // Heal stale sessions: a logged-in user's bound router counts as on-WiFi
-    if (!req.session.onWifi && req.session.hotbando_user?.last_router_id) {
-        try {
-            // Query with timeout to prevent hanging
-            const queryPromise = db.execute(
-                'SELECT router_id, status FROM mikrotiks WHERE router_id = ? AND is_active = 1 LIMIT 1',
-                [req.session.hotbando_user.last_router_id]
-            );
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Router check timeout')), 2000)
-            );
-            
-            const [routers] = await Promise.race([queryPromise, timeoutPromise]);
-            
-            if (routers && routers.length > 0) {
-                const router = routers[0];
-                if (router.status === 'online') {
-                    req.session.routerID = router.router_id;
-                    req.session.onWifi = true;
-                    console.log(`[WiFi] ✓ User ${req.session.hotbando_user?.id} authenticated to router ${router.router_id}`);
-                } else {
-                    console.log(`[WiFi] ✗ Router ${router.router_id} is offline (status: ${router.status})`);
-                    // Router is offline - return 503 Service Unavailable
-                    return res.status(503).json({
-                        error: 'HotBando router is offline. Please try again later.',
-                        onWifi: false,
-                        routerStatus: 'offline'
-                    });
-                }
-            } else {
-                console.log(`[WiFi] ✗ Router ${req.session.hotbando_user?.last_router_id} not found or inactive`);
-            }
-        } catch (error) {
-            // If router check fails/times out, still allow WiFi check below
-            console.warn(`[WiFi] Query failed for user ${req.session.hotbando_user?.id}: ${error.message}`);
-            // This prevents captive portal from hanging
-        }
-    }
-    if (!req.session.onWifi) {
+    const samePortalClient = req.session.portalIdentityVerified === true &&
+        req.session.onWifi === true &&
+        normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip) &&
+        req.session.routerID && req.session.mac;
+    if (!samePortalClient) {
+        req.session.onWifi = false;
+        req.session.portalIdentityVerified = false;
+        req.session.portalClientIP = null;
+        req.session.routerID = null;
+        req.session.mac = null;
         console.log(`[WiFi] ✗ User ${req.session.hotbando_user?.id || 'unknown'} not on WiFi`);
         return res.status(403).json({
             error: 'Please connect to HotBando WiFi first.',
@@ -159,7 +151,8 @@ async function requireWifi(req, res, next) {
             redirectTo: '/hotspot',
             debug: {
                 hasSession: !!req.session.hotbando_user,
-                hasRouter: !!req.session.hotbando_user?.last_router_id
+                hasCurrentRouter: !!req.session.routerID,
+                hasCurrentDevice: !!req.session.mac
             }
         });
     }
@@ -230,8 +223,8 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         const adsWatchedToday = todayViews[0].count;
         const adsRemaining = Math.max(0, dailyAdLimit - adsWatchedToday);
 
-        const macAddr = req.session.mac || user.mac_address || req.session.hotbando_user?.mac_address || null;
-        const routerId = req.session.routerID || user.last_router_id || req.session.hotbando_user?.last_router_id || null;
+        const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
+        const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
         const paidBytesRemaining = Number(user.paid_bytes_remaining || 0);
         const paidDataLimitBytes = Number(user.paid_data_limit_bytes || 0);
         const paidMB = paidBytesRemaining > 0 ? (paidBytesRemaining / (1024 * 1024)).toFixed(2) : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited');
