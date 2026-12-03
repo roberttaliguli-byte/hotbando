@@ -20,6 +20,15 @@ server hotbando {
     }
 
     authenticate {
+        # MAC authentication is authorized by hotbando_auth.pl only after the
+        # customer's entitlement is verified against the HotBando database.
+        # Auth-Type := Accept is a forced decision, so it needs an explicit
+        # handler here; without it the request can reach authenticate with no
+        # matching method and be rejected despite the Perl authorize success.
+        Auth-Type Accept {
+            ok
+        }
+
         Auth-Type PAP {
             perl
         }
