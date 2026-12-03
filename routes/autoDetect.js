@@ -197,6 +197,36 @@ router.post('/quick-setup', async (req, res) => {
             });
         }
 
+        // A command sequence is not proof that the router is usable. Verify
+        // required customer path components before reporting setup complete.
+        const configuredHotspotNet = process.env.HOTSPOT_SUBNET || '10.5.50.0';
+        const verifyResult = await routerManager.verifyConfiguration(routerID, {
+            serverIP,
+            hotspotCidr: String(configuredHotspotNet).includes('/')
+                ? configuredHotspotNet
+                : `${configuredHotspotNet}/24`,
+            requireRadius: true,
+            requireAccounting: true,
+            requireNat: true,
+            requireWifi: true,
+            wifiInterface: configResult.config.wifiInterface,
+            ssid
+        });
+        if (!verifyResult.configured) {
+            await db.execute(
+                "UPDATE mikrotiks SET setup_status = 'failed', setup_step = 5 WHERE router_id = ?",
+                [routerID]
+            );
+            return res.json({
+                success: false,
+                message: 'Router verification failed; setup is incomplete.',
+                step: 'verify',
+                routerID,
+                configuration: configResult,
+                verification: verifyResult
+            });
+        }
+
         // Step 5: Save location
         if (latitude && longitude) {
             await db.execute(
@@ -207,10 +237,7 @@ router.post('/quick-setup', async (req, res) => {
                     location_address = ?,
                     location_city = ?,
                     location_region = ?,
-                    location_type = ?,
-                    setup_status = 'configured',
-                    setup_step = 6,
-                    setup_completed_at = NOW()
+                    location_type = ?
                 WHERE router_id = ?`,
                 [
                     latitude,
@@ -235,16 +262,11 @@ router.post('/quick-setup', async (req, res) => {
             // No GPS, just mark as configured
             await db.execute(
                 `UPDATE mikrotiks SET 
-                    setup_status = 'configured',
-                    setup_step = 6,
-                    setup_completed_at = NOW()
+                    updated_at = NOW()
                 WHERE router_id = ?`,
                 [routerID]
             );
         }
-
-        // Step 6: Verify configuration
-        const verifyResult = await routerManager.verifyConfiguration(routerID);
 
         logger.info(`✅ Quick setup complete for ${finalRouterName}`);
 

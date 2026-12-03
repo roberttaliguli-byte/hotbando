@@ -118,19 +118,35 @@ async function configureRouter(routerID, options = {}) {
         } catch (e) { /* menu not available on this RouterOS version */ }
     }
 
-    // A hotspot created directly on a bridge *port* (wlan1) is bypassed by the
-    // bridge. Resolve the bridge that contains the radio and put the hotspot
-    // there instead, otherwise clients get plain internet with no portal.
-    let hotspotIface = hotspotInterface;
+    // Resolve legacy wlan* and RouterOS 7 wifi* radios. If the configured
+    // hotspot interface is a bridge, keep it and still update the first radio.
+    const interfaces = await conn.write('/interface/print');
+    const requestedInterface = interfaces.find(item => item.name === hotspotInterface);
+    let radioRows = [];
     try {
-        const ports = await conn.write('/interface/bridge/port/print');
-        const port = ports.find(p => p.interface === hotspotInterface);
-        if (port && port.bridge) {
-            hotspotIface = port.bridge;
-            logger.info(`ℹ️ ${hotspotInterface} is bridged; using ${hotspotIface} for the hotspot`);
+        radioRows = await conn.write('/interface/wireless/print');
+    } catch (error) {
+        if (!(error && error.code === 'HB-MIKROTIK-WRITE-FAILED')) throw error;
+        radioRows = await conn.write('/interface/wifi/print');
+    }
+    const selectedRadio = radioRows.find(item => item.name === hotspotInterface) || radioRows[0] || null;
+    const wirelessInterface = selectedRadio?.name || hotspotInterface;
+    let hotspotIface = requestedInterface ? hotspotInterface : wirelessInterface;
+
+    // A hotspot on a bridge port is bypassed by the bridge. Resolve the radio's
+    // containing bridge unless the operator explicitly selected a bridge.
+    if (!requestedInterface || requestedInterface.type !== 'bridge') {
+        try {
+            const ports = await conn.write('/interface/bridge/port/print');
+            const port = ports.find(item => item.interface === wirelessInterface);
+            if (port && port.bridge) {
+                hotspotIface = port.bridge;
+                logger.info(`ℹ️ ${wirelessInterface} is bridged; using ${hotspotIface} for the hotspot`);
+            }
+        } catch (error) {
+            if (!(error && error.code === 'HB-MIKROTIK-WRITE-FAILED')) throw error;
+            // No bridge menu / package on this RouterOS version.
         }
-    } catch (e) {
-        // No bridge package / no ports — keep the configured interface.
     }
 
     // Update setup progress
@@ -259,8 +275,12 @@ async function configureRouter(routerID, options = {}) {
     // Resolve the profile id via the API (no "[find ...]" expressions).
     let hotspotProfileId = null;
     try {
+        const hotspots = await conn.write('/ip/hotspot/print');
+        const activeHotspot = hotspots.find(item => item.name === 'hotspot1' && item.disabled !== 'true') ||
+            hotspots.find(item => item.disabled === 'false' || item.disabled === false);
         const profiles = await conn.write('/ip/hotspot/profile/print');
-        const prof = profiles.find(p => p.default === 'true') || profiles[0];
+        const prof = profiles.find(p => activeHotspot && p.name === activeHotspot.profile) ||
+            profiles.find(p => p.default === 'true' || p.default === true) || profiles[0];
         if (prof) hotspotProfileId = prof['.id'];
     } catch (e) { /* ignore */ }
     if (hotspotProfileId) {
@@ -268,7 +288,9 @@ async function configureRouter(routerID, options = {}) {
             `=.id=${hotspotProfileId}`,
             `=use-radius=yes`,
             `=html-directory=hotspot`,
-            `=login-by=http-pap,http-chap`
+            `=radius-accounting=yes`,
+            `=radius-interim-update=30s`,
+            `=login-by=http-pap,http-chap,mac`
         ]);
         // Disable any free trial period (property name differs between RouterOS
         // versions, so try both and ignore failures).
@@ -383,7 +405,7 @@ async function configureRouter(routerID, options = {}) {
     //    /interface/wifi (wifi1, wifi2, ...). Try both so neither is missed.
     try {
         await conn.write('/interface/wireless/set', [
-            `=.id=${hotspotInterface}`,
+            `=.id=${wirelessInterface}`,
             `=ssid=${ssid}`,
             `=mode=ap-bridge`,
             `=disabled=no`
@@ -392,7 +414,7 @@ async function configureRouter(routerID, options = {}) {
     } catch (e) {
         try {
             await conn.write('/interface/wifi/set', [
-                `=.id=${hotspotInterface}`,
+                `=.id=${wirelessInterface}`,
                 `=ssid=${ssid}`,
                 `=disabled=no`
             ]);
@@ -403,21 +425,24 @@ async function configureRouter(routerID, options = {}) {
         }
     }
 
-    // Update router record
+    const success = failed.length === 0;
+    // Configuration commands only mean that writes completed. The caller must
+    // run verifyConfiguration before this router can be marked configured.
     await db.execute(
         `UPDATE mikrotiks SET ssid = ?, setup_status = ?, setup_step = ? WHERE ${w.clause}`,
-        [ssid, 'configured', 5, w.value]
+        [ssid, success ? 'configuring' : 'failed', success ? 5 : 3, w.value]
     );
 
     return {
-        success: failed.length === 0 || executed.length > 0,
-        message: failed.length === 0
-            ? 'Router configured successfully'
-            : `Configured with ${failed.length} warning(s)`,
+        success,
+        message: success
+            ? 'Router setup commands completed; verification required'
+            : `Configuration incomplete: ${failed.length} command(s) failed`,
         config: {
             serverIP,
             radiusSecretConfigured: !!(serverIP && radiusSecret),
-            hotspotInterface,
+            hotspotInterface: hotspotIface,
+            wifiInterface: wirelessInterface,
             hotspotIP,
             hotspotNet,
             ssid
@@ -430,15 +455,19 @@ async function configureRouter(routerID, options = {}) {
 /**
  * Verify a router's configuration status
  */
-async function verifyConfiguration(routerID) {
+async function verifyConfiguration(routerID, options = {}) {
     const checks = {
         hotspotServer: 'unknown',
         dhcp: 'unknown',
         radius: 'unknown',
+        radiusProfile: 'unknown',
+        accounting: 'unknown',
+        nat: 'unknown',
         wifi: 'unknown'
     };
 
     let conn = null;
+    let activeHotspotServer = null;
     try {
         conn = await mikrotikService.getRouterConnection(routerID);
     } catch (error) {
@@ -448,8 +477,8 @@ async function verifyConfiguration(routerID) {
     // Check hotspot server
     try {
         const hotspots = await conn.write('/ip/hotspot/print');
-        const active = hotspots.find(h => h.disabled === 'false' || h.disabled === false || h.name === 'hotspot1');
-        checks.hotspotServer = active ? 'ok' : 'not_configured';
+        activeHotspotServer = hotspots.find(h => h.disabled === 'false' || h.disabled === false) || null;
+        checks.hotspotServer = activeHotspotServer ? 'ok' : 'not_configured';
     } catch (e) {
         checks.hotspotServer = 'error';
     }
@@ -457,7 +486,8 @@ async function verifyConfiguration(routerID) {
     // Check DHCP server
     try {
         const dhcp = await conn.write('/ip/dhcp-server/print');
-        checks.dhcp = dhcp.length > 0 ? 'ok' : 'not_configured';
+        const server = dhcp.find(item => item.name === 'hotbando-dhcp' && (item.disabled === 'false' || item.disabled === false));
+        checks.dhcp = server ? 'ok' : 'not_configured';
     } catch (e) {
         checks.dhcp = 'error';
     }
@@ -465,28 +495,69 @@ async function verifyConfiguration(routerID) {
     // Check RADIUS
     try {
         const radius = await conn.write('/radius/print');
-        const radiusServer = radius.find(r => r.service === 'hotspot' || (r.service || '').includes('hotspot'));
+        const radiusServer = radius.find(r =>
+            (r.service === 'hotspot' || (r.service || '').includes('hotspot')) &&
+            (!options.serverIP || r.address === options.serverIP)
+        );
         checks.radius = radiusServer ? 'ok' : 'not_configured';
     } catch (e) {
         checks.radius = 'error';
     }
 
+    try {
+        const profiles = await conn.write('/ip/hotspot/profile/print');
+        const radiusProfile = activeHotspotServer
+            ? profiles.find(profile => profile.name === activeHotspotServer.profile)
+            : null;
+        const useRadius = radiusProfile && (radiusProfile['use-radius'] === 'true' || radiusProfile['use-radius'] === true);
+        checks.radiusProfile = useRadius ? 'ok' : 'not_configured';
+        const accountingEnabled = radiusProfile &&
+            (radiusProfile['radius-accounting'] === 'true' || radiusProfile['radius-accounting'] === true) &&
+            !!radiusProfile['radius-interim-update'] &&
+            !['0s', '00:00:00'].includes(String(radiusProfile['radius-interim-update']));
+        checks.accounting = accountingEnabled ? 'ok' : 'not_configured';
+    } catch (e) {
+        checks.radiusProfile = 'error';
+        checks.accounting = 'error';
+    }
+
+    try {
+        const nat = await conn.write('/ip/firewall/nat/print');
+        const masquerade = nat.find(rule =>
+            rule.chain === 'srcnat' && rule.action === 'masquerade' &&
+            (!options.hotspotCidr || rule['src-address'] === options.hotspotCidr)
+        );
+        checks.nat = masquerade ? 'ok' : 'not_configured';
+    } catch (e) {
+        checks.nat = 'error';
+    }
+
     // Check wireless (RouterOS 6 /interface/wireless or RouterOS 7 /interface/wifi)
     try {
         const wireless = await conn.write('/interface/wireless/print');
-        const wlan = wireless.find(w => w.disabled === 'false' || w.disabled === false);
+        const wlan = wireless.find(w =>
+            (!options.wifiInterface || w.name === options.wifiInterface) &&
+            (w.disabled === 'false' || w.disabled === false) &&
+            (!options.ssid || w.ssid === options.ssid)
+        );
         checks.wifi = wlan ? 'ok' : 'not_configured';
     } catch (e) {
         try {
             const wifi = await conn.write('/interface/wifi/print');
-            const radio = wifi.find(w => w.disabled === 'false' || w.disabled === false);
+            const radio = wifi.find(w =>
+                (!options.wifiInterface || w.name === options.wifiInterface) &&
+                (w.disabled === 'false' || w.disabled === false) &&
+                (!options.ssid || w.ssid === options.ssid || w['configuration.ssid'] === options.ssid)
+            );
             checks.wifi = radio ? 'ok' : 'not_configured';
         } catch (e2) {
             checks.wifi = 'error';
         }
     }
 
-    const configured = checks.hotspotServer === 'ok' && checks.dhcp === 'ok';
+    const requiredChecks = ['hotspotServer', 'dhcp', 'radius', 'radiusProfile', 'accounting', 'nat'];
+    if (options.requireWifi) requiredChecks.push('wifi');
+    const configured = requiredChecks.every(name => checks[name] === 'ok');
 
     // Persist verified status
     if (configured) {

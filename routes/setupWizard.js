@@ -219,7 +219,37 @@ router.post('/quick-setup/:routerID', async (req, res) => {
         }
 
         // Step 3: Verify
-        const verifyResult = await routerManager.verifyConfiguration(routerID);
+        const hotspotCidr = String(hotspotNet).includes('/') ? hotspotNet : `${hotspotNet}/24`;
+        const verifyResult = await routerManager.verifyConfiguration(routerID, {
+            serverIP,
+            hotspotCidr,
+            requireRadius: true,
+            requireAccounting: true,
+            requireNat: true,
+            requireWifi: true,
+            wifiInterface: configResult.config.wifiInterface,
+            ssid
+        });
+
+        if (!verifyResult.configured) {
+            const isNumericId = /^\d+$/.test(String(routerID));
+            const w = isNumericId
+                ? { clause: 'id = ?', value: parseInt(routerID, 10) }
+                : { clause: 'router_id = ?', value: routerID };
+            await db.execute(
+                `UPDATE mikrotiks SET setup_status = 'failed', setup_step = 5 WHERE ${w.clause}`,
+                [w.value]
+            );
+            return res.json({
+                success: false,
+                message: 'Router verification failed; setup is incomplete.',
+                step: 5,
+                router: { routerID, routerName: routerName || `Router-${routerID}`, ssid, hotspotIP, serverIP },
+                configuration: configResult,
+                verification: verifyResult,
+                instructions: getStep7Instructions(routerID)
+            });
+        }
 
         res.json({
             success: true,

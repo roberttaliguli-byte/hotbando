@@ -86,6 +86,12 @@ class MikrotikService {
         return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
     }
 
+    _invalidateConnection(conn) {
+        for (const [routerID, activeConnection] of this.connections) {
+            if (activeConnection === conn) this.connections.delete(routerID);
+        }
+        try { if (conn && typeof conn.close === 'function') conn.close(); } catch (_) { /* already closed */ }
+    }
 
     // Bound every RouterOS command, but never translate a timeout into a
     // successful empty print result. Empty arrays are reserved for a valid
@@ -93,6 +99,7 @@ class MikrotikService {
     _patchConnectionWrites(conn) {
         if (!conn || conn.__hbWriteBounded) return conn;
         const originalWrite = conn.write.bind(conn);
+        const service = this;
         const defaultMs = this.writeTimeoutMs;
         conn.write = function (params, ...moreParams) {
             let ms = defaultMs;
@@ -102,9 +109,12 @@ class MikrotikService {
             const command = Array.isArray(params) ? String(params[0]) : String(params || '');
             let timer;
             const deadline = new Promise((resolve, reject) => {
-                timer = setTimeout(() => reject(new RouterOSOperationError(
-                    'HB-MIKROTIK-WRITE-TIMEOUT', command, ms
-                )), ms);
+                timer = setTimeout(() => {
+                    service._invalidateConnection(conn);
+                    reject(new RouterOSOperationError(
+                        'HB-MIKROTIK-WRITE-TIMEOUT', command, ms
+                    ));
+                }, ms);
                 if (timer.unref) timer.unref();
             });
             const write = Promise.resolve()

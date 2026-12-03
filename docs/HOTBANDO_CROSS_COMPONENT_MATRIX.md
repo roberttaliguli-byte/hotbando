@@ -23,3 +23,19 @@
 `account entitlement → eligible`; `verified portal identity → current router/client association`; `RouterOS hotspot user → provisioned`; `active session for current MAC+IP → connected to HotSpot`; `firewall/NAT/route/DNS/WAN traffic → internet works`. Each arrow requires separate evidence. Unknown must not be coerced to a successful empty list or a verified negative.
 
 See [HOTBANDO_INCONSISTENCY_REGISTER.md](HOTBANDO_INCONSISTENCY_REGISTER.md) for root causes and regression tests, and [PHYSICAL_ROUTER_TEST_PLAN.md](PHYSICAL_ROUTER_TEST_PLAN.md) for unverified hardware checks.
+
+## Follow-up review additions
+
+| Flow / component boundary | Current reviewed contract | Remaining evidence or defect |
+| --- | --- | --- |
+| Logout (Vue → hotspot/captive API → RouterOS) | Router removal uses only current verified portal MAC/router/IP; session destruction is attempted regardless of router result; duplicate client request removed. | Mocked route tests only; real router teardown not run. |
+| Ad/voucher/package activation → RouterOS | Router changes require the current verified portal target and do not use historical account binding. | Business/provider integration not run against live services. |
+| ClickPesa initiation → delayed fulfillment → RouterOS | Only a checkout with a verified portal identity can auto-connect; historical orders cannot infer the current client. | No live provider callback or database transaction. |
+| Fresh schema / upgrade migration → Perl accounting | Added upgrade migration for `radius_usage_sessions`, matching fresh-schema key columns. | Migration not applied against MySQL; schema consistency test is static. |
+| Quick setup → RouterOS v6/v7 | Setup discovers wireless interface; marks configured only after required read-back checks; RADIUS accounting/interim and NAT are checked. | Tests use fakes; rerun/idempotency remains broken or unproven, and physical device verification is required. |
+| RouterOS timeout → cached connection pool | Timeout removes and closes that connection before later reuse. | Unit test only; no injected live socket timeout. |
+| Guided setup wizard → manager verification | Wizard response reports success only after required hotspot, DHCP, RADIUS/accounting, NAT, and selected WiFi/SSID checks pass; failed verification stores `setup_status=failed`. | Mocked route regression covers success and failure; no hardware run. |
+| RADIUS accounting → SQL connection logs | Perl usage ledger and SQL login log remain distinct paths. | SQL connection log uses MAC-only correlation; concurrent/retried sessions may be inaccurate. Ledger retention and NAS-Identifier uniqueness policy remain unresolved. |
+| Provisioning → internet reachability | App verification checks hotspot, DHCP, RADIUS, accounting, and masquerade. | WAN address/default route are not configured by the generated script; internet traffic is unverified. |
+
+See [HOTBANDO_INCONSISTENCY_REGISTER.md](HOTBANDO_INCONSISTENCY_REGISTER.md) for issue IDs and [HOTBANDO_MERGE_READINESS.md](HOTBANDO_MERGE_READINESS.md) for acceptance conditions.

@@ -54,6 +54,20 @@ describe('bounded RouterOS writes', () => {
         });
     });
 
+    test('timed-out cached connection is removed and closed before reuse', async () => {
+        const conn = patched(() => new Promise(() => {}));
+        const close = jest.fn();
+        conn.close = close;
+        mikrotikService.connections.set('router-timeout-test', conn);
+
+        await expect(conn.write('/ip/hotspot/active/print')).rejects.toMatchObject({
+            code: 'HB-MIKROTIK-WRITE-TIMEOUT'
+        });
+
+        expect(mikrotikService.connections.has('router-timeout-test')).toBe(false);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
     test('rejects a malformed print response with a typed error', async () => {
         const conn = patched(() => Promise.resolve({ rows: [] }));
         await expect(conn.write('/ip/hotspot/active/print')).rejects.toMatchObject({
