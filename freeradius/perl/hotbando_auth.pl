@@ -15,6 +15,8 @@
 use DBI;
 use strict;
 use vars qw(%RAD_REQUEST %RAD_CHECK %RAD_REPLY);
+use lib '/etc/raddb/mods-config/perl';
+use HotBandoAccounting qw(calculate_usage_delta split_allowance_delta);
 
 my $db_host = $ENV{DB_HOST} || 'db';
 my $db_port = $ENV{DB_PORT} || '3306';
@@ -24,6 +26,7 @@ my $db_pass = $ENV{DB_PASSWORD} || 'hotbando_pass';
 
 use constant {
     RLM_MODULE_REJECT  => 0,
+    RLM_MODULE_FAIL    => 1,
     RLM_MODULE_OK      => 2,
     RLM_MODULE_HANDLED => 3,
     RLM_MODULE_INVALID => 4,
@@ -210,7 +213,15 @@ sub accounting {
     my $input = ($RAD_REQUEST{'Acct-Input-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Input-Octets'} || 0);
     my $output = ($RAD_REQUEST{'Acct-Output-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Output-Octets'} || 0);
     my $dbh = _db_connect();
-    return RLM_MODULE_OK unless $dbh;
+    unless ($dbh) {
+        warn "HB-RADIUS-ACCOUNTING-001: database connection failed; NAS should retry accounting";
+        return RLM_MODULE_FAIL;
+    }
+
+    # SQL errors must escape DBI so the transaction is rolled back and the
+    # accounting packet is not acknowledged as successfully persisted.
+    $dbh->{RaiseError} = 1;
+    $dbh->{PrintError} = 0;
 
     eval {
         $dbh->begin_work();
@@ -218,13 +229,15 @@ sub accounting {
             'INSERT IGNORE INTO radius_usage_sessions (nas_identity, acct_session_id, username, mac_address) VALUES (?, ?, ?, ?)',
             undef, $nas, $session_id, $username, $mac
         );
-        # Read session without locking (we only need the current octets, not for update)
+        # Serialize cumulative-counter deltas for this NAS session. Otherwise
+        # concurrent interim/stop packets can charge bytes from stale counters.
         my $session = $dbh->selectrow_hashref(
-            'SELECT input_octets, output_octets FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ?',
+            'SELECT input_octets, output_octets FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ? FOR UPDATE',
             undef, $nas, $session_id
         );
-        my $delta = ($input > ($session->{input_octets} || 0) ? $input - ($session->{input_octets} || 0) : 0)
-                  + ($output > ($session->{output_octets} || 0) ? $output - ($session->{output_octets} || 0) : 0);
+        my $delta = calculate_usage_delta(
+            $session->{input_octets}, $session->{output_octets}, $input, $output
+        );
         # Update session and user together in one statement to minimize lock time
         $dbh->do(
             'UPDATE radius_usage_sessions SET username = ?, mac_address = ?, input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW() WHERE nas_identity = ? AND acct_session_id = ?',
@@ -240,22 +253,22 @@ sub accounting {
                 $where = 'phone_number = ?';
                 @args = ($username);
             }
-            # Read user data without locking to check eligibility
+            # Sessions have distinct counter rows but share customer balances.
+            # Lock the balance before calculating deductions.
             my $user = $dbh->selectrow_hashref(
                 "SELECT id, paid_bytes_remaining, paid_data_limit_bytes, free_bytes,
                         (usage_until > NOW()) AS paid_active
-                 FROM users WHERE $where AND role = 'customer' LIMIT 1",
+                 FROM users WHERE $where AND role = 'customer' LIMIT 1 FOR UPDATE",
                 undef, @args
             );
-            if ($user && !($user->{paid_active} && int($user->{paid_data_limit_bytes} || 0) == 0)) {
-                my $paid_left = int($user->{paid_bytes_remaining} || 0);
-                my $free_left = int($user->{free_bytes} || 0);
-                my $from_paid = $delta < $paid_left ? $delta : $paid_left;
-                $paid_left -= $from_paid;
-                my $from_free = $delta - $from_paid;
-                $free_left = $from_free >= $free_left ? 0 : $free_left - $from_free;
-                # This update can fail silently if the row was deleted or changed in between; that's okay
-                $dbh->do('UPDATE users SET paid_bytes_remaining = ?, free_bytes = ? WHERE id = ?', undef, $paid_left, $free_left, $user->{id});
+            if ($user) {
+                my ($from_paid, $from_free) = split_allowance_delta($user, $delta);
+                # Apply bounded arithmetic under the row lock; do not write
+                # balances calculated from a stale snapshot.
+                $dbh->do(
+                    'UPDATE users SET paid_bytes_remaining = GREATEST(paid_bytes_remaining - ?, 0), free_bytes = GREATEST(free_bytes - ?, 0) WHERE id = ?',
+                    undef, $from_paid, $from_free, $user->{id}
+                );
             }
         }
         $dbh->commit();
@@ -263,7 +276,9 @@ sub accounting {
     } or do {
         my $error = $@ || 'RADIUS accounting failed';
         eval { $dbh->rollback(); };
-        warn "HotBando RADIUS usage accounting failed: $error";
+        warn "HB-RADIUS-ACCOUNTING-001: usage update failed; NAS should retry accounting: $error";
+        $dbh->disconnect();
+        return RLM_MODULE_FAIL;
     };
     $dbh->disconnect();
     return RLM_MODULE_OK;

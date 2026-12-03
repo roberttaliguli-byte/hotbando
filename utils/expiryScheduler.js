@@ -34,7 +34,6 @@ class ExpiryScheduler {
 
         try {
             await this.disconnectExpiredUsers();
-            await this.consumeFreeBytes();
         } catch (err) {
             console.error('⚠️ Expiry scheduler error:', err.message);
         }
@@ -54,60 +53,6 @@ class ExpiryScheduler {
             console.error('⚠️ Withdrawal payout error:', err.message);
         } finally {
             this.running = false;
-        }
-    }
-
-    /**
-     * Charge closed RADIUS sessions against free_bytes. Each `disconnect'
-     * accounting row is charged exactly once (bytes_charged=1), so free
-     * data is finite. Users hitting 0 with no paid time are cut off.
-     */
-    async consumeFreeBytes() {
-        try {
-            const [rows] = await db.execute(`
-                SELECT user_id,
-                       SUM(bytes_uploaded + bytes_downloaded) AS bytes_used
-                FROM user_connection_logs
-                WHERE action = 'disconnect' AND bytes_charged = 0 AND user_id IS NOT NULL
-                GROUP BY user_id
-            `);
-            if (rows.length === 0) return;
-
-            for (const r of rows) {
-                const used = Number(r.bytes_used) || 0;
-                if (used <= 0) {
-                    await db.execute(
-                        'UPDATE user_connection_logs SET bytes_charged = 1 WHERE action = \'disconnect\' AND bytes_charged = 0 AND user_id = ?',
-                        [r.user_id]
-                    );
-                    continue;
-                }
-                await db.execute(
-                    'UPDATE users SET free_bytes = GREATEST(0, free_bytes - ?), updated_at = NOW() WHERE id = ?',
-                    [used, r.user_id]
-                );
-                await db.execute(
-                    'UPDATE user_connection_logs SET bytes_charged = 1 WHERE action = \'disconnect\' AND bytes_charged = 0 AND user_id = ?',
-                    [r.user_id]
-                );
-                const [users] = await db.execute(
-                    'SELECT id, name, mac_address, last_router_id, free_bytes, usage_until FROM users WHERE id = ?',
-                    [r.user_id]
-                );
-                const u = users[0];
-                if (!u) continue;
-                const hasTime = u.usage_until && new Date(u.usage_until) > new Date();
-                if (Number(u.free_bytes) <= 0 && !hasTime && u.mac_address && u.last_router_id) {
-                    try {
-                        await mikrotikService.removeUserFromRouter(u.mac_address, u.last_router_id);
-                        console.log(`⏰ Free data exhausted — disconnected ${u.name}`);
-                    } catch (e) {
-                        console.warn(`⏰ Could not disconnect exhausted user ${u.name}: ${e.message}`);
-                    }
-                }
-            }
-        } catch (error) {
-            console.error('⏰ Free-bytes consumption error:', error.message);
         }
     }
 

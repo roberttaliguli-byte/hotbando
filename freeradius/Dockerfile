@@ -32,6 +32,7 @@ RUN ln -sf /etc/raddb/mods-available/perl /etc/raddb/mods-enabled/perl
 # Create Perl auth script directory and copy script
 RUN mkdir -p /etc/raddb/mods-config/perl
 COPY perl/hotbando_auth.pl /etc/raddb/mods-config/perl/hotbando_auth.pl
+COPY perl/HotBandoAccounting.pm /etc/raddb/mods-config/perl/HotBandoAccounting.pm
 
 # Copy entrypoint wrapper for env var substitution
 COPY docker-entrypoint.sh /docker-entrypoint.sh

@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS `user_connection_logs` (
   `session_duration` INT DEFAULT 0, -- seconds
   `bytes_uploaded` BIGINT DEFAULT 0,
   `bytes_downloaded` BIGINT DEFAULT 0,
-  `bytes_charged` TINYINT(1) NOT NULL DEFAULT 0, -- free-tier consumption marker
+  `bytes_charged` TINYINT(1) NOT NULL DEFAULT 0, -- legacy marker; FreeRADIUS Perl owns balance deduction
   `error_message` TEXT NULL,
   `user_agent` TEXT NULL,
   `timestamp` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
