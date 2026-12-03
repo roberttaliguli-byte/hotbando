@@ -47,6 +47,8 @@ describe('current portal identity flow', () => {
         expect(response.body).toMatchObject({
             routerID: 'router-b', mac: 'BB:BB:BB:BB:BB:BB', onWifi: true, identityStatus: 'verified'
         });
+        expect(response.body.user).not.toHaveProperty('mac_address');
+        expect(response.body.user).not.toHaveProperty('last_router_id');
         expect(mikrotikService.resolveClientMAC).toHaveBeenCalledWith('router-b', '10.0.0.20');
         expect(db.execute.mock.calls.map(call => call[1][0])).toEqual(['router-b']);
     });

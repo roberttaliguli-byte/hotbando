@@ -48,3 +48,19 @@ The existing RADIUS accounting row-lock/delta behavior, single-writer scheduler 
 `utils/mikrotik.js`, `utils/portalRouterIdentity.js`, `routes/hotspotApi.js`, `controllers/hotspotController.js`, `controllers/adminController.js`, `freeradius/perl/hotbando_auth.pl`, and regression tests under `tests/`. The five required reports are updated under `docs/`.
 
 Evidence and acceptance boundaries are in [HOTBANDO_INCONSISTENCY_REGISTER.md](HOTBANDO_INCONSISTENCY_REGISTER.md), [HOTBANDO_REGRESSION_REPORT.md](HOTBANDO_REGRESSION_REPORT.md), and [PHYSICAL_ROUTER_TEST_PLAN.md](PHYSICAL_ROUTER_TEST_PLAN.md).
+
+## Independent follow-up review — 2026-12-03
+
+Review branch: `codex/independent-core-integrity-review-20261203`, based on `1753baae14c470fe4fda332968fcffe82ece08cb`.
+
+Additional corrections in this review:
+
+- Logout only removes a RouterOS session when the current request has verified matching MAC/router/IP; web-session teardown is independent and reports router state honestly. Removed duplicate frontend logout request.
+- Ad/voucher/package router actions and delayed payment auto-connect no longer fall back to historical account device binding. Async payment connection requires a verified device marker recorded at checkout.
+- Added `database/migrations/20261203_add_radius_usage_sessions.sql` for existing installations.
+- Router setup now reports partial write/verification failures, verifies required hotspot/DHCP/RADIUS/accounting/NAT state, and selects legacy wireless or RouterOS 7 WiFi interface from discovery.
+- A per-write RouterOS timeout now evicts and closes its cached connection.
+
+Unresolved source findings: router-manager provisioning is not safely idempotent; RADIUS SQL connection logs correlate by MAC rather than accounting session; usage ledger retention and NAS identity uniqueness need policy; generated provisioning does not configure WAN/default route. Detailed evidence and boundaries are in the inconsistency register and merge-readiness report. No database migration was applied to production, and no external push/deployment/merge occurred.
+
+- Final cross-caller review found the guided setup wizard still hard-coded success after verification. Updated it to require successful hotspot/DHCP/RADIUS/accounting/NAT/WiFi checks and to mark/report failed setup truthfully. `tests/setupWizardQuickSetup.test.js` covers both verification outcomes.

@@ -79,8 +79,12 @@ async function activatePackage(userId, packageId, amount, extraData = {}, conn =
   // The router auto-connect info is RETURNED, not executed: the caller must
   // run it only after the surrounding transaction commits (see
   // connectUserToRouterBestEffort / fulfillOrder).
-  const mac = extraData.mac_address || user.mac_address;
-  const routerID = extraData.router_id || user.last_router_id;
+  // Only the identity verified on the portal request that initiated this
+  // order may be considered for auto-connect. Never recover a RouterOS target
+  // from account history, including for orders created before this marker.
+  const hasCurrentPortalIdentity = extraData.portal_identity_verified === true;
+  const mac = hasCurrentPortalIdentity ? extraData.mac_address : null;
+  const routerID = hasCurrentPortalIdentity ? extraData.router_id : null;
   const connect = (mac && routerID)
     ? {
         mac,

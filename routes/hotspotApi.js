@@ -8,6 +8,7 @@ const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController
 const { collectRouterCandidates, assessPortalRouter } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
 const { fulfillOrder } = require('../services/paymentFulfillment');
+const { logoutHotspotSession } = require('../utils/hotspotLogout');
 
 // Dashboard-poll fulfillment guard: once this process has tried to fulfill a
 // given order reference we never retry it here (the webhook, status poll and
@@ -16,7 +17,10 @@ const dashboardFulfillmentAttempts = new Set();
 
 function publicSessionUser(user) {
     if (!user) return null;
-    const { password, reset_token, reset_token_expiry, verification_code, ...safe } = user;
+    const {
+        password, reset_token, reset_token_expiry, verification_code,
+        mac_address, last_router_id, ip_address, ...safe
+    } = user;
     return safe;
 }
 
@@ -27,6 +31,11 @@ function normalizeClientIP(value) {
 // Establish device session (mirrors GET /hotspot)
 router.get('/session', async (req, res) => {
     try {
+        // Remove legacy account binding fields from the browser session view.
+        // Current device identity lives only in the verified portal fields.
+        if (req.session.hotbando_user) {
+            req.session.hotbando_user = publicSessionUser(req.session.hotbando_user);
+        }
         // Accept the x-router-id header the controller already supports, while
         // preserving query/session precedence for existing portal clients.
         const sameVerifiedClient = req.session.portalIdentityVerified === true &&
@@ -173,7 +182,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         if (freshUsers.length === 0) {
             return res.status(401).json({ error: 'Akaunti haipatikani.' });
         }
-        req.session.hotbando_user = { ...publicSessionUser(freshUsers[0]), mac_address: req.session.hotbando_user.mac_address || freshUsers[0].mac_address, last_router_id: req.session.hotbando_user.last_router_id || freshUsers[0].last_router_id };
+        req.session.hotbando_user = publicSessionUser(freshUsers[0]);
         let user = req.session.hotbando_user;
         const now = new Date();
         // Fallback: try to activate recent successful payment if no active package
@@ -196,7 +205,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
                             await fulfillOrder(txs[0].order_reference, { amount: txs[0].amount, currency: 'TZS' });
                             const [freshUsers2] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
                             if (freshUsers2.length) {
-                                req.session.hotbando_user = { ...publicSessionUser(freshUsers2[0]), mac_address: req.session.hotbando_user.mac_address, last_router_id: req.session.hotbando_user.last_router_id };
+                                req.session.hotbando_user = publicSessionUser(freshUsers2[0]);
                                 user = req.session.hotbando_user;
                             }
                         } catch (e) {}
@@ -346,17 +355,7 @@ router.post('/notifications/read', async (req, res) => {
 
 // Logout (JSON)
 router.get('/logout', async (req, res) => {
-    const user = req.session.hotbando_user;
-    if (user) {
-        try {
-            await mikrotikService.removeUserFromRouter(user.mac_address, user.last_router_id);
-        } catch (routerError) {
-            console.warn('⚠️ Could not remove user from router during logout:', routerError.message);
-        }
-    }
-    req.session.destroy(() => {
-        res.json({ success: true });
-    });
+    return logoutHotspotSession(req, res);
 });
 
 // CAPTIVE PORTAL DETECTION ENDPOINTS
@@ -391,17 +390,7 @@ router.get('/captive/status', (req, res) => {
 });
 
 router.post('/logout', async (req, res) => {
-    const user = req.session.hotbando_user;
-    if (user) {
-        try {
-            await mikrotikService.removeUserFromRouter(user.mac_address, user.last_router_id);
-        } catch (routerError) {
-            console.warn('⚠️ Could not remove user from router during logout:', routerError.message);
-        }
-    }
-    req.session.destroy(() => {
-        res.json({ success: true, message: 'Logged out successfully' });
-    });
+    return logoutHotspotSession(req, res);
 });
 
 module.exports = router;

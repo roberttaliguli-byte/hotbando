@@ -6,6 +6,7 @@ const { extendUserPackage } = require('../utils/packageEntitlement');
 const Campaign = require('../models/Campaign');
 const { LIVE_AD_SQL, MAX_DAILY_AD_REWARD_BYTES } = require('../utils/adPolicy');
 const { claimPendingGrants } = require('../utils/pendingGrants');
+const { currentPortalIdentity } = require('../utils/hotspotLogout');
 
 // Utility functions
 function normalizePhoneNumber(raw) {
@@ -51,6 +52,13 @@ function normalizeMAC(raw) {
 
 function normalizeClientIP(value) {
     return String(value || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+}
+
+function getCurrentPortalTarget(req) {
+    const identity = currentPortalIdentity(req);
+    if (!identity) return null;
+    const mac = normalizeMAC(identity.mac);
+    return mac ? { ...identity, mac } : null;
 }
 
 // Get real client MAC address from various sources.
@@ -896,15 +904,14 @@ const hotspotController = {
             // shows the extra MBs but RouterOS keeps the old byte cap.
             let routerConnected = false;
             try {
-                const mac = normalizeMAC(user.mac_address) || normalizeMAC(req.session.mac);
-                const routerID = await resolveRegisteredRouter(req.session.routerID) ||
-                    await resolveRegisteredRouter(user.last_router_id);
-                if (mac && routerID) {
+                const target = getCurrentPortalTarget(req);
+                const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
+                if (target && routerID) {
                     const usageUntil = user.usage_until ? new Date(user.usage_until) : null;
                     const isPaid = usageUntil && usageUntil > new Date();
                     const uptime = isPaid ? Math.max(0, (usageUntil - new Date()) / 1000) : 0;
                     routerConnected = await mikrotikService.addUserToRouter(
-                        mac, routerID, uptime, isPaid ? 0 : newFreeBytes
+                        target.mac, routerID, uptime, isPaid ? 0 : newFreeBytes
                     );
                 }
             } catch (routerErr) {
@@ -940,15 +947,20 @@ const hotspotController = {
     // Logout - REAL ROUTER DISCONNECTION
     async logout(req, res) {
         const user = req.session.hotbando_user;
-        if (user) {
+        const target = getCurrentPortalTarget(req);
+        if (user && target) {
             console.log(`👋 REAL User ${user.name} logged out:`, {
-                mac: user.mac_address,
-                router: user.last_router_id
+                mac: target.mac,
+                router: target.routerID
             });
             
             try {
-                await mikrotikService.removeUserFromRouter(user.mac_address, user.last_router_id);
-                console.log(`🔗 User disconnected from router`);
+                const removed = await mikrotikService.removeUserFromRouter(target.mac, target.routerID, target.clientIP);
+                if (removed === true) {
+                    console.log(`🔗 User disconnected from router`);
+                } else {
+                    console.warn('⚠️ Router session absence was not verified during logout');
+                }
             } catch (routerError) {
                 console.warn('⚠️ Could not remove user from router during logout:', routerError.message);
             }
@@ -1493,12 +1505,9 @@ const hotspotController = {
 
             // Auto-connect to router after voucher redemption. Use the fresh
             // DB row so a binding repaired during this request is honoured.
-            let mac = normalizeMAC(updatedUser[0].mac_address) || normalizeMAC(req.session.mac);
-            let routerID = await resolveRegisteredRouter(req.session.routerID) ||
-                await resolveRegisteredRouter(updatedUser[0].last_router_id);
-            if (!mac && routerID) {
-                mac = await mikrotikService.resolveClientMAC(routerID, req.ip);
-            }
+            const target = getCurrentPortalTarget(req);
+            const mac = target ? target.mac : null;
+            const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
 
             let routerConnected = false;
             if (mac && routerID) {
@@ -1622,12 +1631,9 @@ const hotspotController = {
 
             // Activate the package on the router as part of the purchase so it
             // is not left as a DB-only entitlement.
-            let mac = normalizeMAC(updatedUser[0].mac_address) || normalizeMAC(req.session.mac);
-            let routerID = await resolveRegisteredRouter(req.session.routerID) ||
-                await resolveRegisteredRouter(updatedUser[0].last_router_id);
-            if (!mac && routerID) {
-                mac = await mikrotikService.resolveClientMAC(routerID, req.ip);
-            }
+            const target = getCurrentPortalTarget(req);
+            const mac = target ? target.mac : null;
+            const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
             let routerConnected = false;
             if (mac && routerID) {
                 try {
@@ -1859,4 +1865,11 @@ const hotspotController = {
 };
 
 module.exports = hotspotController;
-module.exports.helpers = { getRealClientMAC, getRealRouterID, getRealSSID, getRealLocation, formatRemainingTime };
+module.exports.helpers = {
+    getRealClientMAC,
+    getRealRouterID,
+    getRealSSID,
+    getRealLocation,
+    formatRemainingTime,
+    getCurrentPortalTarget
+};

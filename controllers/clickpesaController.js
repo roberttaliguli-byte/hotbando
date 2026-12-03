@@ -3,6 +3,7 @@ const db = require('../config/database');
 const logger = require('../utils/logger');
 const crypto = require('crypto');
 const { findCustomerByPhone } = require('../utils/pendingGrants');
+const { currentPortalIdentity } = require('../utils/hotspotLogout');
 
 function generateOrderRef(prefix = 'HB') {
   return prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -148,6 +149,7 @@ exports.initiatePayment = async (req, res) => {
       });
     }
 
+    const portalIdentity = currentPortalIdentity(req);
     const extraData = {
       package_id: package_id || null,
       package_name: null,
@@ -155,8 +157,12 @@ exports.initiatePayment = async (req, res) => {
       gift: !!gift,
       recipient_phone: recipientPhone,
       recipient_user_id: recipientUserId,
-      mac_address: user?.mac_address || req.session?.mac || null,
-      router_id: user?.last_router_id || req.session?.routerID || null,
+      // Keep historical router attribution separately usable, but mark the
+      // MAC/router pair as an auto-connect target only when it belongs to this
+      // verified portal client. Old orders without this marker are not targets.
+      mac_address: portalIdentity?.mac || null,
+      router_id: portalIdentity?.routerID || user?.last_router_id || null,
+      portal_identity_verified: !!portalIdentity,
       provider_fee: feeQuote?.fee ?? null,
       customer_total: feeQuote?.total ?? null,
       fee_channel: feeQuote?.channel ?? null,
@@ -458,8 +464,9 @@ async function _activatePackage(userId, packageId, amount, extraData = {}) {
     logger.info(`Package activated: user=${userId}, pkg=${pkg.name}, duration=${pkg.duration_hours}h, until=${newUsageUntil}`);
 
     // Auto-connect to MikroTik router after activation
-    const mac = extraData.mac_address || user.mac_address;
-    const routerID = extraData.router_id || user.last_router_id;
+    const hasCurrentPortalIdentity = extraData.portal_identity_verified === true;
+    const mac = hasCurrentPortalIdentity ? extraData.mac_address : null;
+    const routerID = hasCurrentPortalIdentity ? extraData.router_id : null;
     if (mac && routerID) {
       try {
         const mikrotikService = require('../utils/mikrotik');

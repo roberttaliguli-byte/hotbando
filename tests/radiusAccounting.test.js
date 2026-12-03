@@ -5,6 +5,8 @@ const { execFileSync } = require('child_process');
 const perlDir = path.join(__dirname, '..', 'freeradius', 'perl');
 const authSource = fs.readFileSync(path.join(perlDir, 'hotbando_auth.pl'), 'utf8');
 const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'freeradius', 'Dockerfile'), 'utf8');
+const schema = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '20261203_add_radius_usage_sessions.sql'), 'utf8');
 
 function perlJson(expression) {
   const output = execFileSync('perl', [
@@ -46,5 +48,19 @@ describe('FreeRADIUS accounting invariants', () => {
     expect(authSource).toMatch(/return RLM_MODULE_FAIL;/);
     expect(authSource).toMatch(/HB-RADIUS-ACCOUNTING-001/);
     expect(dockerfile).toMatch(/COPY perl\/HotBandoAccounting\.pm \/etc\/raddb\/mods-config\/perl\/HotBandoAccounting\.pm/);
+  });
+
+  test('upgrade migration defines the same idempotent per-session table as fresh schema', () => {
+    for (const column of [
+      '`nas_identity` VARCHAR(128) NOT NULL',
+      '`acct_session_id` VARCHAR(128) NOT NULL',
+      '`input_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0',
+      '`output_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0',
+      'UNIQUE KEY `uniq_radius_session` (`nas_identity`, `acct_session_id`)'
+    ]) {
+      expect(schema).toContain(column);
+      expect(migration).toContain(column);
+    }
+    expect(migration).toMatch(/CREATE TABLE IF NOT EXISTS `radius_usage_sessions`/);
   });
 });
