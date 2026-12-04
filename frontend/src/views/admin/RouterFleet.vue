@@ -92,7 +92,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in routers" :key="r.router_id || r.id" class="border-b border-[#1e1e2a]/50">
+            <tr v-for="r in routers" :key="r.router_id || r.id || r.discovery_key" class="border-b border-[#1e1e2a]/50">
               <td class="py-3 px-4">
                 <div class="text-white">{{ r.router_name || r.name }}</div>
                 <div v-if="r.detected_by" class="text-[10px] text-[#FF7A30]">Gunduliwa na: {{ r.detected_by }}</div>
@@ -198,13 +198,16 @@ async function detect(collectorKey) {
 
 async function registerRouter(r) {
   try {
-    const routerID = r.router_id || `router-${Date.now()}`
+    if (!r.detected_by || !r.collector_router_key) {
+      throw new Error('Router must be reachable through a collector so its hardware identity can be verified')
+    }
     await adminPost('/router-fleet/register', {
-      routerID,
       routerName: r.router_name || r.name || 'Router',
       host: r.host,
       port: r.port || 8728,
-      model: r.model
+      model: r.model,
+      collectorKey: r.detected_by,
+      routerKey: r.collector_router_key
     })
     showToast('Router imesajiliwa kwenye system')
     refresh()

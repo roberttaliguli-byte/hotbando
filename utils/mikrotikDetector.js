@@ -328,6 +328,24 @@ class MikrotikDetector {
             ]);
             const [identity] = await conn.write('/system/identity/print');
             const [resource] = await conn.write('/system/resource/print');
+            let serialNumber = null;
+            try {
+                const [board] = await conn.write('/system/routerboard/print');
+                serialNumber = board && board.serial_number ? String(board.serial_number).trim() : null;
+            } catch (_) {
+                // A device without readable stable hardware identity can be
+                // detected, but quick setup will refuse to register it.
+            }
+            let routes = [];
+            try { routes = await conn.write('/ip/route/print'); } catch (_) { /* readiness is false */ }
+            const defaultRouteExists = routes.some(route =>
+                route['dst-address'] === '0.0.0.0/0'
+            );
+            const activeDefaultRoute = routes.some(route =>
+                route['dst-address'] === '0.0.0.0/0' &&
+                route.disabled !== 'true' && route.disabled !== true &&
+                (route.active === 'true' || route.active === true) && !!route.gateway
+            );
             try { conn.close(); } catch (e) {}
 
             return {
@@ -335,7 +353,10 @@ class MikrotikDetector {
                 identity: identity.name,
                 model: resource['board-name'],
                 firmware: resource.version,
-                uptime: resource.uptime
+                uptime: resource.uptime,
+                serialNumber,
+                defaultRouteExists,
+                activeDefaultRoute
             };
         } catch (error) {
             try { if (conn) conn.close(); } catch (e) {}

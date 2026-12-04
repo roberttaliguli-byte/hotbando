@@ -7,6 +7,7 @@ const logger = require('../utils/logger');
 const router = express.Router();
 const routerManager = require('../utils/routerManager');
 const mikrotikService = require('../utils/mikrotik');
+const mikrotikDetector = require('../utils/mikrotikDetector');
 const db = require('../config/database');
 const { adminAuth } = require('../middleware/authMiddleware');
 
@@ -178,15 +179,36 @@ router.post('/quick-setup/:routerID', async (req, res) => {
 
         logger.info(`🚀 Starting quick setup for router ${routerID}...`);
 
-        // Step 1: Add/update router in database
-        const addResult = await routerManager.addRouter({
-            routerID,
+        const host = req.body.host || '10.7.0.4';
+        const user = req.body.user || 'admin';
+        const password = req.body.password || 'admin';
+        const physical = await mikrotikDetector.verifyMikrotik(host, 8728, user, password);
+        if (!physical.isMikrotik || !physical.serialNumber) {
+            return res.status(409).json({ success: false, message: 'Router verification did not return a stable hardware serial', step: 'identity' });
+        }
+        if (!physical.activeDefaultRoute) {
+            return res.status(409).json({
+                success: false,
+                message: physical.defaultRouteExists
+                    ? 'A default route exists but is not active. Configure WAN before setup.'
+                    : 'No default route exists. Configure WAN before setup; HotBando will not change WAN settings.',
+                step: 'wan-preflight',
+                checks: { defaultRouteExists: physical.defaultRouteExists, activeDefaultRoute: physical.activeDefaultRoute }
+            });
+        }
+
+        // Resolve/create by the verified physical serial, not an arbitrary ID.
+        const addResult = await routerManager.registerVerifiedRouter({
+            expectedRouterID: routerID,
+            serialNumber: physical.serialNumber,
             routerName: routerName || `Router-${routerID}`,
-            host: req.body.host || '10.7.0.4',
+            host,
             port: 8728,
-            user: req.body.user || 'admin',
-            password: req.body.password || 'admin',
-            ssid
+            user,
+            password,
+            ssid,
+            model: physical.model,
+            firmware: physical.firmware
         });
 
         if (!addResult.success) {
@@ -198,8 +220,10 @@ router.post('/quick-setup/:routerID', async (req, res) => {
             });
         }
 
+        const verifiedRouterID = addResult.data.routerID;
+
         // Step 2: Configure router
-        const configResult = await routerManager.configureRouter(routerID, {
+        const configResult = await routerManager.configureRouter(verifiedRouterID, {
             serverIP,
             radiusSecret,
             hotspotInterface,
@@ -232,10 +256,10 @@ router.post('/quick-setup/:routerID', async (req, res) => {
         });
 
         if (!verifyResult.configured) {
-            const isNumericId = /^\d+$/.test(String(routerID));
+            const isNumericId = /^\d+$/.test(String(verifiedRouterID));
             const w = isNumericId
-                ? { clause: 'id = ?', value: parseInt(routerID, 10) }
-                : { clause: 'router_id = ?', value: routerID };
+                ? { clause: 'id = ?', value: parseInt(verifiedRouterID, 10) }
+                : { clause: 'router_id = ?', value: verifiedRouterID };
             await db.execute(
                 `UPDATE mikrotiks SET setup_status = 'failed', setup_step = 5 WHERE ${w.clause}`,
                 [w.value]
@@ -244,7 +268,7 @@ router.post('/quick-setup/:routerID', async (req, res) => {
                 success: false,
                 message: 'Router verification failed; setup is incomplete.',
                 step: 5,
-                router: { routerID, routerName: routerName || `Router-${routerID}`, ssid, hotspotIP, serverIP },
+                router: { routerID: verifiedRouterID, routerName: routerName || `Router-${verifiedRouterID}`, ssid, hotspotIP, serverIP },
                 configuration: configResult,
                 verification: verifyResult,
                 instructions: getStep7Instructions(routerID)
@@ -255,8 +279,8 @@ router.post('/quick-setup/:routerID', async (req, res) => {
             success: true,
             message: 'Router configured successfully!',
             router: {
-                routerID,
-                routerName: routerName || `Router-${routerID}`,
+                routerID: verifiedRouterID,
+                routerName: routerName || `Router-${verifiedRouterID}`,
                 ssid,
                 hotspotIP,
                 serverIP
@@ -562,14 +586,21 @@ function getStep7Instructions(routerID) {
 async function executeStep1_Register(routerID, config) {
     try {
         const { host = '192.168.88.1', user = 'admin', password = process.env.MIKROTIK_DEFAULT_PASSWORD || 'admin', routerName, ssid } = config;
-
-        const result = await routerManager.addRouter({
-            routerID,
+        const physical = await mikrotikDetector.verifyMikrotik(host, config.port || 8728, user, password);
+        if (!physical.isMikrotik || !physical.serialNumber) {
+            return { success: false, message: 'Router verification did not return a stable hardware serial', instructions: getStep1Instructions(routerID) };
+        }
+        const result = await routerManager.registerVerifiedRouter({
+            expectedRouterID: routerID,
+            serialNumber: physical.serialNumber,
             routerName: routerName || `Router-${routerID}`,
             host,
+            port: config.port || 8728,
             user,
             password,
-            ssid: ssid || 'HotBando-Free-WiFi'
+            ssid: ssid || 'HotBando-Free-WiFi',
+            model: physical.model,
+            firmware: physical.firmware
         });
 
         if (result.success) {
@@ -684,6 +715,10 @@ async function executeStep4_ConfigureWiFi(routerID, config) {
         // WiFi is configured as part of hotspot setup
         // This step just verifies and applies SSID
         const conn = await mikrotikService.getRouterConnection(routerID);
+        const wan = await routerManager.inspectWanRoute(conn);
+        if (!wan.activeDefaultRoute) {
+            return { success: false, message: 'WAN preflight failed: an active default route is required before setup changes', data: wan, instructions: getStep4Instructions(routerID) };
+        }
 
         // Set SSID
         await conn.write('/interface/wireless/set', [

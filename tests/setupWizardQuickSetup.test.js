@@ -4,9 +4,19 @@ const request = require('supertest');
 jest.mock('../utils/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../config/database', () => ({ execute: jest.fn(async () => [[]]) }));
 jest.mock('../utils/mikrotik', () => ({ testConnection: jest.fn() }));
+jest.mock('../utils/mikrotikDetector', () => ({
+    verifyMikrotik: jest.fn(async () => ({
+        isMikrotik: true,
+        serialNumber: 'TEST-SERIAL-001',
+        model: 'hAP ac2',
+        firmware: '7.15',
+        defaultRouteExists: true,
+        activeDefaultRoute: true
+    }))
+}));
 jest.mock('../middleware/authMiddleware', () => ({ adminAuth: (req, res, next) => next() }));
 jest.mock('../utils/routerManager', () => ({
-    addRouter: jest.fn(),
+    registerVerifiedRouter: jest.fn(),
     configureRouter: jest.fn(),
     verifyConfiguration: jest.fn()
 }));
@@ -22,7 +32,7 @@ app.use('/api/setup-wizard', setupWizard);
 describe('setup wizard quick-setup verification contract', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        routerManager.addRouter.mockResolvedValue({ success: true });
+        routerManager.registerVerifiedRouter.mockResolvedValue({ success: true, data: { routerID: 'RT-001' } });
         routerManager.configureRouter.mockResolvedValue({
             success: true,
             config: { wifiInterface: 'wifi1' }
