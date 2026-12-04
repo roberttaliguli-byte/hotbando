@@ -1,27 +1,27 @@
 /**
  * Router identity helpers — SAFE, ADDITIVE VALIDATION.
  *
- * These helpers do not replace the existing registration flow. They are
- * intended to wrap `resolveRouter()` so that conflicting identities are
- * rejected before any INSERT/UPDATE can touch an existing router record.
+ * These helpers resolve stable physical router identity and reject conflicts
+ * before registration can insert or update a router record.
  *
  * Design constraints:
  *  - read-only: every database call issued here is a SELECT
  *  - backward compatible: raw identifiers are always queried first, so
  *    legacy records with unusual serial formatting remain recognizable
- *  - no schema changes: no UNIQUE index or column is assumed
+ *  - compatible lookup: legacy serial formatting remains recognizable
  *  - no secret values are ever included in errors or log messages
  */
 
 const MAX_ROUTER_ID_LENGTH = 50;   // mikrotiks.router_id VARCHAR(50)
 const MAX_SERIAL_LENGTH = 100;     // mikrotiks.serial_number VARCHAR(100)
+const crypto = require('crypto');
 
 // Mirrors normalizeSerial(): upper-case and drop the separators seen in
 // RouterOS serials (spaces, colons from CHR time strings, dots, slashes).
-// Using a SQL expression keeps this a read-only, schema-free compatibility
-// lookup for legacy rows that were stored verbatim.
+// The SQL expression keeps the lookup compatible with legacy rows that were
+// stored before the normalized generated column and unique index were added.
 const SERIAL_NORMALIZED_SQL =
-    "UPPER(REPLACE(REPLACE(REPLACE(REPLACE(serial_number, ' ', ''), ':', ''), '.', ''), '/', '')) = ?";
+    "UPPER(REGEXP_REPLACE(serial_number, '[^A-Za-z0-9_-]', '')) = ?";
 
 class RouterIdentityError extends Error {
     constructor(message, code) {
@@ -88,6 +88,13 @@ function normalizeSerial(value) {
     return raw.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() || null;
 }
 
+function routerIdFromSerial(value) {
+    const normalizedSerial = normalizeSerial(value);
+    if (!normalizedSerial) throw new RouterIdentityValidationError('verified serial_number is required');
+    const digest = crypto.createHash('sha256').update(normalizedSerial).digest('hex').slice(0, 40).toUpperCase();
+    return `HB-${digest}`;
+}
+
 /** Validate that at least one usable identifier was supplied. */
 function validateRouterIdentity({ routerId, serial } = {}) {
     const normalizedId = normalizeRouterId(routerId);
@@ -141,7 +148,7 @@ async function resolveRouterIdentity(identifiers = {}, db) {
         // 2) compatibility match — legacy CHR serials may include spaces,
         //    colons or mixed case. Query the normalized form as an expression
         //    so no schema change or data migration is required.
-        if (normalizedSerial && normalizedSerial !== serial) {
+        if (normalizedSerial) {
             const [normalizedRows] = await db.execute(
                 `SELECT * FROM mikrotiks WHERE ${SERIAL_NORMALIZED_SQL} LIMIT 2`,
                 [normalizedSerial]);
@@ -200,6 +207,7 @@ module.exports = {
     RouterIdentityConflictError,
     normalizeRouterId,
     normalizeSerial,
+    routerIdFromSerial,
     validateRouterIdentity,
     resolveRouterIdentity,
     isRouterIdentityError,

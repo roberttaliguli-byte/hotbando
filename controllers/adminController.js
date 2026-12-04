@@ -1256,12 +1256,33 @@ async getAdViewsForAnalytics(req, res) {
       if (!router_id || !router_name || !host || !user || !password) {
         return res.status(400).json({ success: false, message: 'Taarifa zote za msingi zinahitajika' });
       }
-      await db.execute(
-        `INSERT INTO mikrotiks (router_id, router_name, host, user, password, port, location_id, ssid, model, serial_number, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "offline", NOW(), NOW())`,
-        [router_id, router_name, host, user, require('../utils/encryption').encrypt(password), port || 8728, location_id || null, ssid || null, model || null, serial_number || null]
-      );
-      return res.json({ success: true, message: 'Router imeongezwa kikamilifu' });
+      const detector = require('../utils/mikrotikDetector');
+      const physical = await detector.verifyMikrotik(host, Number(port) || 8728, user, password);
+      if (!physical.isMikrotik || !physical.serialNumber) {
+        return res.status(409).json({ success: false, message: 'Router could not provide a verified stable hardware serial' });
+      }
+      if (serial_number && String(serial_number).trim() !== physical.serialNumber) {
+        return res.status(409).json({ success: false, message: 'Supplied serial does not match the serial read from the router' });
+      }
+      const routerManager = require('../utils/routerManager');
+      const result = await routerManager.registerVerifiedRouter({
+        expectedRouterID: router_id,
+        serialNumber: physical.serialNumber,
+        routerName: router_name,
+        host,
+        user,
+        password,
+        port: Number(port) || 8728,
+        ssid,
+        model: model || physical.model,
+        firmware: physical.firmware
+      });
+      if (!result.success) {
+        const conflict = result.code === 'ROUTER_IDENTITY_CONFLICT';
+        return res.status(conflict ? 409 : 400).json({ success: false, message: result.message, code: result.code });
+      }
+      if (location_id) await db.execute('UPDATE mikrotiks SET location_id = ? WHERE router_id = ?', [location_id, result.data.routerID]);
+      return res.json({ success: true, message: 'Router imeongezwa kikamilifu', router: result.data });
     } catch (error) {
       console.error('Hitilafu katika kuongeza router:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kuongeza router', error: error.message });
@@ -1418,6 +1439,9 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getActiveHotspotSessions(routerID);
+      if (!result.success) {
+        return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha sessions za router', error: result.error });
+      }
       return res.json({ success: true, sessions: result.sessions || [], count: result.count || 0 });
     } catch (error) {
       console.error('Hitilafu katika kupata hotspot sessions:', error);
@@ -1429,6 +1453,9 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getHotspotUsersList(routerID);
+      if (!result.success) {
+        return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha users za router', error: result.error });
+      }
       return res.json({ success: true, users: result.users || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata hotspot users:', error);
@@ -1455,6 +1482,7 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getIpBindings(routerID);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha bindings za router', error: result.error });
       return res.json({ success: true, bindings: result.bindings || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata bindings:', error);
@@ -1466,6 +1494,7 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const result = await mikrotikService.getInterfaces(routerID);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha interfaces za router', error: result.error });
       return res.json({ success: true, interfaces: result.interfaces || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata interfaces:', error);
@@ -1478,6 +1507,7 @@ async getAdViewsForAnalytics(req, res) {
       const { routerID } = req.params;
       const limit = parseInt(req.query.limit) || 50;
       const result = await mikrotikService.getSystemLogs(routerID, limit);
+      if (!result.success) return res.status(503).json({ success: false, message: 'Imeshindikana kuthibitisha logs za router', error: result.error });
       return res.json({ success: true, logs: result.logs || [] });
     } catch (error) {
       console.error('Hitilafu katika kupata logs:', error);

@@ -111,4 +111,13 @@ describe('generateProvisionScript secret handling', () => {
         expect(script).not.toContain('hotbando2024');
         expect(script).not.toMatch(/\/ip hotspot user add name="admin"/);
     });
+
+    test('refuses provisioning before changes if no WAN default route is configured', () => {
+        const guard = script.indexOf('HotBando setup requires an existing WAN/default route');
+        const systemChanges = script.indexOf('/system identity set');
+        expect(guard).toBeGreaterThan(-1);
+        expect(systemChanges).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(systemChanges);
+        expect(script).toContain('/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes');
+    });
 });

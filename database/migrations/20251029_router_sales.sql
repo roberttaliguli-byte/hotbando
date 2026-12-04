@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS router_sales (
   hq_amount DECIMAL(12,2) NOT NULL,
   reseller_amount DECIMAL(12,2) NOT NULL,
   status ENUM('credited','reversed') NOT NULL DEFAULT 'credited',
+  repayment_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  financing_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_order (order_reference),

@@ -15,6 +15,8 @@
 use DBI;
 use strict;
 use vars qw(%RAD_REQUEST %RAD_CHECK %RAD_REPLY);
+use lib '/etc/raddb/mods-config/perl';
+use HotBandoAccounting qw(calculate_usage_delta split_allowance_delta);
 
 my $db_host = $ENV{DB_HOST} || 'db';
 my $db_port = $ENV{DB_PORT} || '3306';
@@ -24,6 +26,7 @@ my $db_pass = $ENV{DB_PASSWORD} || 'hotbando_pass';
 
 use constant {
     RLM_MODULE_REJECT  => 0,
+    RLM_MODULE_FAIL    => 1,
     RLM_MODULE_OK      => 2,
     RLM_MODULE_HANDLED => 3,
     RLM_MODULE_INVALID => 4,
@@ -133,7 +136,16 @@ sub authorize {
     my $username = $RAD_REQUEST{'User-Name'} || '';
     return RLM_MODULE_NOTFOUND unless $username;
 
-    my $result = _find_entitled_user($username);
+    my $result;
+    my $looked_up = eval {
+        $result = _find_entitled_user($username);
+        1;
+    };
+    unless ($looked_up) {
+        my $error = $@ || 'authorization lookup failed';
+        warn "HB-RADIUS-AUTH-AUTHORIZE-001: entitlement lookup failed; rejecting authorization: $error\n";
+        return RLM_MODULE_REJECT;
+    }
     return RLM_MODULE_NOTFOUND unless $result;
 
     if (_is_mac($username)) {
@@ -159,7 +171,15 @@ sub authenticate {
     # but keep this as a safety net for Auth-Type PAP flows).
     return RLM_MODULE_OK if _is_mac($username);
 
-    my $stored_hash = _find_entitled_user($username);
+    my $stored_hash;
+    my $looked_up = eval {
+        $stored_hash = _find_entitled_user($username);
+        1;
+    };
+    unless ($looked_up) {
+        warn "HB-RADIUS-AUTHENTICATE-001: entitlement lookup failed; rejecting authentication: " . ($@ || 'unknown error') . "\n";
+        return RLM_MODULE_REJECT;
+    }
     return RLM_MODULE_REJECT unless $stored_hash;
 
     my $result = crypt($password, $stored_hash);
@@ -168,12 +188,34 @@ sub authenticate {
 
 sub post_auth {
     my $username = $RAD_REQUEST{'User-Name'} || '';
-    return RLM_MODULE_OK unless $username;
+    unless ($username) {
+        warn "HB-RADIUS-AUTH-POSTAUTH-001: missing username; rejecting authorization\n";
+        return RLM_MODULE_REJECT;
+    }
 
-    my $allowance = _load_allowance($username);
-    return RLM_MODULE_OK unless $allowance;
+    my $allowance;
+    my $loaded = eval {
+        $allowance = _load_allowance($username);
+        1;
+    };
+    unless ($loaded && $allowance) {
+        my $error = $@ || 'allowance row unavailable';
+        warn "HB-RADIUS-AUTH-POSTAUTH-002: failed to revalidate allowance; rejecting authorization: $error\n";
+        return RLM_MODULE_REJECT;
+    }
 
     my ($free_bytes, $paid_bytes, $paid_limit, $seconds_left, $paid) = @$allowance;
+
+    # Authorization and post-auth can be separated by time or a DB failure.
+    # Recheck that a currently valid paid entitlement or free balance remains
+    # before returning Access-Accept; a missing quota row is never unlimited.
+    my $paid_valid = $paid && $seconds_left > 0 &&
+        (!$paid_limit || $paid_limit <= 0 || $paid_bytes > 0);
+    my $free_valid = !$paid_valid && $free_bytes > 0;
+    unless ($paid_valid || $free_valid) {
+        warn "HB-RADIUS-AUTH-POSTAUTH-003: no current allowance; rejecting authorization\n";
+        return RLM_MODULE_REJECT;
+    }
 
     if ($paid && $seconds_left > 0) {
         # Paid package: let the session live for the remaining package time.
@@ -197,73 +239,233 @@ sub post_auth {
     return RLM_MODULE_OK;
 }
 
+sub _resolve_accounting_user {
+    my ($dbh, $username) = @_;
+    # Twelve-digit phone numbers (for example Tanzania's 255xxxxxxxxx) are
+    # indistinguishable from separator-free hexadecimal MACs by shape alone.
+    # Resolve both identities together; if they point at different customers,
+    # the exactly-one-row check below fails closed instead of charging either.
+    my $normalized_mac = _normalize_mac($username);
+    my $users = $dbh->selectall_arrayref(
+        "SELECT id, mac_address FROM users
+         WHERE role = 'customer' AND is_active = 1
+           AND (phone_number = ? OR REPLACE(REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', ''), '.', '') = ?)
+         FOR UPDATE",
+        { Slice => {} }, $username, $normalized_mac
+    );
+    die 'accounting username does not identify exactly one active customer' unless @$users == 1;
+    return $users->[0];
+}
+
+sub _write_connection_log {
+    my ($dbh, $status, $nas_ip, $nas_id, $nas_identity, $session_id, $generation, $user_id, $mac, $session_time, $input, $output) = @_;
+
+    # A connection log has a router FK. Resolve the NAS to exactly one known
+    # router and fail the accounting transaction if it cannot be correlated.
+    my $routers = $nas_ip
+        ? $dbh->selectall_arrayref('SELECT id, router_id FROM mikrotiks WHERE host = ? FOR UPDATE', { Slice => {} }, $nas_ip)
+        : [];
+    my $by_id = $nas_id
+        ? $dbh->selectall_arrayref('SELECT id, router_id FROM mikrotiks WHERE router_id = ? FOR UPDATE', { Slice => {} }, $nas_id)
+        : [];
+    die 'NAS identity is not registered to a router' unless @$routers || @$by_id;
+    die 'NAS IP resolves to multiple routers' if @$routers > 1;
+    die 'NAS-Identifier resolves to multiple routers' if @$by_id > 1;
+    die 'NAS-IP and NAS-Identifier identify different routers'
+        if @$routers && @$by_id && $routers->[0]{id} != $by_id->[0]{id};
+    my $router_id = @$routers ? $routers->[0]{id} : $by_id->[0]{id};
+
+    if ($status eq 'start') {
+        $dbh->do(
+            "INSERT IGNORE INTO user_connection_logs
+                (user_id, mac_address, router_id, ip_address, nas_identity, acct_session_id, session_generation, action, session_duration, bytes_uploaded, bytes_downloaded)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'connect', ?, 0, 0)",
+            undef, $user_id, ($mac || ''), $router_id, ($nas_ip || undef), $nas_identity, $session_id, $generation, $session_time
+        );
+    } elsif ($status eq 'interim-update') {
+        my ($connect_log_id) = $dbh->selectrow_array(
+            "SELECT id FROM user_connection_logs WHERE nas_identity = ? AND acct_session_id = ? AND session_generation = ? AND action = 'connect' LIMIT 2",
+            undef, $nas_identity, $session_id, $generation
+        );
+        die 'connect log row is missing for interim accounting packet' unless $connect_log_id;
+        $dbh->do(
+            "UPDATE user_connection_logs
+             SET session_duration = GREATEST(session_duration, ?),
+                 bytes_downloaded = GREATEST(bytes_downloaded, ?),
+                 bytes_uploaded = GREATEST(bytes_uploaded, ?)
+             WHERE nas_identity = ? AND acct_session_id = ? AND session_generation = ? AND action = 'connect'",
+            undef, $session_time, $input, $output, $nas_identity, $session_id, $generation
+        );
+    } elsif ($status eq 'stop') {
+        $dbh->do(
+            "INSERT IGNORE INTO user_connection_logs
+                (user_id, mac_address, router_id, ip_address, nas_identity, acct_session_id, session_generation, action, session_duration, bytes_uploaded, bytes_downloaded)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'disconnect', ?, ?, ?)",
+            undef, $user_id, ($mac || ''), $router_id, ($nas_ip || undef), $nas_identity, $session_id, $generation, $session_time, $output, $input
+        );
+    }
+}
+
 sub accounting {
     my $status = lc($RAD_REQUEST{'Acct-Status-Type'} || '');
-    return RLM_MODULE_OK unless $status eq 'interim-update' || $status eq 'stop';
+    return RLM_MODULE_OK unless $status eq 'start' || $status eq 'interim-update' || $status eq 'stop';
 
     my $session_id = $RAD_REQUEST{'Acct-Session-Id'} || '';
     my $username = $RAD_REQUEST{'User-Name'} || '';
-    return RLM_MODULE_OK unless $session_id && $username;
+    my $event_timestamp = $RAD_REQUEST{'Event-Timestamp'};
+    unless ($session_id =~ /\S/ && $session_id !~ /[\x00-\x1f\x7f]/ && length($session_id) <= 128 &&
+            $username =~ /\S/ && length($username) <= 128 &&
+            defined($event_timestamp) && $event_timestamp =~ /^\d+$/ && $event_timestamp > 0) {
+        warn "HB-RADIUS-ACCOUNTING-002: missing/invalid session id, username, or Event-Timestamp; NAS should retry accounting\n";
+        return RLM_MODULE_FAIL;
+    }
 
-    my $nas = $RAD_REQUEST{'NAS-Identifier'} || $RAD_REQUEST{'NAS-IP-Address'} || 'unknown-nas';
+    # Prefer the source NAS IP, which distinguishes routers even when operators
+    # accidentally reuse NAS-Identifier values. Fall back to the identifier only
+    # when the NAS-IP-Address attribute is absent.
+    my $nas_ip = $RAD_REQUEST{'NAS-IP-Address'} || '';
+    my $nas_id = $RAD_REQUEST{'NAS-Identifier'} || '';
+    unless ($nas_ip =~ /\S/ || $nas_id =~ /\S/) {
+        warn "HB-RADIUS-ACCOUNTING-003: missing NAS identity; NAS should retry accounting\n";
+        return RLM_MODULE_FAIL;
+    }
+    $nas_ip =~ s/^\s+|\s+$//g;
+    $nas_id =~ s/^\s+|\s+$//g;
+    my $nas = $nas_ip =~ /\S/ ? "ip:$nas_ip" : "id:$nas_id";
+    unless (length($nas) <= 256) {
+        warn "HB-RADIUS-ACCOUNTING-003: NAS identity exceeds schema length; NAS should retry accounting\n";
+        return RLM_MODULE_FAIL;
+    }
     my $mac = $RAD_REQUEST{'Calling-Station-Id'} || '';
     my $input = ($RAD_REQUEST{'Acct-Input-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Input-Octets'} || 0);
     my $output = ($RAD_REQUEST{'Acct-Output-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Output-Octets'} || 0);
     my $dbh = _db_connect();
-    return RLM_MODULE_OK unless $dbh;
+    unless ($dbh) {
+        warn "HB-RADIUS-ACCOUNTING-001: database connection failed; NAS should retry accounting";
+        return RLM_MODULE_FAIL;
+    }
+
+    # SQL errors must escape DBI so the transaction is rolled back and the
+    # accounting packet is not acknowledged as successfully persisted.
+    $dbh->{RaiseError} = 1;
+    $dbh->{PrintError} = 0;
 
     eval {
         $dbh->begin_work();
-        $dbh->do(
-            'INSERT IGNORE INTO radius_usage_sessions (nas_identity, acct_session_id, username, mac_address) VALUES (?, ?, ?, ?)',
-            undef, $nas, $session_id, $username, $mac
-        );
-        # Read session without locking (we only need the current octets, not for update)
+        my $user = _resolve_accounting_user($dbh, $username);
+        if ($status eq 'start') {
+            $dbh->do(
+                'INSERT IGNORE INTO radius_usage_sessions (nas_identity, acct_session_id) VALUES (?, ?)',
+                undef, $nas, $session_id
+            );
+        }
         my $session = $dbh->selectrow_hashref(
-            'SELECT input_octets, output_octets FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ?',
+            'SELECT input_octets, output_octets, username, user_id, session_generation, ended_at, started_event_timestamp, last_event_timestamp, last_event_status, last_event_input_octets, last_event_output_octets FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ? FOR UPDATE',
             undef, $nas, $session_id
         );
-        my $delta = ($input > ($session->{input_octets} || 0) ? $input - ($session->{input_octets} || 0) : 0)
-                  + ($output > ($session->{output_octets} || 0) ? $output - ($session->{output_octets} || 0) : 0);
-        # Update session and user together in one statement to minimize lock time
+        die 'accounting session has no persisted Start record' unless $session;
+
+        if ($status eq 'start') {
+            if (defined $session->{started_event_timestamp}) {
+                if ($event_timestamp < $session->{last_event_timestamp}) {
+                    # A provably older Start cannot reset counters or transfer
+                    # session ownership.
+                    $dbh->commit();
+                    $dbh->disconnect();
+                    return RLM_MODULE_OK;
+                }
+                if ($event_timestamp == $session->{last_event_timestamp}) {
+                    if ($session->{last_event_status} eq 'start' &&
+                        $input == $session->{last_event_input_octets} &&
+                        $output == $session->{last_event_output_octets}) {
+                        $dbh->commit();
+                        $dbh->disconnect();
+                        return RLM_MODULE_OK;
+                    }
+                    die 'conflicting Start packets share an Event-Timestamp';
+                }
+                die 'new Start is ambiguous while the prior session generation is still active'
+                    unless $session->{ended_at};
+                $session->{session_generation}++;
+            }
+            $dbh->do(
+                'UPDATE radius_usage_sessions SET username = ?, user_id = ?, mac_address = ?, session_generation = ?, input_octets = ?, output_octets = ?, last_accounting_at = NOW(), ended_at = NULL, started_event_timestamp = ?, last_event_timestamp = ?, last_event_status = ?, last_event_input_octets = ?, last_event_output_octets = ? WHERE nas_identity = ? AND acct_session_id = ?',
+                undef, $username, $user->{id}, $mac, $session->{session_generation}, $input, $output,
+                $event_timestamp, $event_timestamp, $status, $input, $output, $nas, $session_id
+            );
+            _write_connection_log(
+                $dbh, $status, $nas_ip, $nas_id, $nas, $session_id, $session->{session_generation}, $user->{id}, $mac,
+                ($RAD_REQUEST{'Acct-Session-Time'} || 0), $input, $output
+            );
+            $dbh->commit();
+            $dbh->disconnect();
+            return RLM_MODULE_OK;
+        }
+        die 'session generation has no trusted Start timestamp; NAS Start must be retried'
+            unless defined $session->{started_event_timestamp};
+        if ($event_timestamp < $session->{started_event_timestamp}) {
+            # This is provably earlier than the current generation. It is a
+            # stale packet: acknowledge it as a no-op so the NAS stops retrying.
+            $dbh->commit();
+            $dbh->disconnect();
+            return RLM_MODULE_OK;
+        }
+        if ($event_timestamp < $session->{last_event_timestamp}) {
+            # Out-of-order cumulative counters never replace newer state.
+            $dbh->commit();
+            $dbh->disconnect();
+            return RLM_MODULE_OK;
+        }
+        die 'accounting event belongs to another customer' unless defined($session->{user_id}) && $session->{user_id} == $user->{id};
+        if ($event_timestamp == $session->{last_event_timestamp}) {
+            if ($status eq $session->{last_event_status} &&
+                $input == $session->{last_event_input_octets} &&
+                $output == $session->{last_event_output_octets}) {
+                $dbh->commit();
+                $dbh->disconnect();
+                return RLM_MODULE_OK;
+            }
+            die 'conflicting accounting packets share an Event-Timestamp';
+        }
+        die 'accounting packet arrived after session Stop' if $session->{ended_at};
+
+        # Session row lock serializes cumulative counter deltas and generation.
+        my $delta = calculate_usage_delta(
+            $session->{input_octets}, $session->{output_octets}, $input, $output
+        );
         $dbh->do(
-            'UPDATE radius_usage_sessions SET username = ?, mac_address = ?, input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW() WHERE nas_identity = ? AND acct_session_id = ?',
-            undef, $username, $mac, $input, $output, $nas, $session_id
+            "UPDATE radius_usage_sessions SET input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW(), ended_at = IF(? = 'stop', NOW(), ended_at), last_event_timestamp = ?, last_event_status = ?, last_event_input_octets = ?, last_event_output_octets = ? WHERE nas_identity = ? AND acct_session_id = ?",
+            undef, $input, $output, $status, $event_timestamp, $status, $input, $output, $nas, $session_id
         );
 
         if ($delta > 0) {
-            my ($where, @args);
-            if (_is_mac($username)) {
-                $where = "REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?";
-                @args = (_normalize_mac($username));
-            } else {
-                $where = 'phone_number = ?';
-                @args = ($username);
-            }
-            # Read user data without locking to check eligibility
+            # Sessions have distinct counter rows but share customer balances.
+            # Lock the balance before calculating deductions.
             my $user = $dbh->selectrow_hashref(
                 "SELECT id, paid_bytes_remaining, paid_data_limit_bytes, free_bytes,
                         (usage_until > NOW()) AS paid_active
-                 FROM users WHERE $where AND role = 'customer' LIMIT 1",
-                undef, @args
+                 FROM users WHERE id = ? AND role = 'customer' AND is_active = 1 FOR UPDATE",
+                undef, $user->{id}
             );
-            if ($user && !($user->{paid_active} && int($user->{paid_data_limit_bytes} || 0) == 0)) {
-                my $paid_left = int($user->{paid_bytes_remaining} || 0);
-                my $free_left = int($user->{free_bytes} || 0);
-                my $from_paid = $delta < $paid_left ? $delta : $paid_left;
-                $paid_left -= $from_paid;
-                my $from_free = $delta - $from_paid;
-                $free_left = $from_free >= $free_left ? 0 : $free_left - $from_free;
-                # This update can fail silently if the row was deleted or changed in between; that's okay
-                $dbh->do('UPDATE users SET paid_bytes_remaining = ?, free_bytes = ? WHERE id = ?', undef, $paid_left, $free_left, $user->{id});
-            }
+            die 'accounting customer became inactive or disappeared' unless $user;
+            my ($from_paid, $from_free) = split_allowance_delta($user, $delta);
+            $dbh->do(
+                'UPDATE users SET paid_bytes_remaining = GREATEST(paid_bytes_remaining - ?, 0), free_bytes = GREATEST(free_bytes - ?, 0) WHERE id = ?',
+                undef, $from_paid, $from_free, $user->{id}
+            );
         }
+        _write_connection_log(
+            $dbh, $status, $nas_ip, $nas_id, $nas, $session_id, $session->{session_generation}, $user->{id}, $mac,
+            ($RAD_REQUEST{'Acct-Session-Time'} || 0), $input, $output
+        );
         $dbh->commit();
         1;
     } or do {
         my $error = $@ || 'RADIUS accounting failed';
         eval { $dbh->rollback(); };
-        warn "HotBando RADIUS usage accounting failed: $error";
+        warn "HB-RADIUS-ACCOUNTING-001: usage update failed; NAS should retry accounting: $error";
+        $dbh->disconnect();
+        return RLM_MODULE_FAIL;
     };
     $dbh->disconnect();
     return RLM_MODULE_OK;

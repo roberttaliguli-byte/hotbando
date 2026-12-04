@@ -2,6 +2,23 @@
 // Extended MikroTik Service with full remote management via WireGuard
 const RouterOSAPI = require('node-routeros').RouterOSAPI;
 
+class RouterOSOperationError extends Error {
+    constructor(code, command, timeoutMs, cause, message) {
+        super(message || (code === 'HB-MIKROTIK-WRITE-TIMEOUT'
+            ? `RouterOS write timed out after ${timeoutMs}ms: ${command}`
+            : code === 'HB-MIKROTIK-OPERATION-TIMEOUT'
+                ? `RouterOS operation timed out after ${timeoutMs}ms: ${command}`
+                : code === 'HB-MIKROTIK-MALFORMED-RESPONSE'
+                    ? `RouterOS returned a malformed print response: ${command}`
+                    : `RouterOS write failed: ${command}`));
+        this.name = 'RouterOSOperationError';
+        this.code = code;
+        this.command = command;
+        if (timeoutMs) this.timeoutMs = timeoutMs;
+        if (cause) this.cause = cause;
+    }
+}
+
 // Fix a node-routeros defect at the source: when a RouterOS print command
 // matches NOTHING the router replies "!empty" FOLLOWED BY "!done" (same
 // tag). The stock Channel.processPacket routes "!empty" to the "unknown"
@@ -53,30 +70,36 @@ class MikrotikService {
     }
 
     // Race a router operation against a hard deadline. On timeout the promise
-    // resolves false so callers treat it as a normal failure (the underlying
-    // socket work continues in the background and cleans itself up).
+    // rejects with a typed timeout so callers can distinguish timeout from
+    // a verified negative result. Underlying socket work may still settle.
     _withOperationTimeout(promise, label) {
         let timer;
-        const timeout = new Promise((resolve) => {
+        const timeout = new Promise((resolve, reject) => {
             timer = setTimeout(() => {
                 console.warn(`Router operation "${label}" timed out after ${this.operationTimeoutMs}ms (router slow/unreachable)`);
-                resolve(false);
+                reject(new RouterOSOperationError(
+                    'HB-MIKROTIK-OPERATION-TIMEOUT', label, this.operationTimeoutMs
+                ));
             }, this.operationTimeoutMs);
             if (timer.unref) timer.unref();
         });
         return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
     }
 
+    _invalidateConnection(conn) {
+        for (const [routerID, activeConnection] of this.connections) {
+            if (activeConnection === conn) this.connections.delete(routerID);
+        }
+        try { if (conn && typeof conn.close === 'function') conn.close(); } catch (_) { /* already closed */ }
+    }
 
-    // Second hardening layer: even with the !empty fix above, node-routeros
-    // can still leave a write() promise unsettled forever (socket timeouts,
-    // odd trap paths). Race every write against a deadline: print commands
-    // resolve to [] ("no rows"), mutations reject so callers treat them as
-    // failures. Pass an explicit ms budget as the LAST argument for slow
-    // commands such as /tool fetch and /import.
+    // Bound every RouterOS command, but never translate a timeout into a
+    // successful empty print result. Empty arrays are reserved for a valid
+    // RouterOS !empty response (handled above).
     _patchConnectionWrites(conn) {
         if (!conn || conn.__hbWriteBounded) return conn;
         const originalWrite = conn.write.bind(conn);
+        const service = this;
         const defaultMs = this.writeTimeoutMs;
         conn.write = function (params, ...moreParams) {
             let ms = defaultMs;
@@ -84,16 +107,29 @@ class MikrotikService {
                 ms = moreParams.pop();
             }
             const command = Array.isArray(params) ? String(params[0]) : String(params || '');
-            const isPrint = command.includes('/print');
             let timer;
             const deadline = new Promise((resolve, reject) => {
                 timer = setTimeout(() => {
-                    if (isPrint) resolve([]);
-                    else reject(new Error(`RouterOS write timed out after ${ms}ms: ${command}`));
+                    service._invalidateConnection(conn);
+                    reject(new RouterOSOperationError(
+                        'HB-MIKROTIK-WRITE-TIMEOUT', command, ms
+                    ));
                 }, ms);
                 if (timer.unref) timer.unref();
             });
-            return Promise.race([originalWrite(params, ...moreParams), deadline])
+            const write = Promise.resolve()
+                .then(() => originalWrite(params, ...moreParams))
+                .then((result) => {
+                    if (command.includes('/print') && !Array.isArray(result)) {
+                        throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', command);
+                    }
+                    return result;
+                })
+                .catch((error) => {
+                    if (error instanceof RouterOSOperationError) throw error;
+                    throw new RouterOSOperationError('HB-MIKROTIK-WRITE-FAILED', command, undefined, error);
+                });
+            return Promise.race([write, deadline])
                 .finally(() => clearTimeout(timer));
         };
         conn.__hbWriteBounded = true;
@@ -232,7 +268,11 @@ class MikrotikService {
                 );
             }
 
-            throw error;
+            if (error instanceof RouterOSOperationError) throw error;
+            const code = error.message === 'Router is offline'
+                ? 'HB-MIKROTIK-ROUTER-OFFLINE'
+                : 'HB-MIKROTIK-CONNECTION-FAILED';
+            throw new RouterOSOperationError(code, `router:${routerID}`, undefined, error, error.message);
         }
     }
 
@@ -284,7 +324,11 @@ class MikrotikService {
                     if (rows.length > 0 && rows[0]['mac-address']) {
                         return String(rows[0]['mac-address']).toUpperCase().replace(/-/g, ':');
                     }
-                } catch (_) { /* try next table */ }
+                } catch (error) {
+                    if (error instanceof RouterOSOperationError && error.code !== 'HB-MIKROTIK-WRITE-FAILED') throw error;
+                    if (error instanceof RouterOSOperationError && error.code === 'HB-MIKROTIK-WRITE-TIMEOUT') throw error;
+                    /* unsupported/empty table: try next lookup */
+                }
             }
         } catch (error) {
             console.warn(`Could not resolve MAC for ${address} on ${routerID}:`, error.message);
@@ -356,6 +400,7 @@ class MikrotikService {
             }
             const conn = await this.getRouterConnection(routerID);
             const macLoginReady = await this.ensureMacLogin(conn);
+            if (!macLoginReady) throw new Error('RouterOS MAC authentication could not be verified');
 
             const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
 
@@ -378,7 +423,9 @@ class MikrotikService {
             try {
                 const profiles = await conn.write('/ip/hotspot/user/profile/print');
                 if (!profiles.some(p => p.name === profile)) profile = 'default';
-            } catch (e) { /* ignore */ }
+            } catch (e) {
+                if (e instanceof RouterOSOperationError && e.code !== 'HB-MIKROTIK-WRITE-FAILED') throw e;
+            }
 
             // Limits are mutually exclusive: a paid voucher is time-based,
             // free/ad data is byte-based. Clear the other limit so an old
@@ -434,7 +481,9 @@ class MikrotikService {
                 // user profile actually exist on this router (legacy routers
                 // may only have "hotspot1" or the "default" profile).
                 let servers = [];
-                try { servers = await conn.write('/ip/hotspot/print'); } catch (e) { /* ignore */ }
+                try { servers = await conn.write('/ip/hotspot/print'); } catch (e) {
+                    if (e instanceof RouterOSOperationError && e.code !== 'HB-MIKROTIK-WRITE-FAILED') throw e;
+                }
                 const serverName = (servers.find(s => s.name === 'hotbando-server')
                     || servers.find(s => s.name === 'hotspot1')
                     || servers[0] || {}).name;
@@ -517,9 +566,9 @@ class MikrotikService {
         }
     }
 
-    async removeUserFromRouter(mac, routerID) {
+    async removeUserFromRouter(mac, routerID, clientIP = null) {
         return this._withOperationTimeout(
-            this._removeUserFromRouterImpl(mac, routerID),
+            this._removeUserFromRouterImpl(mac, routerID, clientIP),
             `removeUserFromRouter:${mac}:${routerID}`
         );
     }
@@ -608,23 +657,48 @@ class MikrotikService {
         }
     }
 
-    async _removeUserFromRouterImpl(mac, routerID) {
+    async _removeUserFromRouterImpl(mac, routerID, clientIP = null) {
         if (!mac || !routerID) return false;
         const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
         try {
             const conn = await this.getRouterConnection(routerID);
             
             // Find active session
-            const sessions = await conn.write('/ip/hotspot/active/print', [
+            const sessionRows = await conn.write('/ip/hotspot/active/print', [
                 `?mac-address=${cleanMac}`
             ]);
+            if (!Array.isArray(sessionRows)) throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+            const sessions = sessionRows.filter(session => !session?.['!empty']);
+            if (!Array.isArray(sessions) || sessions.some(session => !session || typeof session !== 'object' || !session['mac-address'])) {
+                throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+            }
+            if (clientIP && sessions.some(session =>
+                String(session['mac-address'] || '').toUpperCase().replace(/[^0-9A-F]/g, '') === cleanMac.replace(/[^0-9A-F]/g, '') && !session.address
+            )) throw new Error('RouterOS active session is missing its client address');
             
-            if (sessions.length > 0) {
-                for (const session of sessions) {
+            const matching = sessions.filter(session =>
+                String(session['mac-address'] || '').toUpperCase().replace(/[^0-9A-F]/g, '') === cleanMac.replace(/[^0-9A-F]/g, '') &&
+                (!clientIP || String(session.address || '').replace(/^::ffff:/i, '').toLowerCase() === String(clientIP).replace(/^::ffff:/i, '').toLowerCase())
+            );
+            if (matching.length > 0) {
+                for (const session of matching) {
+                    if (!session['.id']) throw new Error('RouterOS active session is missing its identifier');
                     await conn.write('/ip/hotspot/active/remove', [
                         `=.id=${session['.id']}`
                     ]);
                 }
+                const remainingRows = await conn.write('/ip/hotspot/active/print', [
+                    `?mac-address=${cleanMac}`
+                ]);
+                if (!Array.isArray(remainingRows)) throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+                const remaining = remainingRows.filter(session => !session?.['!empty']);
+                if (!Array.isArray(remaining) || remaining.some(session => !session || typeof session !== 'object' || !session['mac-address'])) {
+                    throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+                }
+                if (remaining.some(session =>
+                    String(session['mac-address'] || '').toUpperCase().replace(/[^0-9A-F]/g, '') === cleanMac.replace(/[^0-9A-F]/g, '') &&
+                    (!clientIP || String(session.address || '').replace(/^::ffff:/i, '').toLowerCase() === String(clientIP).replace(/^::ffff:/i, '').toLowerCase())
+                )) return false;
                 console.log(`✅ User ${cleanMac} removed from router ${routerID}`);
                 
                 // Log successful disconnect
@@ -648,33 +722,19 @@ class MikrotikService {
     }
 
     async getActiveSessions(routerID) {
-        try {
-            const conn = await this.getRouterConnection(routerID);
-            let sessions = [];
-            try {
-                sessions = await conn.write('/ip/hotspot/active/print');
-            } catch (error) {
-                if (error.message && error.message.includes('!empty')) {
-                    return [];
-                }
-                throw error;
-            }
-            return (sessions || []).filter(s => !s['!empty']);
-        } catch (error) {
-            console.error(`❌ Get active sessions error:`, error.message);
-            return [];
-        }
+        const conn = await this.getRouterConnection(routerID);
+        const rows = await conn.write('/ip/hotspot/active/print');
+        if (!Array.isArray(rows)) throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+        const sessions = rows.filter(s => !s?.['!empty']);
+        if (sessions.some(session =>
+            !session || typeof session !== 'object' || !session['mac-address'] || !session.address
+        )) throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/ip/hotspot/active/print');
+        return sessions;
     }
 
     async getHotspotUsers(routerID) {
-        try {
-            const conn = await this.getRouterConnection(routerID);
-            const users = await conn.write('/ip/hotspot/user/print');
-            return users;
-        } catch (error) {
-            console.error(`❌ Get hotspot users error:`, error.message);
-            return [];
-        }
+        const conn = await this.getRouterConnection(routerID);
+        return conn.write('/ip/hotspot/user/print');
     }
 
     async checkRouterStatus(routerID) {
@@ -686,9 +746,10 @@ class MikrotikService {
                 message: 'Router is connected and responsive'
             };
         } catch (error) {
+            const explicitlyOffline = error.code === 'HB-MIKROTIK-ROUTER-OFFLINE';
             return {
-                status: 'offline',
-                isOnline: false,
+                status: explicitlyOffline ? 'offline' : 'unknown',
+                isOnline: explicitlyOffline ? false : null,
                 message: error.message
             };
         }
@@ -1335,4 +1396,6 @@ class MikrotikService {
     }
 }
 
-module.exports = new MikrotikService();
+const mikrotikService = new MikrotikService();
+mikrotikService.RouterOSOperationError = RouterOSOperationError;
+module.exports = mikrotikService;

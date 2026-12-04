@@ -105,8 +105,19 @@ CREATE TABLE IF NOT EXISTS partner_payouts (
   KEY idx_partner (partner_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-SET @c := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'router_sales' AND column_name = 'repayment_amount');
-SET @s := IF(@c = 0, 'ALTER TABLE router_sales ADD COLUMN repayment_amount DECIMAL(12,2) NOT NULL DEFAULT 0, ADD COLUMN financing_id INT UNSIGNED NULL', 'SELECT 1');
-PREPARE st FROM @s;
-EXECUTE st;
-DEALLOCATE PREPARE st;
+DELIMITER $$
+DROP PROCEDURE IF EXISTS hb_add_router_sales_financing_columns$$
+CREATE PROCEDURE hb_add_router_sales_financing_columns()
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'router_sales') THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'router_sales' AND COLUMN_NAME = 'repayment_amount') THEN
+      ALTER TABLE `router_sales` ADD COLUMN `repayment_amount` DECIMAL(12,2) NOT NULL DEFAULT 0;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'router_sales' AND COLUMN_NAME = 'financing_id') THEN
+      ALTER TABLE `router_sales` ADD COLUMN `financing_id` INT UNSIGNED NULL;
+    END IF;
+  END IF;
+END$$
+CALL hb_add_router_sales_financing_columns()$$
+DROP PROCEDURE hb_add_router_sales_financing_columns$$
+DELIMITER ;

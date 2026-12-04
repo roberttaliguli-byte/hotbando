@@ -243,18 +243,20 @@ class WireGuardService {
     // ── Apply peer descriptors (host watcher does the privileged work) ──
 
     async applyServerConfig() {
-        await this.syncPeerFilesFromDb();
-        this.triggerApply();
+        const synced = await this.syncPeerFilesFromDb();
+        if (!synced) return { success: false, message: 'Could not synchronize approved WireGuard peers' };
+        if (!this.triggerApply()) return { success: false, message: 'Could not signal the host WireGuard watcher' };
 
         try {
             // Give the host watcher a moment to apply when it is trigger-driven.
             await new Promise(resolve => setTimeout(resolve, 2000));
             const status = await this.getServerStatus();
+            if (!status?.running) {
+                return { success: false, message: 'Host WireGuard status does not confirm a running server', status };
+            }
             return {
                 success: true,
-                message: status.running
-                    ? 'WireGuard server configured and running'
-                    : 'Peer descriptors published — watcher will apply shortly',
+                message: 'WireGuard server configured and running',
                 status
             };
         } catch (error) {
@@ -276,7 +278,7 @@ class WireGuardService {
                 presharedKey: ''
             });
             if (!written) throw new Error('Could not write WireGuard peer descriptor');
-            this.triggerApply();
+            if (!this.triggerApply()) throw new Error('Could not signal the host WireGuard watcher');
             return { success: true };
         } catch (error) {
             return { success: false, message: error.message };
@@ -409,20 +411,25 @@ class WireGuardService {
 
     async saveRouterWireGuard(routerId, assignedIp, publicKey, privateKey, presharedKey) {
         try {
-            await db.execute(`
+            const [result] = await db.execute(`
                 UPDATE mikrotiks SET
                     wireguard_ip = ?,
                     wireguard_public_key = ?,
                     wireguard_private_key = ?,
                     wireguard_preshared_key = ?,
-                    wireguard_configured = 1,
+                    wireguard_configured = 0,
+                    setup_status = 'configuring',
+                    setup_completed_at = NULL,
                     updated_at = NOW()
                 WHERE router_id = ?
             `, [assignedIp, publicKey, privateKey, presharedKey, routerId]);
+            if (!result?.affectedRows) throw new Error('Router WireGuard identity row was not updated');
             markAllocated(assignedIp);
+            return { success: true };
         } catch (e) {
             releaseAllocation(assignedIp);
-            logger.warn('Could not save WireGuard info to DB (columns may not exist): ' + e.message);
+            logger.error('Could not save Router WireGuard info: ' + e.message);
+            throw e;
         }
     }
 
