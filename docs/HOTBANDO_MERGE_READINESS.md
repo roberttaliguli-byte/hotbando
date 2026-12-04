@@ -1,27 +1,32 @@
-# HotBando Core Integrity — Merge Readiness
+# HotBando `master_02` Prototype Integration Readiness
 
 **Review date:** 2026-12-04
 **Repository:** `roberttaliguli-byte/hotbando`
-**Repair branch:** `codex/core-integrity-repair-20261204`
-**Starting commit:** `5927a6bcf76ddf151523f5901de53b537dccd094`
-**Decision:** **NOT READY TO MERGE until physical RouterOS staging validation. No merge or deployment.**
+**Target branch:** `master_02`
+**Repair source:** `codex/core-integrity-repair-20261204`
+**Target starting commit:** `1aefdeb5625e3f1b03a17fdf2c3289bb884ea2fc`
+**Quick-setup repair commit:** `fb1cd1ecc83c8a8d1638b1c717bc69a2cea38e80`
+**Integration merge:** `4f08c2f8c19d927ffd50aedf8eca9ca88f2ee7d1`
 
-The source-backed findings and repairs are in [HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md](HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md). This report records the acceptance gates for this repair branch.
+The earlier merge-readiness decision required physical RouterOS testing first. The current prototype mission explicitly treats physical-device validation as the next deployment step, while requiring known destructive and false-success defects to be fixed before that deployment. The quick-setup defect was repaired and the source branch was integrated into `master_02` with a no-conflict merge.
+
+## Acceptance gates
 
 | Gate | Status | Evidence / remaining work |
-| --- | --- | --- |
-| Correct isolated repair branch | **PASS** | Branch starts from the requested commit. |
-| Actual source, SQL, and migration repairs | **PASS, subject to final review** | Router, RADIUS, identity, and WAN changes are in application source/schema/migrations; router-fleet and zero-touch registration now use physical serial identity. |
-| Focused regressions | **PASS** | Router ownership, router identities, zero-touch polling, and accounting regressions passed. |
-| Full Jest | **PASS** | 239 passed, 3 skipped, 242 total across 33 suites. |
-| MySQL 8.0 migration + Perl/DBI accounting integration | **PASS** | MySQL 8.0.46 ran all migrations, repeated guarded migrations, and upgraded a legacy schema. Actual Perl/DBI accounting integration passed against the migrated disposable schema after fixing phone/MAC ambiguity. Revised business migration was applied twice successfully. |
-| Frontend production build | **PASS** | `npm run build` completed. |
-| JavaScript and Perl syntax | **PASS** | Changed JavaScript modules and both accounting Perl files passed syntax checks. |
-| Whitespace/diff validation | **PASS** | Final `git diff --check` is clean. |
-| Real RouterOS, WAN, and customer traffic | **UNVERIFIED** | No physical RouterOS/staging WAN was available. Fake-router tests are not presented as evidence of actual RouterOS behavior or internet connectivity. |
+|---|---|---|
+| Target backup | **PASS** | `backup/master_02-before-prototype-integration-20261204` points to the original target SHA above. |
+| Source branch and core repairs | **PASS** | Expected MySQL/RADIUS and router identity commits are included with the new quick-setup repair. |
+| Merge conflicts | **PASS** | No conflicts; target was the source branch's ancestor. |
+| Quick-setup false-success and ownership repair | **PASS in automated coverage** | 22 focused regression tests; details in [prototype integration report](HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md). |
+| Full Jest | **PASS** | 261 passed, 3 skipped, 264 total across 35 suites on merged `master_02`. |
+| MySQL 8.0.46 migration and Perl/DBI integration | **PASS on the core repair source tree** | Real disposable MySQL integration covered all migrations, legacy upgrade/repeat behavior, and accounting packet persistence. The final quick-setup ownership adjustment changed no SQL, migrations, or Perl code; this integration was not rerun after that adjustment. |
+| Frontend production build | **PASS** | Merged tree's Vite production build completed. |
+| JavaScript/Perl syntax and diff checks | **PASS** | Changed JavaScript modules/tests, both accounting Perl files, and `git diff --check` passed. |
+| Physical RouterOS, WAN, FreeRADIUS service, and customer traffic | **UNVERIFIED** | These require the controlled prototype environment and physical device. Fake RouterOS tests are not device evidence. |
+| Render branch/deployment status | **UNVERIFIED** | No Render manifest or dashboard connection is available in this repository/session. A push alone does not prove deployment. |
 
-## Decision conditions
+## Deployment readiness
 
-Source, Jest, MySQL, build, syntax, and diff acceptance checks pass, so the repair branch is ready to push for review. RouterOS firmware behavior remains unverified and must be handled as an explicit staging validation item before merge or production acceptance.
+The merged code is validated for a controlled prototype test deployment, not certified for general production use. Before beginning device testing, verify that the Render service tracks `master_02`, confirm the deployed commit, inspect startup and database connectivity, and use a dedicated test router and customer account. The old quick-setup API allow-list mutation is intentionally deferred because it can lock out operator management; this limitation is documented in the quick-setup repair report.
 
-There has been no merge or deployment. No production database, customer router, payment provider, or production service was changed during this repair work.
+See [HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md](HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md) for the original integrity findings and [HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md](HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md) for the current root-cause, validation, and deployment limits.
