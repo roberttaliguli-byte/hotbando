@@ -23,7 +23,7 @@ The earlier merge-readiness decision required physical RouterOS testing first. T
 | Frontend production build | **PASS** | Merged tree's Vite production build completed. |
 | JavaScript/Perl syntax and diff checks | **PASS** | Changed JavaScript modules/tests, both accounting Perl files, and `git diff --check` passed. |
 | Physical RouterOS, WAN, FreeRADIUS service, and customer traffic | **UNVERIFIED** | These require the controlled prototype environment and physical device. Fake RouterOS tests are not device evidence. |
-| Render branch/deployment status | **UNVERIFIED** | No Render manifest or dashboard connection is available in this repository/session. A push alone does not prove deployment. |
+| Render branch/deployment status | **UNVERIFIED** | No Render manifest or dashboard connection is available. Public health is 200, but the live homepage uses a different JS asset hash from this build, so the pushed artifact is not confirmed as deployed. |
 
 ## Deployment readiness
 
