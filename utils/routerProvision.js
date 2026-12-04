@@ -567,6 +567,12 @@ function generateProvisionScript({ router, routerID, assignedIp, wireguard }) {
 # Do NOT edit manually. Generated at: ${new Date().toISOString()}
 # ============================================================================
 
+# HotBando does not guess or overwrite operator WAN addressing. Stop before
+# changing the router if there is no enabled IPv4 default route; configure WAN
+# addressing/routing first, then import this script again.
+:local hbDefaultRoutes [/ip route find where dst-address="0.0.0.0/0" and disabled=no]
+:if ([:len $hbDefaultRoutes] = 0) do={ :error "HotBando setup requires a preconfigured WAN/default route" }
+
 # ----------------------------------------------------------------------------
 # 0. SYSTEM IDENTITY
 # ----------------------------------------------------------------------------

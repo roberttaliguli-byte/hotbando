@@ -13,6 +13,7 @@ class ExpiryScheduler {
     constructor() {
         this.running = false;
         this.interval = null;
+        this.lastRadiusCleanupAt = 0;
     }
 
     start(intervalMs = 60000) {
@@ -36,6 +37,11 @@ class ExpiryScheduler {
             await this.disconnectExpiredUsers();
         } catch (err) {
             console.error('⚠️ Expiry scheduler error:', err.message);
+        }
+        try {
+            await this.cleanupRadiusUsageSessions();
+        } catch (err) {
+            console.error('⚠️ RADIUS session cleanup error:', err.message);
         }
         try {
             await purgeExpiredAds();
@@ -129,6 +135,27 @@ class ExpiryScheduler {
         } catch (error) {
             console.error('⏰ Expiry check error:', error.message);
         }
+    }
+
+    /**
+     * Mark sessions with no accounting traffic for 30 days as abandoned, then
+     * retain closed rows for 400 days to deduplicate delayed/retried packets.
+     */
+    async cleanupRadiusUsageSessions() {
+        const now = Date.now();
+        if (now - this.lastRadiusCleanupAt < 24 * 60 * 60 * 1000) return;
+        await db.execute(`
+            UPDATE radius_usage_sessions
+            SET ended_at = last_accounting_at
+            WHERE ended_at IS NULL
+              AND last_accounting_at < DATE_SUB(NOW(), INTERVAL 30 DAY)
+        `);
+        await db.execute(`
+            DELETE FROM radius_usage_sessions
+            WHERE ended_at IS NOT NULL
+              AND ended_at < DATE_SUB(NOW(), INTERVAL 400 DAY)
+        `);
+        this.lastRadiusCleanupAt = now;
     }
 }
 

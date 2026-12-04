@@ -239,15 +239,70 @@ sub post_auth {
     return RLM_MODULE_OK;
 }
 
+sub _write_connection_log {
+    my ($dbh, $status, $nas_ip, $nas_id, $nas_identity, $session_id, $generation, $username, $mac, $session_time, $input, $output) = @_;
+    my ($where, @user_args);
+    if (_is_mac($username)) {
+        $where = "REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?";
+        @user_args = (_normalize_mac($username));
+    } else {
+        $where = 'phone_number = ?';
+        @user_args = ($username);
+    }
+    my ($user_id) = $dbh->selectrow_array(
+        "SELECT id FROM users WHERE $where AND role = 'customer' LIMIT 1",
+        undef, @user_args
+    );
+
+    # user_connection_logs requires a real router FK. If the NAS is not
+    # registered, preserve the usage ledger/balance update but skip this view.
+    my ($router_id) = $nas_ip
+        ? $dbh->selectrow_array('SELECT id FROM mikrotiks WHERE host = ? LIMIT 1', undef, $nas_ip)
+        : ();
+    ($router_id) = $dbh->selectrow_array('SELECT id FROM mikrotiks WHERE router_id = ? LIMIT 1', undef, $nas_id)
+        if !$router_id && $nas_id;
+    return unless $router_id;
+
+    if ($status eq 'start') {
+        $dbh->do(
+            "INSERT IGNORE INTO user_connection_logs
+                (user_id, mac_address, router_id, ip_address, nas_identity, acct_session_id, session_generation, action, session_duration, bytes_uploaded, bytes_downloaded)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'connect', ?, 0, 0)",
+            undef, $user_id, $mac, $router_id, ($nas_ip || undef), $nas_identity, $session_id, $generation, $session_time
+        );
+    } elsif ($status eq 'interim-update') {
+        $dbh->do(
+            "UPDATE user_connection_logs
+             SET session_duration = GREATEST(session_duration, ?),
+                 bytes_downloaded = GREATEST(bytes_downloaded, ?),
+                 bytes_uploaded = GREATEST(bytes_uploaded, ?)
+             WHERE nas_identity = ? AND acct_session_id = ? AND session_generation = ? AND action = 'connect'",
+            undef, $session_time, $input, $output, $nas_identity, $session_id, $generation
+        );
+    } elsif ($status eq 'stop') {
+        $dbh->do(
+            "INSERT IGNORE INTO user_connection_logs
+                (user_id, mac_address, router_id, ip_address, nas_identity, acct_session_id, session_generation, action, session_duration, bytes_uploaded, bytes_downloaded)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'disconnect', ?, ?, ?)",
+            undef, $user_id, $mac, $router_id, ($nas_ip || undef), $nas_identity, $session_id, $generation, $session_time, $output, $input
+        );
+    }
+}
+
 sub accounting {
     my $status = lc($RAD_REQUEST{'Acct-Status-Type'} || '');
-    return RLM_MODULE_OK unless $status eq 'interim-update' || $status eq 'stop';
+    return RLM_MODULE_OK unless $status eq 'start' || $status eq 'interim-update' || $status eq 'stop';
 
     my $session_id = $RAD_REQUEST{'Acct-Session-Id'} || '';
     my $username = $RAD_REQUEST{'User-Name'} || '';
     return RLM_MODULE_OK unless $session_id && $username;
 
-    my $nas = $RAD_REQUEST{'NAS-Identifier'} || $RAD_REQUEST{'NAS-IP-Address'} || 'unknown-nas';
+    # Prefer the source NAS IP, which distinguishes routers even when operators
+    # accidentally reuse NAS-Identifier values. Fall back to the identifier only
+    # when the NAS-IP-Address attribute is absent.
+    my $nas_ip = $RAD_REQUEST{'NAS-IP-Address'} || '';
+    my $nas_id = $RAD_REQUEST{'NAS-Identifier'} || '';
+    my $nas = $nas_ip ? "ip:$nas_ip" : ($nas_id ? "id:$nas_id" : 'unknown-nas');
     my $mac = $RAD_REQUEST{'Calling-Station-Id'} || '';
     my $input = ($RAD_REQUEST{'Acct-Input-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Input-Octets'} || 0);
     my $output = ($RAD_REQUEST{'Acct-Output-Gigawords'} || 0) * 4294967296 + ($RAD_REQUEST{'Acct-Output-Octets'} || 0);
@@ -268,10 +323,33 @@ sub accounting {
             'INSERT IGNORE INTO radius_usage_sessions (nas_identity, acct_session_id, username, mac_address) VALUES (?, ?, ?, ?)',
             undef, $nas, $session_id, $username, $mac
         );
+        if ($status eq 'start') {
+            my $session = $dbh->selectrow_hashref(
+                'SELECT UNIX_TIMESTAMP(ended_at) AS ended_at_epoch, session_generation FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ? FOR UPDATE',
+                undef, $nas, $session_id
+            );
+            if ($session->{ended_at_epoch}) {
+                my $event_timestamp = $RAD_REQUEST{'Event-Timestamp'} || 0;
+                die 'reused Acct-Session-Id requires a newer Event-Timestamp' unless
+                    $event_timestamp && $event_timestamp > $session->{ended_at_epoch};
+                $dbh->do(
+                    'UPDATE radius_usage_sessions SET username = ?, mac_address = ?, session_generation = session_generation + 1, input_octets = 0, output_octets = 0, last_accounting_at = NOW(), ended_at = NULL WHERE nas_identity = ? AND acct_session_id = ?',
+                    undef, $username, $mac, $nas, $session_id
+                );
+                $session->{session_generation}++;
+            }
+            _write_connection_log(
+                $dbh, $status, $nas_ip, $nas_id, $nas, $session_id, $session->{session_generation}, $username, $mac,
+                ($RAD_REQUEST{'Acct-Session-Time'} || 0), $input, $output
+            );
+            $dbh->commit();
+            $dbh->disconnect();
+            return RLM_MODULE_OK;
+        }
         # Serialize cumulative-counter deltas for this NAS session. Otherwise
         # concurrent interim/stop packets can charge bytes from stale counters.
         my $session = $dbh->selectrow_hashref(
-            'SELECT input_octets, output_octets FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ? FOR UPDATE',
+            'SELECT input_octets, output_octets, session_generation FROM radius_usage_sessions WHERE nas_identity = ? AND acct_session_id = ? FOR UPDATE',
             undef, $nas, $session_id
         );
         my $delta = calculate_usage_delta(
@@ -279,8 +357,8 @@ sub accounting {
         );
         # Update session and user together in one statement to minimize lock time
         $dbh->do(
-            'UPDATE radius_usage_sessions SET username = ?, mac_address = ?, input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW() WHERE nas_identity = ? AND acct_session_id = ?',
-            undef, $username, $mac, $input, $output, $nas, $session_id
+            "UPDATE radius_usage_sessions SET username = ?, mac_address = ?, input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW(), ended_at = IF(? = 'stop', NOW(), ended_at) WHERE nas_identity = ? AND acct_session_id = ?",
+            undef, $username, $mac, $input, $output, $status, $nas, $session_id
         );
 
         if ($delta > 0) {
@@ -310,6 +388,10 @@ sub accounting {
                 );
             }
         }
+        _write_connection_log(
+            $dbh, $status, $nas_ip, $nas_id, $nas, $session_id, $session->{session_generation}, $username, $mac,
+            ($RAD_REQUEST{'Acct-Session-Time'} || 0), $input, $output
+        );
         $dbh->commit();
         1;
     } or do {

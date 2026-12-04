@@ -7,6 +7,8 @@ const authSource = fs.readFileSync(path.join(perlDir, 'hotbando_auth.pl'), 'utf8
 const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'freeradius', 'Dockerfile'), 'utf8');
 const schema = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
 const migration = fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '20261203_add_radius_usage_sessions.sql'), 'utf8');
+const lifecycleMigration = fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '20261203_harden_radius_session_lifecycle.sql'), 'utf8');
+const sqlQueries = fs.readFileSync(path.join(__dirname, '..', 'freeradius', 'sql', 'mysql', 'queries.conf'), 'utf8');
 
 function perlJson(expression) {
   const output = execFileSync('perl', [
@@ -42,7 +44,7 @@ describe('FreeRADIUS accounting invariants', () => {
   });
 
   test('accounting serializes session and customer rows and reports persistence failures', () => {
-    expect(authSource).toMatch(/SELECT input_octets, output_octets FROM radius_usage_sessions[\s\S]*?FOR UPDATE/);
+    expect(authSource).toMatch(/SELECT input_octets, output_octets, session_generation FROM radius_usage_sessions[\s\S]*?FOR UPDATE/);
     expect(authSource).toMatch(/FROM users WHERE \$where AND role = 'customer' LIMIT 1 FOR UPDATE/);
     expect(authSource).toMatch(/RLM_MODULE_FAIL\s*=>\s*1/);
     expect(authSource).toMatch(/return RLM_MODULE_FAIL;/);
@@ -52,15 +54,61 @@ describe('FreeRADIUS accounting invariants', () => {
 
   test('upgrade migration defines the same idempotent per-session table as fresh schema', () => {
     for (const column of [
-      '`nas_identity` VARCHAR(128) NOT NULL',
+      '`nas_identity` VARCHAR(256) NOT NULL',
       '`acct_session_id` VARCHAR(128) NOT NULL',
+      '`session_generation` BIGINT UNSIGNED NOT NULL DEFAULT 1',
       '`input_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0',
       '`output_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0',
+      '`ended_at` DATETIME NULL',
       'UNIQUE KEY `uniq_radius_session` (`nas_identity`, `acct_session_id`)'
     ]) {
       expect(schema).toContain(column);
       expect(migration).toContain(column);
     }
     expect(migration).toMatch(/CREATE TABLE IF NOT EXISTS `radius_usage_sessions`/);
+  });
+
+  test('NAS session key prefers NAS-IP and accounting records session starts/stops', () => {
+    expect(authSource).toMatch(/my \$nas_ip = \$RAD_REQUEST\{'NAS-IP-Address'\}/);
+    expect(authSource).toMatch(/ip:\$nas_ip/);
+    expect(authSource).toMatch(/ended_at = IF\(\? = 'stop', NOW\(\), ended_at\)/);
+    expect(authSource).toMatch(/reused Acct-Session-Id requires a newer Event-Timestamp/);
+    expect(authSource).toMatch(/event_timestamp > \$session->\{ended_at_epoch\}/);
+    expect(authSource).toMatch(/session_generation = session_generation \+ 1/);
+    expect(authSource).toMatch(/UPDATE user_connection_logs[\s\S]*?session_generation = \? AND action = 'connect'/);
+    expect(authSource).toMatch(/status eq 'start' \|\| \$status eq 'interim-update' \|\| \$status eq 'stop'/);
+    expect(authSource).toMatch(/INSERT IGNORE INTO user_connection_logs[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, 'connect'/);
+    expect(sqlQueries).not.toMatch(/%\{(?:NAS-IP-Address|NAS-Identifier|Acct-Session-Id|Calling-Station-Id)/);
+    expect(sqlQueries).toMatch(/start\s*\{\s*-query = "SELECT 1"/);
+    expect(lifecycleMigration).toContain('uniq_radius_log_session_action');
+    expect(schema).toContain('`nas_identity` VARCHAR(256) NULL');
+    expect(schema).toContain('`acct_session_id` VARCHAR(128) NULL');
+    expect(schema).toContain('UNIQUE KEY `uniq_radius_log_session_action` (`nas_identity`, `acct_session_id`, `session_generation`, `action`)');
+    expect(lifecycleMigration).toContain('session_generation` BIGINT UNSIGNED NOT NULL DEFAULT 1');
+    expect(lifecycleMigration).toContain('ADD COLUMN IF NOT EXISTS `ended_at` DATETIME NULL');
+  });
+
+  test('connection log values use DBI bind parameters and include session generation', () => {
+    const result = JSON.parse(execFileSync('perl', [
+      '-I' + perlDir, '-MJSON::PP', '-e', `
+        use strict;
+        package MockDB;
+        sub new { bless { calls => [] }, shift }
+        sub selectrow_array { my ($self, $sql) = @_; return $sql =~ /FROM users/ ? 17 : 23; }
+        sub do { my ($self, $sql, $attr, @bind) = @_; push @{$self->{calls}}, [$sql, @bind]; return 1; }
+        package main;
+        do './freeradius/perl/hotbando_auth.pl' or die $@ || $!;
+        my $db = MockDB->new();
+        main::_write_connection_log($db, 'start', '10.0.0.1', 'router-a', 'ip:10.0.0.1', q{session' OR 1=1}, 4, '255700000001', 'AA:BB:CC:DD:EE:FF', 0, 0, 0);
+        print encode_json($db->{calls});
+      `
+    ], { encoding: 'utf8' }));
+
+    const [sql, ...bind] = result[0];
+    expect(sql).toContain('VALUES (?, ?, ?, ?, ?, ?, ?, \'connect\'');
+    expect(sql).not.toContain("session' OR 1=1");
+    expect(bind).toContain("session' OR 1=1");
+    expect(bind).toContain(4);
+    expect(sql).toContain('session_generation');
   });
 });

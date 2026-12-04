@@ -1,7 +1,7 @@
 # HotBando Regression Report
 
-**Date:** 2026-12-03 (client time)
-**Branch:** `codex/core-integrity-followup-20261203`
+**Date:** 2026-12-04 (client time)
+**Branch:** `codex/independent-core-integrity-review-20261203`
 
 ## Verification
 
@@ -22,13 +22,14 @@ See [PHYSICAL_ROUTER_TEST_PLAN.md](PHYSICAL_ROUTER_TEST_PLAN.md) for the router 
 
 ## Independent follow-up verification — 2026-12-03
 
-On review branch `codex/independent-core-integrity-review-20261203` at the current working tree:
+On review branch `codex/independent-core-integrity-review-20261203`:
 
-- `npm test -- --runInBand` — passed: 29 suites, 222 tests passed, 1 skipped, 0 failed (final run, including setup-wizard regression).
-- Follow-up targeted regressions for logout identity, router targeting, delayed payment fulfillment, router provisioning, setup wizard verification, portal identity, disconnect, RADIUS authorization/accounting, and RouterOS timeout were included in the full suite; focused runs passed after correcting issues they exposed.
+- `npx jest --runInBand` — passed: 29 suites, 229 tests passed, 1 skipped, 0 failed (final run after all traced-source repairs).
+- Follow-up targeted regressions for logout identity, router targeting, delayed payment fulfillment, manager retry reconciliation, default-route readiness, generated script preflight, setup wizard verification, portal identity, disconnect, RADIUS authorization/accounting/session logging, ledger cleanup, and RouterOS timeout were included in the full suite; focused runs passed.
 - `npm run build` in `frontend/` — passed (`vite v5.4.21`, 174 modules transformed).
 - `PERL5LIB=freeradius/perl perl -c freeradius/perl/hotbando_auth.pl` — passed.
 - `PERL5LIB=freeradius/perl perl -c freeradius/perl/HotBandoAccounting.pm` — passed.
-- `node --check` for all changed JavaScript modules and `git diff --check` — passed.
+- `node --check` on changed router manager, expiry scheduler, provisioning, setup wizard, and affected test files — passed.
+- `node --check` for changed JavaScript modules and `git diff --check` — passed.
 
-The Jest run used the previously authorized local process and HTTP test-server permissions. RouterOS behavior remains mocked. The database migration was not applied; this environment has no available MySQL service. No FreeRADIUS daemon/radclient or physical RouterOS device was available, and no live payment callback or internet traffic test was performed.
+The Jest run used the previously authorized local process and HTTP test-server permissions. RouterOS behavior remains mocked. Neither RADIUS migration was applied; `mysqladmin ping` cannot connect to the local MySQL socket. No FreeRADIUS daemon/radclient or physical RouterOS device was available, and no live payment callback or internet traffic test was performed. The FreeRADIUS SQL query config was checked statically but could not be parsed by a running daemon.

@@ -61,6 +61,15 @@ Additional corrections in this review:
 - Router setup now reports partial write/verification failures, verifies required hotspot/DHCP/RADIUS/accounting/NAT state, and selects legacy wireless or RouterOS 7 WiFi interface from discovery.
 - A per-write RouterOS timeout now evicts and closes its cached connection.
 
-Unresolved source findings: router-manager provisioning is not safely idempotent; RADIUS SQL connection logs correlate by MAC rather than accounting session; usage ledger retention and NAS identity uniqueness need policy; generated provisioning does not configure WAN/default route. Detailed evidence and boundaries are in the inconsistency register and merge-readiness report. No database migration was applied to production, and no external push/deployment/merge occurred.
+At this review stage the remaining source findings were HBC-FU-006 and HBC-FU-008..010. The follow-up repair below addresses manager retries, session-correlated logs, ledger lifecycle, and WAN route readiness. Live infrastructure verification remains outstanding.
 
 - Final cross-caller review found the guided setup wizard still hard-coded success after verification. Updated it to require successful hotspot/DHCP/RADIUS/accounting/NAT/WiFi checks and to mark/report failed setup truthfully. `tests/setupWizardQuickSetup.test.js` covers both verification outcomes.
+
+## Repairs for traced provisioning/accounting findings
+
+- `utils/routerManager.js` now converges existing address, pool, DHCP, HotSpot, NAT, DNS, filter, walled-garden, RADIUS, and local profile resources by updating one match, creating missing entries, and failing on ambiguous duplicates. It no longer clears/re-adds managed DNS and walled-garden rows on each quick setup.
+- `freeradius/sql/mysql/queries.conf` leaves accounting writes to the Perl module. `freeradius/perl/hotbando_auth.pl` writes start/interim/stop logs with DBI prepared statements and bound request values, keyed by NAS, `Acct-Session-Id`, session generation, and action.
+- `user_connection_logs` gains nullable NAS/session fields and a generation-aware unique key, with an upgrade migration. RADIUS accounting uses NAS-IP first for cross-router identity, creates ledger rows on Start, closes them on Stop, and the scheduler ages abandoned rows after 30 idle days and deletes closed rows after 400 days.
+- `routerManager.verifyConfiguration()` requires an enabled default route. The generated provisioning script stops before changing the router when no default route exists; it does not invent or overwrite WAN addressing.
+
+`tests/routerManagerProvision.test.js`, `tests/radiusAccounting.test.js`, `tests/expirySchedulerAccounting.test.js`, and `tests/routerProvisionScripts.test.js` cover these source contracts. RouterOS/FreeRADIUS/MySQL behavior still requires staging validation.

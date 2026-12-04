@@ -195,6 +195,9 @@ CREATE TABLE IF NOT EXISTS `user_connection_logs` (
   `router_id` INT(11) NOT NULL,
   `location_id` INT(11) NULL,
   `ip_address` VARCHAR(50) NULL,
+  `nas_identity` VARCHAR(256) NULL,
+  `acct_session_id` VARCHAR(128) NULL,
+  `session_generation` BIGINT UNSIGNED NOT NULL DEFAULT 1,
   `action` ENUM('connect', 'disconnect', 'timeout', 'kicked', 'error', 'connect_failed') NOT NULL,
   `session_duration` INT DEFAULT 0, -- seconds
   `bytes_uploaded` BIGINT DEFAULT 0,
@@ -206,6 +209,7 @@ CREATE TABLE IF NOT EXISTS `user_connection_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`),
   KEY `idx_mac` (`mac_address`),
+  UNIQUE KEY `uniq_radius_log_session_action` (`nas_identity`, `acct_session_id`, `session_generation`, `action`),
   KEY `idx_router` (`router_id`),
   KEY `idx_timestamp` (`timestamp`),
   FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
@@ -230,17 +234,20 @@ CREATE TABLE IF NOT EXISTS `router_location_history` (
 -- from charging the same bytes more than once.
 CREATE TABLE IF NOT EXISTS `radius_usage_sessions` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `nas_identity` VARCHAR(128) NOT NULL,
+  `nas_identity` VARCHAR(256) NOT NULL,
   `acct_session_id` VARCHAR(128) NOT NULL,
+  `session_generation` BIGINT UNSIGNED NOT NULL DEFAULT 1,
   `username` VARCHAR(128) NULL,
   `mac_address` VARCHAR(50) NULL,
   `input_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `output_octets` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `last_accounting_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `ended_at` DATETIME NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_radius_session` (`nas_identity`, `acct_session_id`),
   KEY `idx_radius_session_mac` (`mac_address`),
-  KEY `idx_radius_session_username` (`username`)
+  KEY `idx_radius_session_username` (`username`),
+  KEY `idx_radius_session_lifecycle` (`ended_at`, `last_accounting_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
