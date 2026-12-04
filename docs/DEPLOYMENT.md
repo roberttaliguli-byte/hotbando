@@ -1,7 +1,8 @@
-# HotBando Cloud Deployment (Docker on a VPS)
+# HotBando DigitalOcean Droplet Deployment (Docker)
 
-This guide deploys the full HotBando stack to a **public VPS** so the platform is
-reachable from the internet (admin portal, hotspot portal, and RADIUS).
+This guide deploys the full HotBando stack to a **DigitalOcean Droplet** (or a
+compatible public VPS) so the platform is reachable from the internet (admin
+portal, hotspot portal, and RADIUS).
 
 ## Architecture
 
@@ -27,7 +28,7 @@ Everything runs in Docker on one VPS:
 
 ## Prerequisites
 
-- A VPS (2 vCPU / 4 GB RAM minimum; Ubuntu 22.04 or 24.04 recommended).
+- A DigitalOcean Droplet (2 vCPU / 4 GB RAM minimum; Ubuntu 22.04 or 24.04 recommended).
 - A **public IP** (and optionally a domain name pointed to it).
 - Docker Engine + Compose plugin:
   ```bash
@@ -40,7 +41,7 @@ Everything runs in Docker on one VPS:
 
 ```bash
 cd /opt
-sudo git clone https://github.com/DICKSON78/hotbando.git
+sudo git clone --branch master_02 --single-branch https://github.com/roberttaliguli-byte/hotbando.git
 cd hotbando
 sudo chown -R "$USER":"$USER" .
 ```
@@ -200,12 +201,20 @@ Key facts for router config:
 
 ## Update & Redeploy
 
-The app code is baked into the image, so after pulling changes:
+The app code is baked into the image. This repository does not run the files in
+`database/migrations/` automatically at startup. Before an update, take and
+verify a database backup, identify migrations that have not yet been applied,
+apply them in order, and verify the resulting schema. Do not replay migrations
+blindly against a live database.
 
 ```bash
-git pull
-docker compose build app
-docker compose up -d --force-recreate app
+git fetch origin master_02
+git checkout master_02
+git pull --ff-only origin master_02
+docker compose build app freeradius
+docker compose up -d --force-recreate app freeradius
+docker compose ps
+curl -fsS http://localhost:3000/health
 ```
 
 ## Backups & restore

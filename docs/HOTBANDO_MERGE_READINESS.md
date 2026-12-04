@@ -23,10 +23,10 @@ The earlier merge-readiness decision required physical RouterOS testing first. T
 | Frontend production build | **PASS** | Merged tree's Vite production build completed. |
 | JavaScript/Perl syntax and diff checks | **PASS** | Changed JavaScript modules/tests, both accounting Perl files, and `git diff --check` passed. |
 | Physical RouterOS, WAN, FreeRADIUS service, and customer traffic | **UNVERIFIED** | These require the controlled prototype environment and physical device. Fake RouterOS tests are not device evidence. |
-| Render branch/deployment status | **UNVERIFIED** | No Render manifest or dashboard connection is available. Public health is 200, but the live homepage uses a different JS asset hash from this build, so the pushed artifact is not confirmed as deployed. |
+| DigitalOcean deployment status | **UNVERIFIED** | No `doctl`, Droplet address, or SSH host alias is available in this session. Public health is 200, but the live homepage uses a different JS asset hash from this build, so the pushed artifact is not confirmed as deployed. |
 
 ## Deployment readiness
 
-The merged code is validated for a controlled prototype test deployment, not certified for general production use. Before beginning device testing, verify that the Render service tracks `master_02`, confirm the deployed commit, inspect startup and database connectivity, and use a dedicated test router and customer account. The old quick-setup API allow-list mutation is intentionally deferred because it can lock out operator management; this limitation is documented in the quick-setup repair report.
+The merged code is validated for a controlled prototype test deployment, not certified for general production use. The operator has clarified that the host is DigitalOcean. Before beginning device testing, connect to the authorized Droplet, deploy `master_02`, apply its required migrations, confirm the running commit and database connectivity, and use a dedicated test router and customer account. The old quick-setup API allow-list mutation is intentionally deferred because it can lock out operator management; this limitation is documented in the quick-setup repair report.
 
 See [HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md](HOTBANDO_CORE_INTEGRITY_REPAIR_20261204.md) for the original integrity findings and [HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md](HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md) for the current root-cause, validation, and deployment limits.
