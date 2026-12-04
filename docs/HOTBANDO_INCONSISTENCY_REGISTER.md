@@ -174,7 +174,7 @@ This section reviews target commit `1753baae14c470fe4fda332968fcffe82ece08cb` on
 - **G4 tests:** local Jest/build/syntax/diff checks pass. Live DB/daemon/device checks blocked by unavailable infrastructure, not by test failure.
 - **G5 cross-component consistency:** improved for current device target, checkout marker, RADIUS accounting settings, NAS/session log keys, ledger lifecycle, and route readiness.
 - **G6 operational safety:** logout cannot target account history; manager setup reconciles managed resources and fails on ambiguous duplicates. Generated full-script re-import and customer internet path still require device tests.
-- **G7 completion:** reports and local branch are reviewable; production merge decision is **NOT READY TO MERGE** until remaining items in `HOTBANDO_MERGE_READINESS.md` are resolved or accepted and live validation occurs.
+- **G7 completion:** source integrity repairs and the quick-setup false-success fix were integrated into `master_02`. Physical RouterOS/WAN behavior and the Render deployment commit remain unverified; see `HOTBANDO_MERGE_READINESS.md`. This does not certify general production readiness.
 
 ### HBC-FU-011 — Guided setup returned success after failed verification
 

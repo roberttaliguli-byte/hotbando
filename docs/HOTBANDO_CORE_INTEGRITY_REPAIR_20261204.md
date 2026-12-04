@@ -4,7 +4,7 @@
 **Repair branch:** `codex/core-integrity-repair-20261204`
 **Starting commit:** `5927a6bcf76ddf151523f5901de53b537dccd094`
 **Review date:** 2026-12-04
-**Decision:** **NOT READY TO MERGE until physical RouterOS staging validation. No merge or deployment.**
+**Current status:** **INTEGRATED into `master_02`; physical RouterOS behavior and Render deployment remain UNVERIFIED.**
 
 This report records source-code repairs for the six requested integrity areas. It separates source-backed fixes and test evidence from behavior that still needs a physical RouterOS or production-like environment.
 
@@ -32,8 +32,6 @@ This report records source-code repairs for the six requested integrity areas. I
 | `git diff --check` | **PASS** after final source edits; rerun after any further edits. |
 | Physical RouterOS provisioning, real WAN, and customer internet traffic | **UNVERIFIED:** no physical device or staging WAN was available. RouterOS fakes are regression coverage, not proof of device behavior. |
 
-## Merge readiness
+## Integration status
 
-**Current decision: NOT READY TO MERGE until reviewers complete physical RouterOS staging validation.** The full Jest, frontend build, Perl/JavaScript syntax, diff check, MySQL 8.0 migrations, and DBI accounting integration pass. Physical RouterOS behavior remains explicitly **UNVERIFIED**. A source-level pass cannot establish that a specific RouterOS firmware reports route/serial fields or applies commands exactly as the fake does.
-
-No changes have been merged or deployed. Push the repair branch only after the required source and MySQL checks pass; keep live RouterOS/WAN limitations visible to reviewers.
+The original repair branch was integrated into `master_02` at merge `4f08c2f8c19d927ffd50aedf8eca9ca88f2ee7d1`, after the quick-setup false-success and unsafe replacement defect was repaired in `fb1cd1ecc83c8a8d1638b1c717bc69a2cea38e80`. The merged validation and current deployment limitations are recorded in [HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md](HOTBANDO_PROTOTYPE_INTEGRATION_20261204.md). Physical RouterOS, real WAN, customer traffic, and Render deployment status remain explicitly **UNVERIFIED**. This source-level report does not claim general production readiness.
