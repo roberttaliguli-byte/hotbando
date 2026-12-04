@@ -24,7 +24,7 @@ const db = require('../config/database');
 const wireguardService = require('./wireguard');
 const logger = require('./logger');
 const { encrypt } = require('./encryption');
-const { resolveRouterIdentity, normalizeRouterId } = require('./routerIdentity');
+const { resolveRouterIdentity, normalizeRouterId, routerIdFromSerial } = require('./routerIdentity');
 
 const ROUTER_REGISTRATION_SECRET = process.env.ROUTER_REGISTRATION_SECRET || '';
 const SERVER_PUBLIC_HOST = process.env.SERVER_PUBLIC_HOST || process.env.SERVER_PUBLIC_IP || 'hotbandowifi.online';
@@ -72,6 +72,14 @@ function normalizeCidr(value, fallback = '10.5.50.0/24') {
  * Returns { router, created }
  */
 async function resolveRouter({ serial, identity, model, firmware, publicIp, routerId, locationId }) {
+    if (!serial || !String(serial).trim()) {
+        if (!routerId) throw new Error('A verified router serial number is required for registration');
+        const existing = await resolveRouterIdentity({ routerId }, db);
+        if (!existing.router) {
+            throw new Error('A verified router serial number is required to create a router record');
+        }
+        return { router: existing.router, created: false };
+    }
     // Check BOTH identifiers independently before any write. If they point at
     // different router records, resolveRouterIdentity throws a conflict and no
     // INSERT/UPDATE is attempted. Existing records are reused unchanged.
@@ -80,8 +88,11 @@ async function resolveRouter({ serial, identity, model, firmware, publicIp, rout
     let created = false;
 
     if (!router) {
-        const normalizedId = normalizeRouterId(routerId);
-        const id = normalizedId || `HB-${String(serial || Date.now()).replace(/[^A-Za-z0-9_-]/g, '').substring(0, 24)}`;
+        // New records always use the stable physical serial identity. A
+        // caller-supplied ID can resolve an existing legacy row above, but it
+        // can never create a random-ID-only router record.
+        normalizeRouterId(routerId);
+        const id = routerIdFromSerial(serial);
         const name = identity || `HotBando ${id}`;
         const [result] = await db.execute(
             `INSERT INTO mikrotiks
@@ -106,8 +117,8 @@ async function resolveRouter({ serial, identity, model, firmware, publicIp, rout
 async function registerRouter(payload = {}) {
     const { serial, identity, model, firmware, publicIp, routerId, locationId, ssid } = payload;
 
-    if (!serial && !routerId) {
-        throw new Error('serial_number is required');
+    if (!serial || !String(serial).trim()) {
+        throw new Error('A verified physical serial_number is required');
     }
 
     const { router, created } = await resolveRouter({ serial, identity, model, firmware, publicIp, routerId, locationId });
@@ -568,10 +579,12 @@ function generateProvisionScript({ router, routerID, assignedIp, wireguard }) {
 # ============================================================================
 
 # HotBando does not guess or overwrite operator WAN addressing. Stop before
-# changing the router if there is no enabled IPv4 default route; configure WAN
-# addressing/routing first, then import this script again.
-:local hbDefaultRoutes [/ip route find where dst-address="0.0.0.0/0" and disabled=no]
-:if ([:len $hbDefaultRoutes] = 0) do={ :error "HotBando setup requires a preconfigured WAN/default route" }
+# changing the router unless an IPv4 default route exists and is active.
+# Configure WAN addressing/routing first; HotBando never guesses WAN values.
+:local hbDefaultRoutes [/ip route find where dst-address="0.0.0.0/0"]
+:if ([:len $hbDefaultRoutes] = 0) do={ :error "HotBando setup requires an existing WAN/default route" }
+:local hbActiveDefaultRoutes [/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes]
+:if ([:len $hbActiveDefaultRoutes] = 0) do={ :error "HotBando setup requires an active WAN/default route" }
 
 # ----------------------------------------------------------------------------
 # 0. SYSTEM IDENTITY

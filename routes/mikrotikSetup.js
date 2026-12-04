@@ -198,6 +198,46 @@ router.post('/configure', async (req, res) => {
             const routerFirmware = resource.version || 'Unknown';
             const routerSerial = board.serial_number || '';
 
+            if (!routerSerial) {
+                log('Router did not expose a stable hardware serial; no registration or configuration was performed', 'error');
+                sse.send('error', { message: 'Stable hardware serial is required for safe router registration', step: 'identity' });
+                try { conn.close(); } catch (_) {}
+                return sse.close();
+            }
+            const wanPreflight = await routerManager.inspectWanRoute(conn);
+            if (!wanPreflight.activeDefaultRoute) {
+                log(wanPreflight.defaultRouteExists
+                    ? 'Default route exists but is inactive; WAN settings must be fixed first'
+                    : 'No default route exists; configure WAN first', 'error');
+                sse.send('error', {
+                    message: 'WAN preflight failed; no router settings were changed',
+                    step: 'wan-preflight',
+                    checks: wanPreflight
+                });
+                try { conn.close(); } catch (_) {}
+                return sse.close();
+            }
+
+            const finalName = routerName || routerIdentity || `Router-${ip.replace(/\./g, '-')}`;
+            const registration = await routerManager.registerVerifiedRouter({
+                serialNumber: routerSerial,
+                routerName: finalName,
+                host: ip,
+                port: parseInt(port),
+                user,
+                password,
+                ssid,
+                model: routerModel,
+                firmware: routerFirmware
+            });
+            if (!registration.success) {
+                log('Stable identity registration failed: ' + registration.message, 'error');
+                sse.send('error', { message: registration.message, step: 'register', code: registration.code });
+                try { conn.close(); } catch (_) {}
+                return sse.close();
+            }
+            const routerID = registration.data.routerID;
+
             log('Detected: ' + routerIdentity + ' (' + routerModel + ', v' + routerFirmware + ')', 'success');
             sse.send('detected', {
                 identity: routerIdentity, model: routerModel,
@@ -358,25 +398,9 @@ router.post('/configure', async (req, res) => {
                 log('API restriction: ' + e.message, 'warn');
             }
 
-            // ── Step 6: Register in database ──
-            log('Registering router in database...');
+            // ── Step 6: Physical identity was registered before router writes ──
+            log('Router registration already resolved by verified physical serial');
             sse.send('progress', { step: 6, total: 8, label: 'Registering in database' });
-
-            const routerID = `router-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
-            const finalName = routerName || routerIdentity || `Router-${ip.replace(/\./g, '-')}`;
-
-            const addResult = await routerManager.addRouter({
-                routerID, routerName: finalName,
-                host: ip, port: parseInt(port), user, password, ssid
-            });
-
-            if (!addResult.success) {
-                log('DB registration failed: ' + addResult.message, 'error');
-                sse.send('error', { message: 'Registration failed: ' + addResult.message, step: 'register' });
-                return sse.close();
-            }
-
-            log('Registered as ' + routerID, 'success');
 
             // Save WG info
             await wireguardService.saveRouterWireGuard(routerID, assignedIp, routerKeys.publicKey, routerKeys.privateKey, presharedKey);
