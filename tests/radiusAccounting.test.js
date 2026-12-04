@@ -44,8 +44,9 @@ describe('FreeRADIUS accounting invariants', () => {
   });
 
   test('accounting serializes session and customer rows and reports persistence failures', () => {
-    expect(authSource).toMatch(/SELECT input_octets, output_octets, session_generation FROM radius_usage_sessions[\s\S]*?FOR UPDATE/);
-    expect(authSource).toMatch(/FROM users WHERE \$where AND role = 'customer' LIMIT 1 FOR UPDATE/);
+    expect(authSource).toMatch(/SELECT input_octets, output_octets, username, user_id, session_generation[\s\S]*?FROM radius_usage_sessions WHERE nas_identity = \? AND acct_session_id = \? FOR UPDATE/);
+    expect(authSource).toMatch(/SELECT id, mac_address FROM users[\s\S]*?phone_number = \? OR REPLACE\(REPLACE\(REPLACE\(LOWER\(mac_address\)/);
+    expect(authSource).toMatch(/die 'accounting username does not identify exactly one active customer' unless \@\$users == 1/);
     expect(authSource).toMatch(/RLM_MODULE_FAIL\s*=>\s*1/);
     expect(authSource).toMatch(/return RLM_MODULE_FAIL;/);
     expect(authSource).toMatch(/HB-RADIUS-ACCOUNTING-001/);
@@ -71,10 +72,13 @@ describe('FreeRADIUS accounting invariants', () => {
   test('NAS session key prefers NAS-IP and accounting records session starts/stops', () => {
     expect(authSource).toMatch(/my \$nas_ip = \$RAD_REQUEST\{'NAS-IP-Address'\}/);
     expect(authSource).toMatch(/ip:\$nas_ip/);
-    expect(authSource).toMatch(/ended_at = IF\(\? = 'stop', NOW\(\), ended_at\)/);
-    expect(authSource).toMatch(/reused Acct-Session-Id requires a newer Event-Timestamp/);
-    expect(authSource).toMatch(/event_timestamp > \$session->\{ended_at_epoch\}/);
-    expect(authSource).toMatch(/session_generation = session_generation \+ 1/);
+    expect(authSource).not.toContain("'unknown-nas'");
+    expect(authSource).toMatch(/HB-RADIUS-ACCOUNTING-002:[\s\S]*?return RLM_MODULE_FAIL;/);
+    expect(authSource).toMatch(/HB-RADIUS-ACCOUNTING-003:[\s\S]*?return RLM_MODULE_FAIL;/);
+    expect(authSource).toMatch(/started_event_timestamp/);
+    expect(authSource).toMatch(/last_event_timestamp/);
+    expect(authSource).toMatch(/event_timestamp < \$session->\{started_event_timestamp\}/);
+    expect(authSource).toMatch(/\$session->\{session_generation\}\+\+/);
     expect(authSource).toMatch(/UPDATE user_connection_logs[\s\S]*?session_generation = \? AND action = 'connect'/);
     expect(authSource).toMatch(/status eq 'start' \|\| \$status eq 'interim-update' \|\| \$status eq 'stop'/);
     expect(authSource).toMatch(/INSERT IGNORE INTO user_connection_logs[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, 'connect'/);
@@ -85,7 +89,10 @@ describe('FreeRADIUS accounting invariants', () => {
     expect(schema).toContain('`acct_session_id` VARCHAR(128) NULL');
     expect(schema).toContain('UNIQUE KEY `uniq_radius_log_session_action` (`nas_identity`, `acct_session_id`, `session_generation`, `action`)');
     expect(lifecycleMigration).toContain('session_generation` BIGINT UNSIGNED NOT NULL DEFAULT 1');
-    expect(lifecycleMigration).toContain('ADD COLUMN IF NOT EXISTS `ended_at` DATETIME NULL');
+    expect(lifecycleMigration).toContain("hb_radius_add_column('radius_usage_sessions', 'ended_at'");
+    expect(lifecycleMigration).not.toMatch(/\bADD COLUMN IF NOT EXISTS\b/);
+    expect(fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '20261204_identity_and_radius_event_order.sql'), 'utf8'))
+      .toContain("'started_event_timestamp'");
   });
 
   test('connection log values use DBI bind parameters and include session generation', () => {
@@ -94,12 +101,13 @@ describe('FreeRADIUS accounting invariants', () => {
         use strict;
         package MockDB;
         sub new { bless { calls => [] }, shift }
-        sub selectrow_array { my ($self, $sql) = @_; return $sql =~ /FROM users/ ? 17 : 23; }
+        sub selectall_arrayref { return [{ id => 23, router_id => 'router-a' }]; }
+        sub selectrow_array { return 23; }
         sub do { my ($self, $sql, $attr, @bind) = @_; push @{$self->{calls}}, [$sql, @bind]; return 1; }
         package main;
         do './freeradius/perl/hotbando_auth.pl' or die $@ || $!;
         my $db = MockDB->new();
-        main::_write_connection_log($db, 'start', '10.0.0.1', 'router-a', 'ip:10.0.0.1', q{session' OR 1=1}, 4, '255700000001', 'AA:BB:CC:DD:EE:FF', 0, 0, 0);
+        main::_write_connection_log($db, 'start', '10.0.0.1', 'router-a', 'ip:10.0.0.1', q{session' OR 1=1}, 4, 17, 'AA:BB:CC:DD:EE:FF', 0, 0, 0);
         print encode_json($db->{calls});
       `
     ], { encoding: 'utf8' }));

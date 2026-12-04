@@ -41,11 +41,11 @@ function createMockDb(initialTables = {}) {
                 if (whereMatch) {
                     const terms = whereMatch[1].split(/\s+OR\s+|\s+AND\s+/i);
                     const normalizedSerial = whereMatch[1].includes('serial_number') &&
-                        whereMatch[1].includes('REPLACE(');
+                        (whereMatch[1].includes('REPLACE(') || whereMatch[1].includes('REGEXP_REPLACE('));
                     result = rows.filter(row => terms.some((term, i) => {
                         if (normalizedSerial) {
                             const value = String(row.serial_number || '')
-                                .toUpperCase().replace(/[ :.\/]/g, '');
+                                .toUpperCase().replace(/[^A-Za-z0-9_-]/g, '');
                             return value === String(params[i]);
                         }
                         const colMatch = term.trim().match(/^`?([a-zA-Z0-9_]+)`?\s*=\s*\?$/);
