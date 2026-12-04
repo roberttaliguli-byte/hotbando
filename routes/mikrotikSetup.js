@@ -12,12 +12,11 @@ const express = require('express');
 const router = express.Router();
 const { adminAuth } = require('../middleware/authMiddleware');
 const mikrotikDetector = require('../utils/mikrotikDetector');
-const mikrotikService = require('../utils/mikrotik');
 const routerManager = require('../utils/routerManager');
 const wireguardService = require('../utils/wireguard');
+const quickSetupWireguard = require('../utils/quickSetupWireguard');
 const db = require('../config/database');
 const logger = require('../utils/logger');
-const RouterOSAPI = require('node-routeros').RouterOSAPI;
 
 function isPrivateLanIp(ip) {
     if (!ip) return false;
@@ -153,352 +152,126 @@ router.get('/scan', async (req, res) => {
     }
 });
 
-// ── POST /configure — SSE: full detect → register → WireGuard configure ──
+// ── POST /configure — SSE: verify, register, provision, and verify WireGuard ──
 router.post('/configure', async (req, res) => {
     const sse = createSSE(res);
     const log = (msg, type = 'info') => sse.send('log', { message: msg, type, time: new Date().toISOString() });
-
     const {
-        ip, port = 8728, user = 'admin', password = '',
-        routerName, locationId, ssid = 'HotBando-Free-WiFi',
-        latitude, longitude
+        ip, port = 8728, user = 'admin', password = '', routerName, locationId,
+        ssid = 'HotBando-Free-WiFi', latitude, longitude
     } = req.body;
 
     if (!ip) {
-        sse.send('error', { message: 'IP address is required' });
+        sse.send('error', { success: false, message: 'IP address is required' });
         return sse.close();
     }
 
     (async () => {
+        let conn;
+        let routerID;
+        let privateKeyForRedaction;
         try {
-            // ── Step 1: Connect & detect ──
-            log('Connecting to MikroTik at ' + ip + ':' + port + '...');
+            log(`Connecting to MikroTik at ${ip}:${port}...`);
             sse.send('progress', { step: 1, total: 8, label: 'Detecting MikroTik' });
-
             const RouterOSAPI = require('node-routeros').RouterOSAPI;
-            let conn;
+            conn = new RouterOSAPI({ host: ip, user, password, port: parseInt(port, 10), timeout: 8000 });
+            let connectTimeout;
             try {
-                conn = new RouterOSAPI({ host: ip, user, password, port: parseInt(port), timeout: 8000 });
                 await Promise.race([
                     conn.connect(),
-                    new Promise((_, rej) => setTimeout(() => rej(new Error('Connection timeout (8s)')), 9000))
+                    new Promise((_, reject) => { connectTimeout = setTimeout(() => reject(new Error('Connection timeout (8s)')), 9000); })
                 ]);
-            } catch (connectErr) {
-                log('Connection failed: ' + connectErr.message, 'error');
-                sse.send('error', { message: 'Cannot connect to router: ' + connectErr.message, step: 'detect' });
-                return sse.close();
+            } finally {
+                clearTimeout(connectTimeout);
             }
 
             const [identity] = await conn.write('/system/identity/print');
             const [resource] = await conn.write('/system/resource/print');
             const [board] = await conn.write('/system/routerboard/print');
+            const routerIdentity = identity?.name || 'Unknown';
+            const routerModel = board?.['board-name'] || resource?.['board-name'] || 'Unknown';
+            const routerFirmware = resource?.version || 'Unknown';
+            const routerSerial = board?.serial_number || '';
+            if (!routerSerial) throw Object.assign(new Error('Stable hardware serial is required for safe router registration'), { step: 'identity' });
 
-            const routerIdentity = identity.name || 'Unknown';
-            const routerModel = board['board-name'] || resource['board-name'] || 'Unknown';
-            const routerFirmware = resource.version || 'Unknown';
-            const routerSerial = board.serial_number || '';
-
-            if (!routerSerial) {
-                log('Router did not expose a stable hardware serial; no registration or configuration was performed', 'error');
-                sse.send('error', { message: 'Stable hardware serial is required for safe router registration', step: 'identity' });
-                try { conn.close(); } catch (_) {}
-                return sse.close();
-            }
+            // This read-only readiness check must pass before registration or any RouterOS mutation.
             const wanPreflight = await routerManager.inspectWanRoute(conn);
             if (!wanPreflight.activeDefaultRoute) {
-                log(wanPreflight.defaultRouteExists
-                    ? 'Default route exists but is inactive; WAN settings must be fixed first'
-                    : 'No default route exists; configure WAN first', 'error');
-                sse.send('error', {
-                    message: 'WAN preflight failed; no router settings were changed',
-                    step: 'wan-preflight',
-                    checks: wanPreflight
-                });
-                try { conn.close(); } catch (_) {}
-                return sse.close();
+                throw Object.assign(new Error(wanPreflight.defaultRouteExists
+                    ? 'Default route exists but is inactive; restore WAN before setup'
+                    : 'No default route exists; configure WAN before setup'), { step: 'wan-preflight', checks: wanPreflight });
             }
 
-            const finalName = routerName || routerIdentity || `Router-${ip.replace(/\./g, '-')}`;
+            const finalName = routerName || routerIdentity || `Router-${String(ip).replace(/\./g, '-')}`;
             const registration = await routerManager.registerVerifiedRouter({
-                serialNumber: routerSerial,
-                routerName: finalName,
-                host: ip,
-                port: parseInt(port),
-                user,
-                password,
-                ssid,
-                model: routerModel,
-                firmware: routerFirmware
+                serialNumber: routerSerial, routerName: finalName, host: ip,
+                port: parseInt(port, 10), user, password, ssid, model: routerModel, firmware: routerFirmware
             });
-            if (!registration.success) {
-                log('Stable identity registration failed: ' + registration.message, 'error');
-                sse.send('error', { message: registration.message, step: 'register', code: registration.code });
-                try { conn.close(); } catch (_) {}
-                return sse.close();
+            if (!registration?.success || !registration.data?.routerID) {
+                throw Object.assign(new Error(registration?.message || 'Verified router registration failed'), {
+                    step: 'register', code: registration?.code
+                });
             }
-            const routerID = registration.data.routerID;
+            routerID = registration.data.routerID;
+            sse.send('detected', { identity: routerIdentity, model: routerModel, firmware: routerFirmware, serial: routerSerial });
 
-            log('Detected: ' + routerIdentity + ' (' + routerModel + ', v' + routerFirmware + ')', 'success');
-            sse.send('detected', {
-                identity: routerIdentity, model: routerModel,
-                firmware: routerFirmware, serial: routerSerial
-            });
+            sse.send('progress', { step: 4, total: 8, label: 'Preparing WireGuard identity' });
+            const [serverKeys, savedIdentity] = await Promise.all([
+                Promise.resolve(wireguardService.ensureServerKeys()),
+                quickSetupWireguard.loadOrCreateRouterKeys({ db, routerId: routerID, wireguardService })
+            ]);
+            privateKeyForRedaction = savedIdentity.routerKeys.privateKey;
+            if (!serverKeys?.publicKey) throw new Error('WireGuard server public key is not configured');
+            sse.send('keys-generated', { assignedIp: savedIdentity.assignedIp });
 
-            // ── Step 2: Check existing interfaces / WireGuard package ──
-            log('Checking WireGuard package availability...');
-            sse.send('progress', { step: 2, total: 8, label: 'Checking WireGuard support' });
-
-            let wgPackageInstalled = false;
-            try {
-                const [packages] = await conn.write('/system/package/print');
-                wgPackageInstalled = packages.some(p =>
-                    (p.name || '').toLowerCase().includes('wireguard') && p.disabled !== 'true'
-                );
-            } catch (e) { /* may not support packages */ }
-
-            if (!wgPackageInstalled) {
-                log('WireGuard package not detected on router — will attempt to use built-in support', 'warn');
-            } else {
-                log('WireGuard package found', 'success');
+            let finalLatitude = latitude;
+            let finalLongitude = longitude;
+            let finalLocationName = finalName;
+            if ((!finalLatitude || !finalLongitude) && locationId) {
+                const [locations] = await db.execute('SELECT name, latitude, longitude FROM locations WHERE id=? LIMIT 1', [locationId]);
+                if (locations.length) {
+                    finalLatitude = finalLatitude || locations[0].latitude;
+                    finalLongitude = finalLongitude || locations[0].longitude;
+                    finalLocationName = locations[0].name || finalName;
+                }
             }
 
-            // Check for existing wg-hotbando interface
-            let wgExists = false;
-            try {
-                const [wgIfaces] = await conn.write('/interface/wireguard/print');
-                wgExists = wgIfaces.some(w => w.name === 'wg-hotbando');
-            } catch (e) { /* wireguard not available as sub-command */ }
-
-            if (wgExists) {
-                log('WireGuard interface wg-hotbando already exists — will reconfigure', 'warn');
-                // Remove old interface to reconfigure
-                try {
-                    const [oldIface] = await conn.write('/interface/wireguard/print', ['?name=wg-hotbando']);
-                    if (oldIface && oldIface['.id']) {
-                        await conn.write('/interface/wireguard/remove', [`=.id=${oldIface['.id']}`]);
-                        log('Removed existing wg-hotbando interface');
-                    }
-                } catch (e) { /* ignore */ }
-            }
-
-            // ── Step 3: Get current interfaces (for hotspot setup later) ──
-            log('Enumerating network interfaces...');
-            sse.send('progress', { step: 3, total: 8, label: 'Scanning interfaces' });
-
-            let interfaces = [];
-            try {
-                interfaces = await conn.write('/interface/print');
-                log('Found ' + interfaces.length + ' interfaces');
-                sse.send('interfaces', { interfaces: interfaces.map(i => ({ name: i.name, type: i.type, running: i.running })) });
-            } catch (e) {
-                log('Could not enumerate interfaces: ' + e.message, 'warn');
-            }
-
-            // ── Step 4: Generate WireGuard keys ──
-            log('Generating WireGuard keypairs...');
-            sse.send('progress', { step: 4, total: 8, label: 'Generating WireGuard keys' });
-
-            const serverKeys = wireguardService.ensureServerKeys();
-            const routerKeys = wireguardService.generateKeyPair();
-            const presharedKey = wireguardService.generatePresharedKey();
-            const assignedIp = await wireguardService.getNextAvailableIp();
-
-            log('Server public key: ' + serverKeys.publicKey.substring(0, 20) + '...');
-            log('Router assigned IP: ' + assignedIp);
-            sse.send('keys-generated', { assignedIp });
-
-            // ── Step 5: Push WireGuard config to MikroTik ──
-            log('Configuring WireGuard on MikroTik...');
+            log('Applying owned WireGuard resources on the router...');
             sse.send('progress', { step: 5, total: 8, label: 'Configuring WireGuard on router' });
-
-            const wgCommands = [];
-
-            // 5a. Create WireGuard interface
-            try {
-                await conn.write('/interface/wireguard/add', [
-                    `=name=wg-hotbando`,
-                    `=listen-port=13231`,
-                    `=private-key="${routerKeys.privateKey}"`
-                ]);
-                wgCommands.push('Created interface wg-hotbando');
-                log('Created WireGuard interface wg-hotbando', 'success');
-            } catch (e) {
-                log('Interface create: ' + e.message, 'warn');
-                wgCommands.push('Interface create failed (may exist): ' + e.message);
-            }
-
-            // 5b. Add server as peer
-            try {
-                await conn.write('/interface/wireguard/peers/add', [
-                    `=interface=wg-hotbando`,
-                    `=public-key="${serverKeys.publicKey}"`,
-                    `=endpoint-address=${wireguardService.serverPublicIp}`,
-                    `=endpoint-port=${wireguardService.listenPort}`,
-                    `=allowed-address=${wireguardService.networkCidr}`,
-                    `=persistent-keepalive=25s`
-                ]);
-                wgCommands.push('Added server peer');
-                log('Added server as WireGuard peer', 'success');
-            } catch (e) {
-                log('Peer add: ' + e.message, 'warn');
-                wgCommands.push('Peer add failed: ' + e.message);
-            }
-
-            // 5c. Assign IP
-            try {
-                await conn.write('/ip/address/add', [
-                    `=address=${assignedIp}/24`,
-                    `=interface=wg-hotbando`
-                ]);
-                wgCommands.push('Assigned IP ' + assignedIp);
-                log('Assigned IP ' + assignedIp + ' to wg-hotbando', 'success');
-            } catch (e) {
-                log('IP assign: ' + e.message, 'warn');
-                wgCommands.push('IP assign failed: ' + e.message);
-            }
-
-            // 5d. Route
-            try {
-                await conn.write('/ip/route/add', [
-                    `=dst-address=${wireguardService.networkCidr}`,
-                    `=gateway=wg-hotbando`
-                ]);
-                wgCommands.push('Added route to server network');
-                log('Added route to ' + wireguardService.networkCidr, 'success');
-            } catch (e) {
-                log('Route: ' + e.message, 'warn');
-                wgCommands.push('Route add failed: ' + e.message);
-            }
-
-            // 5e. Firewall rules
-            try {
-                await conn.write('/ip/firewall/filter/add', [
-                    `=chain=input`, `=protocol=udp`, `=dst-port=13231`, `=action=accept`, `=comment=WireGuard`
-                ]);
-                await conn.write('/ip/firewall/filter/add', [
-                    `=chain=forward`, `=in-interface=wg-hotbando`, `=action=accept`, `=comment="WG Fwd In"`
-                ]);
-                await conn.write('/ip/firewall/filter/add', [
-                    `=chain=forward`, `=out-interface=wg-hotbando`, `=action=accept`, `=comment="WG Fwd Out"`
-                ]);
-                wgCommands.push('Added firewall rules');
-                log('Firewall rules added', 'success');
-            } catch (e) {
-                log('Firewall: ' + e.message, 'warn');
-                wgCommands.push('Firewall failed: ' + e.message);
-            }
-
-            // 5f. Restrict API to WireGuard network
-            try {
-                await conn.write('/ip/service/set', [
-                    `=name=api`, `=address=${wireguardService.networkCidr}`
-                ]);
-                wgCommands.push('Restricted API access to WG network');
-            } catch (e) {
-                log('API restriction: ' + e.message, 'warn');
-            }
-
-            // ── Step 6: Physical identity was registered before router writes ──
-            log('Router registration already resolved by verified physical serial');
-            sse.send('progress', { step: 6, total: 8, label: 'Registering in database' });
-
-            // Save WG info
-            await wireguardService.saveRouterWireGuard(routerID, assignedIp, routerKeys.publicKey, routerKeys.privateKey, presharedKey);
-
-            // Resolve coordinates from locationId if lat/lng not provided
-            let finalLat = latitude, finalLng = longitude, finalLocName = finalName;
-            if ((!finalLat || !finalLng) && locationId) {
-                try {
-                    const [locs] = await db.execute('SELECT name, latitude, longitude FROM locations WHERE id=?', [locationId]);
-                    if (locs.length && locs[0].latitude && locs[0].longitude) {
-                        finalLat = locs[0].latitude;
-                        finalLng = locs[0].longitude;
-                        finalLocName = locs[0].name || finalName;
-                        log('Resolved location: ' + finalLocName + ' (' + finalLat + ', ' + finalLng + ')');
-                    }
-                } catch (e) { /* location table may not exist yet */ }
-            }
-
-            // Save location if provided
-            if (finalLat && finalLng) {
-                await db.execute(`
-                    UPDATE mikrotiks SET latitude=?, longitude=?, location_name=?, location_id=?,
-                        setup_status='configured', setup_step=6, setup_completed_at=NOW(),
-                        model=?, firmware_version=?, serial_number=?
-                    WHERE router_id=?
-                `, [finalLat, finalLng, finalLocName, locationId || null, routerModel, routerFirmware, routerSerial, routerID]);
-            } else {
-                await db.execute(`
-                    UPDATE mikrotiks SET setup_status='configured', setup_step=6,
-                        setup_completed_at=NOW(), model=?, firmware_version=?, serial_number=?
-                    WHERE router_id=?
-                `, [routerModel, routerFirmware, routerSerial, routerID]);
-            }
-
-            // ── Step 7: Configure server-side WireGuard (add peer) ──
-            log('Adding router to server WireGuard...');
-            sse.send('progress', { step: 7, total: 8, label: 'Configuring server WireGuard' });
-
-            const serverAdd = await wireguardService.addPeerToServer(routerID, routerKeys.publicKey, assignedIp);
-            if (serverAdd.success) {
-                log('Router peer added to server', 'success');
-            } else {
-                log('Server peer add warning: ' + (serverAdd.message || 'unknown'), 'warn');
-            }
-
-            // Apply server config
-            try {
-                const applyResult = await wireguardService.applyServerConfig();
-                if (applyResult.success) {
-                    log('Server WireGuard config applied', 'success');
-                } else {
-                    log('Server WireGuard apply: ' + applyResult.message, 'warn');
+            const result = await quickSetupWireguard.provisionQuickSetup({
+                conn, db, wireguardService, routerId: routerID,
+                routerKeys: savedIdentity.routerKeys, serverKeys,
+                assignedIp: savedIdentity.assignedIp, presharedKey: savedIdentity.presharedKey,
+                completion: {
+                    latitude: finalLatitude, longitude: finalLongitude,
+                    locationName: finalLocationName, locationId,
+                    model: routerModel, firmware: routerFirmware, serial: routerSerial
                 }
-            } catch (e) {
-                log('Server WireGuard apply failed: ' + e.message, 'warn');
-            }
-
-            // ── Step 8: Verify tunnel ──
-            log('Verifying WireGuard tunnel...');
-            sse.send('progress', { step: 8, total: 8, label: 'Verifying connection' });
-
-            // Try to ping the router's WG IP from the server
-            let tunnelOk = false;
-            try {
-                const { stdout } = await require('util').promisify(require('child_process').exec)(
-                    `ping -c 2 -W 2 ${assignedIp} 2>&1`
-                );
-                tunnelOk = stdout.includes('bytes from');
-                if (tunnelOk) {
-                    log('Tunnel verified — ' + assignedIp + ' is reachable', 'success');
-                } else {
-                    log('Tunnel ping failed (may take a moment to establish)', 'warn');
-                }
-            } catch (e) {
-                log('Tunnel check skipped: ' + e.message, 'warn');
-            }
-
-            // Close router API connection
-            try { conn.close(); } catch (e) { /* ignore */ }
-
-            // ── Done ──
-            log('Setup complete!', 'success');
+            });
+            sse.send('progress', { step: 8, total: 8, label: 'Verified WireGuard tunnel and saved completion state' });
+            log('Setup complete: a fresh server-observed WireGuard handshake was verified', 'success');
             sse.send('done', {
                 success: true,
                 router: {
-                    routerID, routerName: finalName,
-                    ip, model: routerModel, firmware: routerFirmware,
-                    wireguard: { assignedIp, publicKey: routerKeys.publicKey }
+                    routerID, routerName: finalName, ip, model: routerModel, firmware: routerFirmware,
+                    wireguard: { assignedIp: savedIdentity.assignedIp, publicKey: savedIdentity.routerKeys.publicKey }
                 },
-                tunnelVerified: tunnelOk,
-                commands: wgCommands
+                tunnelVerified: true,
+                handshake: result.serverStatus.peerHandshakes[savedIdentity.routerKeys.publicKey]
             });
-
         } catch (error) {
-            logger.error('Configure error:', error.message);
-            log('Setup failed: ' + error.message, 'error');
-            sse.send('error', { message: error.message });
+            const rawMessage = String(error?.message || 'Quick setup failed');
+            const secrets = [password, privateKeyForRedaction].filter(Boolean);
+            const safeMessage = secrets.reduce((message, secret) => message.split(secret).join('[redacted]'), rawMessage);
+            logger.error('Quick setup failed:', safeMessage);
+            if (routerID) {
+                try { await quickSetupWireguard.markQuickSetupFailed(db, routerID); }
+                catch (stateError) { logger.error('Could not record failed quick-setup state:', stateError.message); }
+            }
+            log(`Setup failed: ${safeMessage}`, 'error');
+            sse.send('error', { success: false, message: safeMessage, step: error.step || 'provision', code: error.code, checks: error.checks });
         } finally {
+            try { conn?.close(); } catch (closeError) { logger.warn('Router API close failed:', closeError.message); }
             sse.close();
         }
     })();

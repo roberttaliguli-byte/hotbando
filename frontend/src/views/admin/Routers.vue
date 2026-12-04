@@ -866,6 +866,7 @@ function startWireGuardConfig() {
             loadRouters()
             loadWGStatus()
           } else if (eventType === 'error') {
+            terminalLines.value.push({ message: data.message || 'Quick setup failed', type: 'error' })
             terminalError.value = true
             terminalRunning.value = false
             configRunning.value = false
