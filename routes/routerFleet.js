@@ -14,6 +14,7 @@ const router = express.Router();
 const db = require('../config/database');
 const { adminAuth } = require('../middleware/authMiddleware');
 const { setupCollectorTunnel, responseWaiters } = require('../utils/collectorTunnel');
+const routerManager = require('../utils/routerManager');
 
 let collectorTunnel = null;
 function setTunnel(tunnel) { collectorTunnel = tunnel; }
@@ -45,11 +46,10 @@ router.get('/routers', async (req, res) => {
                 if (!hb || !Array.isArray(hb.routers)) continue;
                 for (const r of hb.routers) {
                     if (!r.connected) continue;
-                    const rid = r.identity ? `router-${r.identity.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}` : null;
-                    const alreadyRegistered = registered.some((x) => x.router_id === rid || x.host === r.host);
+                    const alreadyRegistered = registered.some((x) => x.host === r.host);
                     if (alreadyRegistered) continue;
                     detected.push({
-                        router_id: rid || `detected-${r.host}`,
+                        router_id: null,
                         router_name: r.identity || `Router @ ${r.host}`,
                         host: r.host,
                         port: r.port || 8728,
@@ -58,7 +58,9 @@ router.get('/routers', async (req, res) => {
                         model: r.model,
                         firmware: r.firmware,
                         last_seen: r.lastSeen,
-                        detected_by: c.key
+                        detected_by: c.key,
+                        collector_router_key: r.key,
+                        discovery_key: `${c.key}:${r.key}`
                     });
                 }
             }
@@ -123,28 +125,50 @@ router.post('/mikrotik', async (req, res) => {
 router.post('/register', async (req, res) => {
     try {
         const {
-            routerID, routerName, host, port = 8728, user = 'admin', password,
-            ssid, locationName, latitude, longitude
+            routerName, host, port = 8728, user = 'admin', password = '',
+            ssid, locationName, latitude, longitude, collectorKey, routerKey
         } = req.body;
-        if (!routerID || !routerName || !host) {
-            return res.status(400).json({ success: false, message: 'routerID, routerName and host are required' });
+        if (!routerName || !host || !collectorKey || !routerKey) {
+            return res.status(400).json({ success: false, message: 'routerName, host, collectorKey and routerKey are required' });
         }
-
-        const [exists] = await db.execute('SELECT id FROM mikrotiks WHERE router_id = ?', [routerID]);
-        if (exists.length > 0) {
-            return res.status(409).json({ success: false, message: 'Router already registered' });
+        if (!collectorTunnel || !collectorTunnel.isConnected(collectorKey)) {
+            return res.status(409).json({ success: false, message: 'Collector is not connected; router identity could not be verified' });
         }
-
-        await db.execute(
-            `INSERT INTO mikrotiks
-              (router_id, router_name, host, port, user, password, ssid,
-               location_name, latitude, longitude, status, setup_status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline', 'detected', NOW(), NOW())`,
-            [routerID, routerName, host, port, user, password || '', ssid || '',
-             locationName || null, latitude || null, longitude || null]
+        const heartbeat = collectorTunnel.getHeartbeatData(collectorKey);
+        const discovered = heartbeat?.routers?.find(item =>
+            item.key === routerKey && item.host === host && Number(item.port || 8728) === Number(port)
         );
+        if (!discovered || !discovered.connected) {
+            return res.status(409).json({ success: false, message: 'Collector discovery does not match this router host and port' });
+        }
+        const boardResult = await proxyCommand(collectorKey, '/system/routerboard/print', {}, routerKey);
+        const board = Array.isArray(boardResult.data) ? boardResult.data[0] : boardResult.data;
+        const serialNumber = board && (board.serial_number || board['serial-number']);
+        if (!boardResult.ok || !serialNumber) {
+            return res.status(409).json({ success: false, message: 'RouterBOARD did not return a verifiable serial; no router was registered' });
+        }
 
-        res.json({ success: true, message: 'Router registered. It will be configured on next connect.' });
+        const result = await routerManager.registerVerifiedRouter({
+            serialNumber,
+            routerName,
+            host,
+            port,
+            user,
+            password,
+            ssid,
+            model: board['board-name'] || null
+        });
+        if (!result.success) {
+            return res.status(result.code === 'ROUTER_IDENTITY_CONFLICT' ? 409 : 400)
+                .json({ success: false, message: result.message, code: result.code });
+        }
+        if (locationName || latitude || longitude) {
+            await db.execute(
+                'UPDATE mikrotiks SET location_name = COALESCE(?, location_name), latitude = COALESCE(?, latitude), longitude = COALESCE(?, longitude) WHERE router_id = ?',
+                [locationName || null, latitude || null, longitude || null, result.data.routerID]
+            );
+        }
+        return res.json({ success: true, message: 'Router registered using verified hardware identity.', router: result.data });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

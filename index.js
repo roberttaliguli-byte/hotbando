@@ -40,12 +40,17 @@ const db = require('./config/database');
 const { connectRedis } = require('./config/redis');
 const { securityHeaders, sanitizeBody, rateLimit, csrfProtection } = require('./middleware/security');
 const { setupCollectorTunnel } = require('./utils/collectorTunnel');
+const requestContext = require('./middleware/requestContext');
 
 const app = express();
 const httpServer = http.createServer(app);
 
 // Reverse WebSocket tunnel for remote router collectors (customer LAN).
 const collectorTunnel = setupCollectorTunnel(httpServer);
+
+// Establish a server-generated correlation ID before any middleware or route
+// can log or return an error. A client-supplied ID is not trusted as the ID.
+app.use(requestContext);
 
 // Router Fleet REST (remote auto-detect & MikroTik proxy via collectors).
 const routerFleetRoutes = require('./routes/routerFleet');
@@ -190,7 +195,7 @@ app.use((req, res, next) => {
     console.log('=== GLOBAL MIDDLEWARE HIT ===', req.method, req.path);
     const logger = require('./utils/logger');
     const { redactQuery } = require('./utils/logRedaction');
-    logger.info('GLOBAL REQUEST', { method: req.method, path: req.path, query: redactQuery(req.query), ip: req.ip, session: !!req.session.admin_user });
+    logger.info('GLOBAL REQUEST', { requestId: req.requestId, method: req.method, path: req.path, query: redactQuery(req.query), ip: req.ip, session: !!req.session.admin_user });
     next();
 });
 
@@ -490,10 +495,13 @@ app.use((req, res) => {
 // Error handler — never render an EJS template.
 app.use((err, req, res, next) => {
     const logger = require('./utils/logger');
-    logger.error('Server Error:', { message: err.message, stack: err.stack });
+    const errorId = 'HB-API-UNHANDLED';
+    logger.error('Server Error', { errorId, requestId: req.requestId, message: err.message, stack: err.stack });
     res.status(500).json({
         success: false,
-        message: 'Server error. Please try again.'
+        message: 'Server error. Please try again.',
+        error_id: errorId,
+        request_id: req.requestId
     });
 });
 

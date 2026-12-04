@@ -4,6 +4,7 @@ const db = require('../config/database');
 const mikrotikService = require('./mikrotik');
 const logger = require('./logger');
 const { encrypt } = require('./encryption');
+const { resolveRouterIdentity, normalizeSerial, routerIdFromSerial } = require('./routerIdentity');
 
 const DEFAULT_HOTSPOT_INTERFACE = 'wlan1';
 const DEFAULT_HOTSPOT_IP = process.env.HOTSPOT_IP || '10.5.50.1';
@@ -18,35 +19,71 @@ function routerWhere(routerID) {
     };
 }
 
+function isUnsupportedMenu(error) {
+    const message = `${error?.message || ''} ${error?.cause?.message || ''}`.toLowerCase();
+    return /unknown menu|unknown command|no such command|invalid path|bad command name/.test(message);
+}
+
+async function inspectWanRoute(conn) {
+    const routes = await conn.write('/ip/route/print');
+    const defaultRoutes = routes.filter(route => route['dst-address'] === '0.0.0.0/0');
+    const activeRoute = defaultRoutes.find(route =>
+        route.disabled !== 'true' && route.disabled !== true &&
+        (route.active === 'true' || route.active === true) && !!route.gateway
+    );
+    return {
+        defaultRouteExists: defaultRoutes.length > 0,
+        activeDefaultRoute: !!activeRoute,
+        activeGateway: activeRoute ? activeRoute.gateway : null
+    };
+}
+
 /**
  * Register (or update) a router in the database
  */
-async function addRouter({ routerID, routerName, host, port = 8728, user = 'admin', password = 'admin', ssid = DEFAULT_SSID }) {
+async function registerVerifiedRouter({ serialNumber, expectedRouterID, routerName, host, port = 8728, user = 'admin', password = 'admin', ssid = DEFAULT_SSID, model = null, firmware = null }) {
     try {
-        if (!routerID || !host) {
-            return { success: false, message: 'Router ID and host are required' };
+        const normalizedSerial = normalizeSerial(serialNumber);
+        if (!normalizedSerial || !host) {
+            return { success: false, message: 'A verified physical serial number and host are required' };
+        }
+        const identity = await resolveRouterIdentity({ serial: serialNumber }, db);
+        const routerID = identity.router?.router_id || routerIdFromSerial(serialNumber);
+        if (expectedRouterID) {
+            const [requestedRows] = await db.execute(
+                'SELECT id, serial_number_normalized FROM mikrotiks WHERE router_id = ? LIMIT 2', [expectedRouterID]
+            );
+            if (requestedRows.length > 1 || (requestedRows.length === 1 &&
+                (requestedRows[0].serial_number_normalized !== normalizedSerial ||
+                 (identity.router && requestedRows[0].id !== identity.router.id)))) {
+                return { success: false, code: 'ROUTER_IDENTITY_CONFLICT', message: 'Requested router ID belongs to a different physical router' };
+            }
+        }
+        const encryptedPassword = encrypt(password);
+        const [hostRows] = await db.execute(
+            'SELECT id, router_id, serial_number_normalized FROM mikrotiks WHERE host = ?',
+            [host]
+        );
+        if (hostRows.some(row => row.id !== identity.router?.id && row.serial_number_normalized !== normalizedSerial)) {
+            return { success: false, code: 'ROUTER_IDENTITY_CONFLICT', message: 'The host is already assigned to a different physical router' };
         }
 
-        const encryptedPassword = encrypt(password);
-        const [existing] = await db.execute(
-            'SELECT id FROM mikrotiks WHERE router_id = ?',
-            [routerID]
-        );
-
-        if (existing.length > 0) {
+        if (identity.router) {
             await db.execute(
                 `UPDATE mikrotiks SET
-                    router_name = ?, host = ?, port = ?, \`user\` = ?, password = ?, ssid = ?
-                WHERE router_id = ?`,
-                [routerName || `Router-${routerID}`, host, port, user, encryptedPassword, ssid, routerID]
+                    router_name = ?, host = ?, port = ?, \`user\` = ?, password = ?, ssid = ?,
+                    serial_number = ?, model = COALESCE(?, model), firmware_version = COALESCE(?, firmware_version)
+                WHERE id = ? AND serial_number_normalized = ?`,
+                [routerName || identity.router.router_name || `Router-${routerID}`, host, port, user, encryptedPassword, ssid,
+                    String(serialNumber).trim(), model, firmware, identity.router.id, normalizedSerial]
             );
-            return { success: true, message: 'Router updated', data: { routerID, routerName: routerName || `Router-${routerID}` } };
+            return { success: true, message: 'Verified physical router updated', data: { routerID, routerName: routerName || identity.router.router_name || `Router-${routerID}` } };
         }
 
         const [result] = await db.execute(
-            `INSERT INTO mikrotiks (router_id, router_name, host, port, \`user\`, password, ssid, status, setup_status, setup_step)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'offline', 'pending', 1)`,
-            [routerID, routerName || `Router-${routerID}`, host, port, user, encryptedPassword, ssid]
+            `INSERT INTO mikrotiks (router_id, router_name, host, port, \`user\`, password, ssid, serial_number, model, firmware_version, status, setup_status, setup_step)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline', 'pending', 1)`,
+            [routerID, routerName || `Router-${routerID}`, host, port, user, encryptedPassword, ssid, String(serialNumber).trim(), model, firmware]
         );
 
         return {
@@ -56,8 +93,14 @@ async function addRouter({ routerID, routerName, host, port = 8728, user = 'admi
         };
     } catch (error) {
         logger.error('addRouter error:', error.message);
-        return { success: false, message: error.message };
+        return { success: false, code: error.code, message: error.message };
     }
+}
+
+// Kept as a compatibility entry point for existing callers. It cannot create
+// a record from an arbitrary/random ID: a verified physical serial is required.
+async function addRouter(options = {}) {
+    return registerVerifiedRouter(options);
 }
 
 /**
@@ -71,11 +114,15 @@ async function configureRouter(routerID, options = {}) {
         hotspotIP = DEFAULT_HOTSPOT_IP,
         hotspotNet = DEFAULT_HOTSPOT_NET,
         ssid = DEFAULT_SSID,
+        wifiInterface = hotspotInterface,
         routerName
     } = options;
 
     if (!serverIP) {
         return { success: false, message: 'Server IP is required for RADIUS configuration' };
+    }
+    if (!radiusSecret) {
+        return { success: false, message: 'RADIUS shared secret is required; no router settings were changed' };
     }
 
     // HOTSPOT_SUBNET is often configured as "10.5.50.0" (no prefix).
@@ -92,45 +139,116 @@ async function configureRouter(routerID, options = {}) {
         return { success: false, message: 'Cannot connect to router: ' + error.message };
     }
 
+    let wan;
+    try {
+        wan = await inspectWanRoute(conn);
+    } catch (error) {
+        return { success: false, message: 'WAN route preflight could not be verified; no router settings were changed', failed: [{ label: 'WAN preflight', error: error.message }] };
+    }
+    if (!wan.activeDefaultRoute) {
+        return {
+            success: false,
+            message: wan.defaultRouteExists
+                ? 'An IPv4 default route exists but is not active; WAN must be configured before HotBando setup'
+                : 'No IPv4 default route exists; configure WAN before HotBando setup',
+            checks: { wanRoute: wan },
+            failed: [{ label: 'WAN preflight', error: 'active IPv4 default route required; WAN settings were not modified' }]
+        };
+    }
+
     const executed = [];
     const failed = [];
+    const ownershipDecisions = [];
 
-    async function run(label, command, params = []) {
+    // Router DNS is global operator configuration. Never replace its upstream
+    // servers; require local DNS service to be enabled before captive DNS rules.
+    try {
+        const dnsRows = await conn.write('/ip/dns/print');
+        const dns = dnsRows[0] || {};
+        if (!(dns['allow-remote-requests'] === 'true' || dns['allow-remote-requests'] === true)) {
+            return { success: false, message: 'Router DNS remote requests are disabled; enable local DNS explicitly before setup', failed: [{ label: 'DNS preflight', error: 'operator-managed DNS settings were left unchanged' }] };
+        }
+    } catch (error) {
+        return { success: false, message: 'DNS readiness could not be verified; no router settings were changed', failed: [{ label: 'DNS preflight', error: error.message }] };
+    }
+
+    // Make managed resources converge on retries: update exactly one matching
+    // resource, create it if absent, and fail safely on ambiguous duplicates.
+    async function ensure(label, menu, identifiesResource, ownerComment, params = [], legacyOwnerComments = []) {
         try {
-            await conn.write(command, params);
-            executed.push(label);
-            logger.info(`✅ ${label} on ${routerID}`);
+            const rows = await conn.write(`${menu}/print`);
+            const sameIdentity = rows.filter(identifiesResource);
+            const owned = sameIdentity.filter(item => item.comment === ownerComment);
+            const adoptable = sameIdentity.filter(item => legacyOwnerComments.includes(item.comment));
+            const unrelated = rows.filter(item => !identifiesResource(item));
+            ownershipDecisions.push({
+                label,
+                owned: owned.length,
+                safelyAdoptable: adoptable.length,
+                conflicting: sameIdentity.length - owned.length - adoptable.length,
+                unrelated: unrelated.length
+            });
+            const matches = [...owned, ...adoptable];
+            if (matches.length > 1 || (sameIdentity.length > 0 && matches.length !== sameIdentity.length)) {
+                throw new Error(`Multiple existing resources match managed ${menu} identity`);
+            }
+            if (matches.length === 0 && sameIdentity.length > 0) {
+                throw new Error(`An unmanaged ${menu} resource conflicts with the requested HotBando identity`);
+            }
+            if (matches.length === 1) {
+                if (!matches[0]['.id']) throw new Error(`Matching ${menu} resource has no RouterOS id`);
+                const managedParams = params.filter(value => !String(value).startsWith('=comment='));
+                await conn.write(`${menu}/set`, [`=.id=${matches[0]['.id']}`, ...managedParams, `=comment=${ownerComment}`]);
+                executed.push(`${label} (${owned.length ? 'updated owned' : 'adopted legacy marker'})`);
+            } else {
+                const managedParams = params.filter(value => !String(value).startsWith('=comment='));
+                await conn.write(`${menu}/add`, [...managedParams, `=comment=${ownerComment}`]);
+                executed.push(`${label} (created)`);
+            }
         } catch (error) {
             failed.push({ label, error: error.message });
             logger.error(`❌ ${label} on ${routerID}: ${error.message}`);
         }
     }
 
-    // RouterOS API has no "[find ...]" syntax: print the menu and remove by id.
-    async function removeByComment(menu, comment) {
-        try {
-            const rows = await conn.write(`${menu}/print`);
-            for (const r of rows) {
-                if (r.comment === comment) {
-                    await conn.write(`${menu}/remove`, [`=.id=${r['.id']}`]);
-                }
-            }
-        } catch (e) { /* menu not available on this RouterOS version */ }
-    }
-
-    // A hotspot created directly on a bridge *port* (wlan1) is bypassed by the
-    // bridge. Resolve the bridge that contains the radio and put the hotspot
-    // there instead, otherwise clients get plain internet with no portal.
-    let hotspotIface = hotspotInterface;
+    // Resolve legacy wlan* and RouterOS 7 wifi* radios. If the configured
+    // hotspot interface is a bridge, keep it and still update the first radio.
+    const interfaces = await conn.write('/interface/print');
+    const requestedInterface = interfaces.find(item => item.name === hotspotInterface);
+    let radioRows = [];
+    let radioMenu = '/interface/wireless';
     try {
-        const ports = await conn.write('/interface/bridge/port/print');
-        const port = ports.find(p => p.interface === hotspotInterface);
-        if (port && port.bridge) {
-            hotspotIface = port.bridge;
-            logger.info(`ℹ️ ${hotspotInterface} is bridged; using ${hotspotIface} for the hotspot`);
+        radioRows = await conn.write('/interface/wireless/print');
+    } catch (error) {
+        if (!isUnsupportedMenu(error)) throw error;
+        radioMenu = '/interface/wifi';
+        radioRows = await conn.write('/interface/wifi/print');
+    }
+    const selectedRadio = radioRows.find(item => item.name === wifiInterface) || null;
+    if (!selectedRadio) {
+        return {
+            success: false,
+            message: `Configured wireless interface "${wifiInterface}" was not found; no router settings were changed`,
+            failed: [{ label: 'Wireless interface selection', error: 'explicit matching interface required' }]
+        };
+    }
+    const wirelessInterface = selectedRadio.name;
+    let hotspotIface = requestedInterface ? hotspotInterface : wirelessInterface;
+
+    // A hotspot on a bridge port is bypassed by the bridge. Resolve the radio's
+    // containing bridge unless the operator explicitly selected a bridge.
+    if (!requestedInterface || requestedInterface.type !== 'bridge') {
+        try {
+            const ports = await conn.write('/interface/bridge/port/print');
+            const port = ports.find(item => item.interface === wirelessInterface);
+            if (port && port.bridge) {
+                hotspotIface = port.bridge;
+                logger.info(`ℹ️ ${wirelessInterface} is bridged; using ${hotspotIface} for the hotspot`);
+            }
+        } catch (error) {
+            if (!isUnsupportedMenu(error)) throw error;
+            // No bridge menu / package on this RouterOS version.
         }
-    } catch (e) {
-        // No bridge package / no ports — keep the configured interface.
     }
 
     // Update setup progress
@@ -140,39 +258,29 @@ async function configureRouter(routerID, options = {}) {
         [w.value]
     );
 
-    // 1. System identity
-    if (routerName) {
-        await run('Set identity', '/system/identity/set', [`=name=${routerName}`]);
-    }
-
-    // 2. Hotspot IP address on the interface
-    await run('Add hotspot IP address', '/ip/address/add', [
+    // Hotspot IP address on the selected interface.
+    await ensure('Ensure hotspot IP address', '/ip/address', item =>
+        item.address === `${hotspotIP}/${hotspotPrefixLen}`, 'HotBando:hotspot-address', [
         `=address=${hotspotIP}/${hotspotPrefixLen}`,
         `=interface=${hotspotIface}`,
-        `=comment=hotbando-hotspot`
-    ]);
+        `=comment=HotBando:hotspot-address`
+    ], ['hotbando-hotspot']);
 
     // 3. DHCP pool + server + network
-    await run('Add DHCP pool', '/ip/pool/add', [
+    await ensure('Ensure DHCP pool', '/ip/pool', item => item.name === 'hotbando-pool', 'HotBando:dhcp-pool', [
         `=name=hotbando-pool`,
         `=ranges=${hotspotNetPrefix}.100-${hotspotNetPrefix}.200`
     ]);
-    await run('Add DHCP network', '/ip/dhcp-server/network/add', [
+    await ensure('Ensure DHCP network', '/ip/dhcp-server/network', item => item.address === hotspotCidr, 'HotBando:dhcp-network', [
         `=address=${hotspotCidr}`,
         `=gateway=${hotspotIP}`,
         `=dns-server=${hotspotIP}`
     ]);
-    await run('Add DHCP server', '/ip/dhcp-server/add', [
+    await ensure('Ensure DHCP server', '/ip/dhcp-server', item => item.name === 'hotbando-dhcp', 'HotBando:dhcp-server', [
         `=name=hotbando-dhcp`,
         `=interface=${hotspotIface}`,
         `=address-pool=hotbando-pool`,
         `=disabled=no`
-    ]);
-
-    // 4. DNS
-    await run('Set DNS servers', '/ip/dns/set', [
-        `=servers=1.1.1.1,8.8.8.8`,
-        `=allow-remote-requests=yes`
     ]);
 
     // 4b. Captive-portal detection hosts -> hotspot gateway. Keep these OUT of
@@ -189,16 +297,9 @@ async function configureRouter(routerID, options = {}) {
         'detectportal.firefox.com',
         'nmcheck.gnome.org'
     ];
-    try {
-        const statics = await conn.write('/ip/dns/static/print');
-        for (const s of statics) {
-            if (s.comment === 'HotBando captive') {
-                await conn.write('/ip/dns/static/remove', [`=.id=${s['.id']}`]);
-            }
-        }
-    } catch (e) { /* ignore */ }
     for (const host of captiveHosts) {
-        await run(`Add captive DNS ${host}`, '/ip/dns/static/add', [
+        await ensure(`Ensure captive DNS ${host}`, '/ip/dns/static', item =>
+            item.name === host, 'HotBando captive', [
             `=name=${host}`,
             `=address=${hotspotIP}`,
             `=ttl=1m`,
@@ -208,8 +309,8 @@ async function configureRouter(routerID, options = {}) {
 
     // Force every client DNS query through the router so the entries above are
     // actually used (clients otherwise keep using the upstream DNS from DHCP).
-    await removeByComment('/ip/firewall/nat', 'HotBando dns');
-    await run('Redirect DNS (UDP)', '/ip/firewall/nat/add', [
+    await ensure('Redirect DNS (UDP)', '/ip/firewall/nat', item =>
+        item.chain === 'dstnat' && item.protocol === 'udp' && item['dst-port'] === '53' && item['in-interface'] === hotspotIface, 'HotBando dns', [
         `=chain=dstnat`,
         `=protocol=udp`,
         `=dst-port=53`,
@@ -218,7 +319,8 @@ async function configureRouter(routerID, options = {}) {
         `=to-ports=53`,
         `=comment=HotBando dns`
     ]);
-    await run('Redirect DNS (TCP)', '/ip/firewall/nat/add', [
+    await ensure('Redirect DNS (TCP)', '/ip/firewall/nat', item =>
+        item.chain === 'dstnat' && item.protocol === 'tcp' && item['dst-port'] === '53' && item['in-interface'] === hotspotIface, 'HotBando dns', [
         `=chain=dstnat`,
         `=protocol=tcp`,
         `=dst-port=53`,
@@ -228,8 +330,8 @@ async function configureRouter(routerID, options = {}) {
         `=comment=HotBando dns`
     ]);
     // DNS from unauthorized clients must reach the router itself.
-    await removeByComment('/ip/firewall/filter', 'HotBando DNS');
-    await run('Accept DNS (UDP)', '/ip/firewall/filter/add', [
+    await ensure('Accept DNS (UDP)', '/ip/firewall/filter', item =>
+        item.chain === 'input' && item.protocol === 'udp' && item['dst-port'] === '53' && item['in-interface'] === hotspotIface, 'HotBando DNS', [
         `=chain=input`,
         `=protocol=udp`,
         `=dst-port=53`,
@@ -238,7 +340,8 @@ async function configureRouter(routerID, options = {}) {
         `=place-before=0`,
         `=comment=HotBando DNS`
     ]);
-    await run('Accept DNS (TCP)', '/ip/firewall/filter/add', [
+    await ensure('Accept DNS (TCP)', '/ip/firewall/filter', item =>
+        item.chain === 'input' && item.protocol === 'tcp' && item['dst-port'] === '53' && item['in-interface'] === hotspotIface, 'HotBando DNS', [
         `=chain=input`,
         `=protocol=tcp`,
         `=dst-port=53`,
@@ -249,35 +352,27 @@ async function configureRouter(routerID, options = {}) {
     ]);
 
     // 5. Hotspot server + profile
-    await run('Add hotspot server', '/ip/hotspot/add', [
+    // Keep HotBando settings in a dedicated owned profile. Never modify an
+    // operator's default/current profile just because hotspot1 points at it.
+    await ensure('Ensure HotBando hotspot profile', '/ip/hotspot/profile', item =>
+        item.name === 'hotbando-hotspot-profile', 'HotBando:hotspot-profile', [
+        '=name=hotbando-hotspot-profile',
+        `=hotspot-address=${hotspotIP}`,
+        '=html-directory=hotspot',
+        '=use-radius=yes',
+        '=radius-accounting=yes',
+        '=radius-interim-update=30s',
+        '=login-by=http-pap,http-chap,mac'
+    ]);
+    await ensure('Ensure hotspot server', '/ip/hotspot', item =>
+        item.name === 'hotspot1', 'HotBando manager', [
         `=name=hotspot1`,
         `=interface=${hotspotIface}`,
         `=address-pool=hotbando-pool`,
         `=addresses-per-mac=1`,
+        `=profile=hotbando-hotspot-profile`,
         `=disabled=no`
     ]);
-    // Resolve the profile id via the API (no "[find ...]" expressions).
-    let hotspotProfileId = null;
-    try {
-        const profiles = await conn.write('/ip/hotspot/profile/print');
-        const prof = profiles.find(p => p.default === 'true') || profiles[0];
-        if (prof) hotspotProfileId = prof['.id'];
-    } catch (e) { /* ignore */ }
-    if (hotspotProfileId) {
-        await run('Enable hotspot RADIUS in profile', '/ip/hotspot/profile/set', [
-            `=.id=${hotspotProfileId}`,
-            `=use-radius=yes`,
-            `=html-directory=hotspot`,
-            `=login-by=http-pap,http-chap`
-        ]);
-        // Disable any free trial period (property name differs between RouterOS
-        // versions, so try both and ignore failures).
-        for (const prop of ['trial-uptime-limit', 'trial-uptime']) {
-            try {
-                await conn.write('/ip/hotspot/profile/set', [`=.id=${hotspotProfileId}`, `=${prop}=0s`]);
-            } catch (e) { /* not supported on this RouterOS version */ }
-        }
-    }
 
     // Local user profiles referenced when a portal user is authorised.
     const localProfiles = [
@@ -285,44 +380,25 @@ async function configureRouter(routerID, options = {}) {
         ['hotbando-paid', '12M/12M 1M/1M 5000/5000', '1h', '24h'],
         ['hotbando-vip', '50M/50M 5M/5M 10000/10000', '2h', '168h']
     ];
-    try {
-        const existingProfiles = await conn.write('/ip/hotspot/user/profile/print');
-        for (const [name, rateLimit, idleTimeout, sessionTimeout] of localProfiles) {
-            if (existingProfiles.some(p => p.name === name)) continue;
-            await conn.write('/ip/hotspot/user/profile/add', [
-                `=name=${name}`,
-                `=rate-limit=${rateLimit}`,
-                `=idle-timeout=${idleTimeout}`,
-                `=session-timeout=${sessionTimeout}`,
-                `=comment=HotBando ${name.replace('hotbando-', '')}`
-            ]);
-        }
-    } catch (e) { /* ignore */ }
+    for (const [name, rateLimit, idleTimeout, sessionTimeout] of localProfiles) {
+        const marker = `HotBando ${name.replace('hotbando-', '')}`;
+        await ensure(`Ensure local profile ${name}`, '/ip/hotspot/user/profile', item =>
+            item.name === name, marker, [
+            `=name=${name}`,
+            `=rate-limit=${rateLimit}`,
+            `=idle-timeout=${idleTimeout}`,
+            `=session-timeout=${sessionTimeout}`
+        ]);
+    }
 
     // 6. Firewall: NAT masquerade + walled garden
-    await run('Add NAT masquerade', '/ip/firewall/nat/add', [
+    await ensure('Ensure NAT masquerade', '/ip/firewall/nat', item =>
+        item.chain === 'srcnat' && item.action === 'masquerade' && item['src-address'] === hotspotCidr, 'HotBando masquerade', [
         `=chain=srcnat`,
         `=src-address=${hotspotCidr}`,
-        `=action=masquerade`
+        `=action=masquerade`,
+        `=comment=HotBando masquerade`
     ]);
-
-    // Clear our previous walled-garden entries so re-running is idempotent.
-    try {
-        const wg = await conn.write('/ip/hotspot/walled-garden/print');
-        for (const r of wg) {
-            if (r.comment && r.comment.startsWith('HotBando')) {
-                await conn.write('/ip/hotspot/walled-garden/remove', [`=.id=${r['.id']}`]);
-            }
-        }
-    } catch (e) { /* ignore */ }
-    try {
-        const wgip = await conn.write('/ip/hotspot/walled-garden/ip/print');
-        for (const r of wgip) {
-            if (r.comment && r.comment.startsWith('HotBando')) {
-                await conn.write('/ip/hotspot/walled-garden/ip/remove', [`=.id=${r['.id']}`]);
-            }
-        }
-    } catch (e) { /* ignore */ }
 
     // The portal host (and bare server IP) must be reachable before login.
     const portalHost = (() => {
@@ -336,7 +412,8 @@ async function configureRouter(routerID, options = {}) {
     const portalHosts = [portalHost];
     if (!/^www\./i.test(portalHost)) portalHosts.push(`www.${portalHost}`);
     for (const host of portalHosts) {
-        await run(`Allow portal host ${host}`, '/ip/hotspot/walled-garden/add', [
+        await ensure(`Allow portal host ${host}`, '/ip/hotspot/walled-garden', item =>
+            item['dst-host'] === host && item.action === 'allow', 'HotBando portal', [
             `=dst-host=${host}`,
             `=action=allow`,
             `=comment=HotBando portal`
@@ -344,37 +421,38 @@ async function configureRouter(routerID, options = {}) {
     }
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(serverIp)) {
         // IP-based walled-garden entries use a separate menu and action=accept.
-        await run('Allow portal IP', '/ip/hotspot/walled-garden/ip/add', [
+        await ensure('Allow portal IP', '/ip/hotspot/walled-garden/ip', item =>
+            item['dst-address'] === serverIp && item.action === 'accept', 'HotBando portal', [
             `=dst-address=${serverIp}`,
             `=action=accept`,
             `=comment=HotBando portal`
         ]);
     }
-    await run('Allow DNS (UDP)', '/ip/hotspot/walled-garden/ip/add', [
+    await ensure('Allow DNS (UDP)', '/ip/hotspot/walled-garden/ip', item =>
+        item.protocol === 'udp' && item['dst-port'] === '53' && item.action === 'accept', 'HotBando DNS', [
         `=protocol=udp`,
         `=dst-port=53`,
         `=action=accept`,
         `=comment=HotBando DNS`
     ]);
-    await run('Allow DNS (TCP)', '/ip/hotspot/walled-garden/ip/add', [
+    await ensure('Allow DNS (TCP)', '/ip/hotspot/walled-garden/ip', item =>
+        item.protocol === 'tcp' && item['dst-port'] === '53' && item.action === 'accept', 'HotBando DNS', [
         `=protocol=tcp`,
         `=dst-port=53`,
         `=action=accept`,
         `=comment=HotBando DNS`
     ]);
 
-    // 7. RADIUS server pointing to HotBando
-    if (serverIP && radiusSecret) {
-        await run('Add RADIUS server', '/radius/add', [
+    // 7. RADIUS server pointing to HotBando. Leave global incoming-RADIUS
+    // listener settings untouched; they are not needed for authentication or accounting.
+    {
+        await ensure('Ensure RADIUS server', '/radius', item =>
+            String(item.service || '').split(',').map(value => value.trim()).includes('hotspot') && item.address === serverIP, 'HotBando RADIUS', [
             `=service=hotspot`,
             `=address=${serverIP}`,
             `=secret=${radiusSecret}`,
             `=src-address=0.0.0.0`,
             `=timeout=3000ms`
-        ]);
-        await run('Enable RADIUS incoming', '/radius/incoming/set', [
-            `=accept=yes`,
-            `=port=1813`
         ]);
     }
 
@@ -382,63 +460,62 @@ async function configureRouter(routerID, options = {}) {
     //    RouterOS 6 exposes /interface/wireless; RouterOS 7 hAP ax uses
     //    /interface/wifi (wifi1, wifi2, ...). Try both so neither is missed.
     try {
-        await conn.write('/interface/wireless/set', [
-            `=.id=${hotspotInterface}`,
-            `=ssid=${ssid}`,
-            `=mode=ap-bridge`,
-            `=disabled=no`
-        ]);
-        executed.push('Set wireless SSID (legacy)');
-    } catch (e) {
-        try {
-            await conn.write('/interface/wifi/set', [
-                `=.id=${hotspotInterface}`,
-                `=ssid=${ssid}`,
-                `=disabled=no`
-            ]);
-            executed.push('Set wireless SSID (RouterOS 7)');
-        } catch (e2) {
-            failed.push({ label: 'Set wireless SSID', error: e2.message });
-            logger.error(`❌ Set wireless SSID on ${routerID}: ${e2.message}`);
-        }
+        if (!selectedRadio || !selectedRadio['.id']) throw new Error('Selected wireless interface has no RouterOS resource ID');
+        const params = radioMenu === '/interface/wireless'
+            ? [`=.id=${selectedRadio['.id']}`, `=ssid=${ssid}`, '=mode=ap-bridge', '=disabled=no']
+            : [`=.id=${selectedRadio['.id']}`, `=ssid=${ssid}`, '=disabled=no'];
+        await conn.write(`${radioMenu}/set`, params);
+        executed.push(`Set wireless SSID (${radioMenu})`);
+    } catch (error) {
+        failed.push({ label: 'Set wireless SSID', error: error.message });
+        logger.error(`❌ Set wireless SSID on ${routerID}: ${error.message}`);
     }
 
-    // Update router record
+    const success = failed.length === 0;
+    // Configuration commands only mean that writes completed. The caller must
+    // run verifyConfiguration before this router can be marked configured.
     await db.execute(
         `UPDATE mikrotiks SET ssid = ?, setup_status = ?, setup_step = ? WHERE ${w.clause}`,
-        [ssid, 'configured', 5, w.value]
+        [ssid, success ? 'configuring' : 'failed', success ? 5 : 3, w.value]
     );
 
     return {
-        success: failed.length === 0 || executed.length > 0,
-        message: failed.length === 0
-            ? 'Router configured successfully'
-            : `Configured with ${failed.length} warning(s)`,
+        success,
+        message: success
+            ? 'Router setup commands completed; verification required'
+            : `Configuration incomplete: ${failed.length} command(s) failed`,
         config: {
             serverIP,
             radiusSecretConfigured: !!(serverIP && radiusSecret),
-            hotspotInterface,
+            hotspotInterface: hotspotIface,
+            wifiInterface: wirelessInterface,
             hotspotIP,
             hotspotNet,
             ssid
         },
         executed,
-        failed
+        failed,
+        ownershipDecisions
     };
 }
 
 /**
  * Verify a router's configuration status
  */
-async function verifyConfiguration(routerID) {
+async function verifyConfiguration(routerID, options = {}) {
     const checks = {
         hotspotServer: 'unknown',
         dhcp: 'unknown',
         radius: 'unknown',
+        radiusProfile: 'unknown',
+        accounting: 'unknown',
+        nat: 'unknown',
+        wanRoute: 'unknown',
         wifi: 'unknown'
     };
 
     let conn = null;
+    let activeHotspotServer = null;
     try {
         conn = await mikrotikService.getRouterConnection(routerID);
     } catch (error) {
@@ -448,8 +525,10 @@ async function verifyConfiguration(routerID) {
     // Check hotspot server
     try {
         const hotspots = await conn.write('/ip/hotspot/print');
-        const active = hotspots.find(h => h.disabled === 'false' || h.disabled === false || h.name === 'hotspot1');
-        checks.hotspotServer = active ? 'ok' : 'not_configured';
+        activeHotspotServer = hotspots.find(h =>
+            h.comment === 'HotBando manager' && (h.disabled === 'false' || h.disabled === false)
+        ) || null;
+        checks.hotspotServer = activeHotspotServer ? 'ok' : 'not_configured';
     } catch (e) {
         checks.hotspotServer = 'error';
     }
@@ -457,7 +536,8 @@ async function verifyConfiguration(routerID) {
     // Check DHCP server
     try {
         const dhcp = await conn.write('/ip/dhcp-server/print');
-        checks.dhcp = dhcp.length > 0 ? 'ok' : 'not_configured';
+        const server = dhcp.find(item => item.name === 'hotbando-dhcp' && item.comment === 'HotBando:dhcp-server' && (item.disabled === 'false' || item.disabled === false));
+        checks.dhcp = server ? 'ok' : 'not_configured';
     } catch (e) {
         checks.dhcp = 'error';
     }
@@ -465,28 +545,79 @@ async function verifyConfiguration(routerID) {
     // Check RADIUS
     try {
         const radius = await conn.write('/radius/print');
-        const radiusServer = radius.find(r => r.service === 'hotspot' || (r.service || '').includes('hotspot'));
+        const radiusServer = radius.find(r =>
+            (r.service === 'hotspot' || (r.service || '').includes('hotspot')) &&
+            r.comment === 'HotBando RADIUS' &&
+            (!options.serverIP || r.address === options.serverIP)
+        );
         checks.radius = radiusServer ? 'ok' : 'not_configured';
     } catch (e) {
         checks.radius = 'error';
     }
 
+    try {
+        const profiles = await conn.write('/ip/hotspot/profile/print');
+        const radiusProfile = activeHotspotServer
+            ? profiles.find(profile => profile.name === 'hotbando-hotspot-profile' && profile.comment === 'HotBando:hotspot-profile' && activeHotspotServer.profile === profile.name)
+            : null;
+        const useRadius = radiusProfile && (radiusProfile['use-radius'] === 'true' || radiusProfile['use-radius'] === true);
+        checks.radiusProfile = useRadius ? 'ok' : 'not_configured';
+        const accountingEnabled = radiusProfile &&
+            (radiusProfile['radius-accounting'] === 'true' || radiusProfile['radius-accounting'] === true) &&
+            !!radiusProfile['radius-interim-update'] &&
+            !['0s', '00:00:00'].includes(String(radiusProfile['radius-interim-update']));
+        checks.accounting = accountingEnabled ? 'ok' : 'not_configured';
+    } catch (e) {
+        checks.radiusProfile = 'error';
+        checks.accounting = 'error';
+    }
+
+    try {
+        const nat = await conn.write('/ip/firewall/nat/print');
+        const masquerade = nat.find(rule =>
+            rule.chain === 'srcnat' && rule.action === 'masquerade' &&
+            rule.comment === 'HotBando masquerade' &&
+            (!options.hotspotCidr || rule['src-address'] === options.hotspotCidr)
+        );
+        checks.nat = masquerade ? 'ok' : 'not_configured';
+    } catch (e) {
+        checks.nat = 'error';
+    }
+
+    // Preserve operator-managed WAN configuration; require an active route.
+    try {
+        const wan = await inspectWanRoute(conn);
+        checks.wanRoute = wan.activeDefaultRoute ? 'ok' : (wan.defaultRouteExists ? 'inactive' : 'not_configured');
+    } catch (e) {
+        checks.wanRoute = 'error';
+    }
+
     // Check wireless (RouterOS 6 /interface/wireless or RouterOS 7 /interface/wifi)
     try {
         const wireless = await conn.write('/interface/wireless/print');
-        const wlan = wireless.find(w => w.disabled === 'false' || w.disabled === false);
+        const wlan = wireless.find(w =>
+            (!options.wifiInterface || w.name === options.wifiInterface) &&
+            (w.disabled === 'false' || w.disabled === false) &&
+            (!options.ssid || w.ssid === options.ssid)
+        );
         checks.wifi = wlan ? 'ok' : 'not_configured';
     } catch (e) {
         try {
             const wifi = await conn.write('/interface/wifi/print');
-            const radio = wifi.find(w => w.disabled === 'false' || w.disabled === false);
+            const radio = wifi.find(w =>
+                (!options.wifiInterface || w.name === options.wifiInterface) &&
+                (w.disabled === 'false' || w.disabled === false) &&
+                (!options.ssid || w.ssid === options.ssid || w['configuration.ssid'] === options.ssid)
+            );
             checks.wifi = radio ? 'ok' : 'not_configured';
         } catch (e2) {
             checks.wifi = 'error';
         }
     }
 
-    const configured = checks.hotspotServer === 'ok' && checks.dhcp === 'ok';
+    const requiredChecks = ['hotspotServer', 'dhcp', 'radius', 'radiusProfile', 'accounting', 'nat', 'wanRoute'];
+    if (options.requireWifi) requiredChecks.push('wifi');
+    const configured = requiredChecks.every(name => checks[name] === 'ok');
 
     // Persist verified status
     if (configured) {
@@ -502,6 +633,8 @@ async function verifyConfiguration(routerID) {
 
 module.exports = {
     addRouter,
+    registerVerifiedRouter,
     configureRouter,
-    verifyConfiguration
+    verifyConfiguration,
+    inspectWanRoute
 };

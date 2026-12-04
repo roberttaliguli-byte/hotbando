@@ -1,11 +1,8 @@
 /**
  * Hotspot portal router-identity helpers — additive and read-only.
  *
- * Fixes the "not connected to HotBando WiFi" false negative caused by the
- * portal ignoring the x-router-id header that the controller already accepts.
- * Also provides (but does not yet enforce) an eligibility check so the owner
- * can decide, after physical testing, whether offline/pending routers should
- * be reported as on-wifi.
+ * Collects current portal request identity without falling back to the
+ * customer's historical account binding.
  */
 
 const { normalizeRouterId, RouterIdentityValidationError } = require('./routerIdentity');
@@ -15,8 +12,7 @@ function collectRouterCandidates({ query = {}, headers = {}, session = {}, user 
     const candidates = [
         query.routerID || query.routerid || query.router_id,
         headers['x-router-id'],
-        session.routerID,
-        user.last_router_id || session.hotbando_user?.last_router_id
+        session.routerID
     ];
     const result = [];
     for (const value of candidates) {

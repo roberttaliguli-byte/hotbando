@@ -54,7 +54,6 @@ export const useHotspotStore = defineStore('hotspot', {
       }
     },
     async logout() {
-      try { await hotspotGet('/logout') } catch (e) { /* ignore */ }
       this.user = null
       this.initialized = false
       this.initParamsKey = ''

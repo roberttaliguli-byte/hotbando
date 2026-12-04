@@ -50,6 +50,9 @@ router.get('/scan', async (req, res) => {
                 needsCredentials: !!d.needsCredentials,
                 credentialsFound: !!d.credentialsFound,
                 identity: d.identity || null,
+                serialNumber: d.serialNumber || null,
+                defaultRouteExists: !!d.defaultRouteExists,
+                activeDefaultRoute: !!d.activeDefaultRoute,
                 model: d.model || null,
                 firmware: d.firmware || null,
                 inDatabase: d.inDatabase,
@@ -155,19 +158,33 @@ router.post('/quick-setup', async (req, res) => {
             });
         }
 
-        // Step 2: Generate router ID
-        const routerID = `router-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+        if (!verification.serialNumber) {
+            return res.status(409).json({ success: false, message: 'Router has no readable stable hardware serial; it cannot be safely registered', step: 'identity' });
+        }
+        if (!verification.activeDefaultRoute) {
+            return res.status(409).json({
+                success: false,
+                message: verification.defaultRouteExists
+                    ? 'Router has a default route, but it is not active. Configure WAN settings and verify the route before setup.'
+                    : 'Router has no existing default route. Configure WAN settings before setup; HotBando will not invent or change them.',
+                step: 'wan-preflight',
+                checks: { defaultRouteExists: verification.defaultRouteExists, activeDefaultRoute: verification.activeDefaultRoute }
+            });
+        }
+
         const finalRouterName = routerName || verification.identity || `Router-${ip.replace(/\./g, '-')}`;
 
-        // Step 3: Register router in database
-        const addResult = await routerManager.addRouter({
-            routerID,
+        // Register by verified physical serial; retries resolve to the same row.
+        const addResult = await routerManager.registerVerifiedRouter({
+            serialNumber: verification.serialNumber,
             routerName: finalRouterName,
             host: ip,
             port,
             user,
             password,
-            ssid
+            ssid,
+            model: verification.model,
+            firmware: verification.firmware
         });
 
         if (!addResult.success) {
@@ -177,6 +194,7 @@ router.post('/quick-setup', async (req, res) => {
                 step: 'register'
             });
         }
+        const routerID = addResult.data.routerID;
 
         // Step 4: Configure router
         const configResult = await routerManager.configureRouter(routerID, {
@@ -197,6 +215,36 @@ router.post('/quick-setup', async (req, res) => {
             });
         }
 
+        // A command sequence is not proof that the router is usable. Verify
+        // required customer path components before reporting setup complete.
+        const configuredHotspotNet = process.env.HOTSPOT_SUBNET || '10.5.50.0';
+        const verifyResult = await routerManager.verifyConfiguration(routerID, {
+            serverIP,
+            hotspotCidr: String(configuredHotspotNet).includes('/')
+                ? configuredHotspotNet
+                : `${configuredHotspotNet}/24`,
+            requireRadius: true,
+            requireAccounting: true,
+            requireNat: true,
+            requireWifi: true,
+            wifiInterface: configResult.config.wifiInterface,
+            ssid
+        });
+        if (!verifyResult.configured) {
+            await db.execute(
+                "UPDATE mikrotiks SET setup_status = 'failed', setup_step = 5 WHERE router_id = ?",
+                [routerID]
+            );
+            return res.json({
+                success: false,
+                message: 'Router verification failed; setup is incomplete.',
+                step: 'verify',
+                routerID,
+                configuration: configResult,
+                verification: verifyResult
+            });
+        }
+
         // Step 5: Save location
         if (latitude && longitude) {
             await db.execute(
@@ -207,10 +255,7 @@ router.post('/quick-setup', async (req, res) => {
                     location_address = ?,
                     location_city = ?,
                     location_region = ?,
-                    location_type = ?,
-                    setup_status = 'configured',
-                    setup_step = 6,
-                    setup_completed_at = NOW()
+                    location_type = ?
                 WHERE router_id = ?`,
                 [
                     latitude,
@@ -235,16 +280,11 @@ router.post('/quick-setup', async (req, res) => {
             // No GPS, just mark as configured
             await db.execute(
                 `UPDATE mikrotiks SET 
-                    setup_status = 'configured',
-                    setup_step = 6,
-                    setup_completed_at = NOW()
+                    updated_at = NOW()
                 WHERE router_id = ?`,
                 [routerID]
             );
         }
-
-        // Step 6: Verify configuration
-        const verifyResult = await routerManager.verifyConfiguration(routerID);
 
         logger.info(`✅ Quick setup complete for ${finalRouterName}`);
 

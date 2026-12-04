@@ -91,9 +91,9 @@
     <div class="mx-4 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <span class="w-3 h-3 rounded-full flex-shrink-0" :class="connected ? 'bg-green-500' : 'bg-red-500'"></span>
+          <span class="w-3 h-3 rounded-full flex-shrink-0" :class="connected ? 'bg-green-500' : connectionStatusKnown ? 'bg-red-500' : 'bg-gray-500'"></span>
           <div class="min-w-0">
-            <p class="text-sm font-semibold text-white">{{ connected ? 'Connected' : 'Disconnected' }}</p>
+            <p class="text-sm font-semibold text-white">{{ connected ? 'Connected' : connectionStatusKnown ? 'Disconnected' : 'Status unavailable' }}</p>
             <p class="text-xs text-white/50 truncate">{{ store.ssidshow || 'HotBando WiFi' }}</p>
           </div>
         </div>
@@ -137,7 +137,7 @@ const paidMB = ref('0.00')
 const adsRemaining = ref(0)
 const adsWatchedToday = ref(0)
 const connected = ref(false)
-const routerReady = ref(false)
+const connectionStatusKnown = ref(false)
 const connMsg = ref('')
 const connError = ref(false)
 const alertMsg = ref('')
@@ -173,14 +173,14 @@ function checkAlert() {
     }
   } else {
     alertMsg.value = hasBundle
-      ? routerReady.value
+      ? connected.value
         ? `Umeunganishwa kwenye HotBando. Una ${remainingTime.value} iliyobaki kwenye kifurushi chako.`
         : `Vocha yako bado inatumika. Tunathibitisha muunganisho wa router…`
       : `Kifurushi kimeisha. Bado una ${freeMB.value} MB za bure; tazama matangazo kupata data zaidi.`
     alertType.value = 'info'
     lowBundleNotified = false
     outOfBundleNotified = false
-    if (routerReady.value && !connectedNotified) {
+    if (connected.value && !connectedNotified) {
       connectedNotified = true
       if (hasBundle) sendNotification('HotBando', `Umeunganishwa. Muda uliobaki: ${remainingTime.value}.`)
     }
@@ -231,12 +231,9 @@ async function loadData() {
     paidMB.value = r.paidMB ?? '0.00'
     adsRemaining.value = r.adsRemaining || 0
     adsWatchedToday.value = r.adsWatchedToday || 0
-    const currentMac = normalizeMac(store.mac || r.mac || r.mac_address)
-    const apiMac = normalizeMac(r.mac_address || r.user?.mac_address)
-    const apiRouter = r.last_router_id || r.user?.last_router_id
-    routerReady.value = !!currentMac && (!apiMac || currentMac === apiMac) && (!apiRouter || String(store.routerID) === String(apiRouter))
-    const hasEntitlement = !!r.isActive || Number(r.user?.free_bytes || r.free_bytes || 0) > 0
-    connected.value = hasEntitlement && (routerReady.value || !!store.onWifi || !!store.routerID)
+    // Wi-Fi association and an active package do not prove a MikroTik login.
+    // The active-session endpoint is the source of truth for this indicator.
+    await refreshConnectionStatus()
     checkAlert()
     loadNotifications()
   } catch (e) {
@@ -310,13 +307,22 @@ function normalizeMac(value) {
   return String(value || '').replace(/[^a-f\d]/gi, '').toLowerCase()
 }
 
+async function refreshConnectionStatus() {
+  connectionStatusKnown.value = false
+  try {
+    const status = await hotspotGet('/device-status', { timeout: 8000 })
+    connectionStatusKnown.value = status.success === true
+    connected.value = status.success === true && status.isConnectedToRouter === true
+  } catch (e) {
+    connected.value = false
+  }
+  checkAlert()
+}
+
 async function ensureRouterAccess() {
   if (autoConnectAttempted || !store.onWifi || !store.routerID || !store.user) return
   if (remainingSeconds.value <= 0 && Number(freeMB.value) <= 0) return
-  const currentMac = normalizeMac(store.mac)
-  const sameMac = !!currentMac && currentMac === normalizeMac(store.user.mac_address)
-  const sameRouter = String(store.routerID) === String(store.user.last_router_id || '')
-  if (sameMac && sameRouter) return
+  if (connected.value) return
 
   autoConnectAttempted = true
   connMsg.value = 'Inaunganisha kifaa chako kwenye router hii…'
@@ -327,10 +333,11 @@ async function ensureRouterAccess() {
     if (result.success) {
       store.mac = result.mac || store.mac
       store.routerID = result.routerID || store.routerID
-      routerReady.value = true
-      connected.value = true
       store.user = { ...store.user, mac_address: store.mac || store.user.mac_address, last_router_id: store.routerID }
-      checkAlert()
+      await refreshConnectionStatus()
+      if (!connected.value) {
+        connMsg.value = 'Kifaa kimeidhinishwa na router; tunasubiri kipindi cha HotSpot kuthibitishwa.'
+      }
       await loadData()
     }
   } catch (e) {
@@ -389,8 +396,6 @@ async function toggleConnection() {
   try {
     const endpoint = connected.value ? '/disconnect' : '/connect'
     const r = await hotspotPost(endpoint)
-    connected.value = !!r.success
-    routerReady.value = !!r.success
     if (r.success) {
       store.mac = r.mac || store.mac
       store.routerID = r.routerID || store.routerID
@@ -398,7 +403,16 @@ async function toggleConnection() {
     }
     connMsg.value = r.message || ''
     connError.value = !r.success
-    if (r.success) loadData()
+    if (r.success) {
+      if (endpoint === '/disconnect') {
+        connected.value = false
+        connectionStatusKnown.value = true
+      } else {
+        await refreshConnectionStatus()
+        if (!connected.value) connMsg.value = 'Kifaa kimeidhinishwa na router; bado tunathibitisha kipindi cha HotSpot.'
+      }
+      loadData()
+    }
   } catch (e) {
     connError.value = true
     connMsg.value = 'Imeshindikana. Tafadhali jaribu tena.'
