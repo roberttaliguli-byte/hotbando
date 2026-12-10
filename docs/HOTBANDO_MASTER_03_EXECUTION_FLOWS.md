@@ -1,0 +1,22 @@
+# HotBando master_03 execution-flow map
+
+These are code paths, not live integration certifications.
+
+| Flow | Entry and implementation path | State/external boundary | Key failure limits |
+|---|---|---|---|
+| Router registration | `POST/GET /api/zero-touch/register` → `authRegister` → `handleRegister` → `registerRouter` → `resolveRouterIdentity`/MySQL → allocate/store WG credentials → return wait script | Router stays `pending`; identity is serial-backed; shared registration secret gates request | DB and file/allocator failures; secret currently appears in generated query URLs; production request logs/proxies must be checked |
+| Owner approval | authenticated admin router `POST /api/routers/:id/connect` → admin controller → `connectRouter` → peer descriptor/host apply → DB `configuring` | Owner action is the approval boundary | Host apply may fail after separate database/peer actions; no live host evidence here |
+| WG peer allocation | `utils/wireguardAllocation.js` consulted by `utils/wireguard.js` using DB, descriptor directory, status file, network/server/reserved settings | DB + host files form allocator inputs; app writes public peer descriptor, host watcher applies it | Must ensure concurrent allocation, DB uniqueness and descriptor state stay consistent |
+| Router configuration | authenticated poll path `/api/zero-touch/provision/:routerID` → `provisionRouter` → generated RouterOS RSC | Router polls and imports when owner-approved | Source sets status to online/configured while serving full config; HTTP/script generation is not proof RouterOS imported successfully |
+| Heartbeat | `/api/zero-touch/heartbeat` authenticated by shared registration secret; updates `last_seen` and status for configured routers | MySQL `last_seen`, status | Heartbeat proves the endpoint received a request, not a WireGuard handshake or customer WAN path |
+| Router status monitoring | `utils/routerStatusMonitor.js` checks configured rows whose `last_seen` is stale; logs warning; interval starts in `index.js` | MySQL timestamp | Current implementation logs stale status; verify whether it changes status or only emits logs before assuming dashboard state updates |
+| Customer Wi-Fi login | `/api/hotspot/login` → `hotspotController.loginUser` → MySQL identity/entitlement/session updates and best-effort RouterOS work | Express session, user row, RouterOS/RADIUS | UI login does not prove RouterOS active session or WAN forwarding; RouterOS work can fail best-effort |
+| Captive portal | RouterOS HotSpot redirects to portal; Vue portal obtains `/api/hotspot/session` and then uses auth/login flows | RouterOS DHCP/bridge/HotSpot/DNS/walled garden plus public app | Actual radio/bridge/WAN/DNS interception is router and live-network state; source cannot validate a customer client |
+| Payment / package activation | `/api/clickpesa/pay`, provider webhook routes; `clickpesaWebhookController` → event/verification → `paymentFulfillment` transaction and later best-effort router connect; reconciliation scheduler retries | ClickPesa + MySQL transaction/event ledger | Multiple webhook/legacy/reconcile entry points must remain idempotent; live provider result not tested here |
+| RADIUS authentication/accounting | MikroTik sends UDP 1812/1813 → FreeRADIUS virtual server → Perl module/SQL → MySQL entitlement and usage tables | Router shared secret, RADIUS, DB | Container config and source tests do not prove firewall, client secret parity or actual packet exchange |
+| Expiry/enforcement | `utils/expiryScheduler.js` runs each minute, queries expired users, attempts RouterOS active-session removal, resets DB entitlement; also cleanup, ad, payment, payout tasks | DB plus router API | Router disconnect is best-effort; DB reset can succeed while router is unreachable, requiring eventual enforcement |
+| Router offline/recovery | heartbeat timestamp + `routerStatusMonitor`; peer/kernel status also surfaced by WireGuard helpers; recovery depends on router poll and host watcher | DB, RouterOS, host WG | These signals have different meanings. A recent heartbeat is not a WG handshake; a peer descriptor is not a live tunnel |
+
+### Status semantics to preserve
+
+The router model has `status`, `setup_status`, `last_seen`, and `wireguard_configured`. Do not collapse registration, owner approval, script delivery, successful RouterOS import, heartbeat and handshake into one `online` boolean. Confirm every transition against both handler writes and dashboard query logic.

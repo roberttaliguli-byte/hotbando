@@ -171,8 +171,6 @@ app.use((req, res, next) => {
         '/api/reseller/withdraw',
         '/api/hotspot/login',
         '/api/hotspot/register',
-        '/debug-register',
-        '/debug-simple-login',
         '/api/login',
         '/api/logout',
         '/api/admin/withdrawals',
@@ -474,12 +472,6 @@ app.get('/', (req, res, next) => {
 // Serve SPA for reseller apply path (use unified /register flow)
 app.get(['/apply/reseller', '/apply/reseller/*'], serveSPA);
 
-// Debug: registration test
-app.post('/debug-register', async (req, res) => {
-    const debugRegister = require('./utils/debugRegister');
-    await debugRegister(req, res);
-});
-
 // 404 handler — API requests get JSON, browser routes get the Vue app shell.
 app.use((req, res) => {
     if (req.path.startsWith('/api/')) {
@@ -503,18 +495,6 @@ app.use((err, req, res, next) => {
         error_id: errorId,
         request_id: req.requestId
     });
-});
-
-// Debug endpoint for Stanslaus (temporary)
-app.get('/debug-stanslaus', async (req, res) => {
-    const checkStanslaus = require('./utils/checkStanslausEndpoint');
-    await checkStanslaus(req, res);
-});
-
-// Debug endpoint for testing password
-app.get('/debug-test-password', async (req, res) => {
-    const testPassword = require('./utils/testPassword');
-    await testPassword(req, res);
 });
 
 const PORT = process.env.PORT || 3000;
