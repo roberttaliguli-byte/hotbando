@@ -98,7 +98,10 @@ describe('installer gates activation on the preflight', () => {
         expect(exitAt).toBeLessThan(enableAt);
     });
 
-    test('keeps the status-bind safety guard', () => {
-        expect(installer).toContain('if [ -d "$STATUS_FILE" ]');
+    test('keeps status-path safety while preserving a directory bind source', () => {
+        expect(installer).toContain('if [ -L "$STATUS_PATH" ]');
+        expect(installer).toContain('if [ -d "$STATUS_PATH" ]');
+        expect(installer).toContain('STATUS_FILE="$STATUS_PATH/status.json"');
+        expect(installer).toContain('status.json exists but is not a regular file');
     });
 });

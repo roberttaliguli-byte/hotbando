@@ -8,9 +8,9 @@
 #   host /etc/wireguard/hotbando-peers   <--bind-->  container /host-wireguard-peers
 #   host /etc/wireguard/.wg-status-result <--bind-->  container /var/run/hotbando/wg-status-result
 #
-# Run ONCE on the production host as root, BEFORE `docker compose up`, so the
-# status path already exists as a FILE (Docker creates a DIRECTORY when the
-# bind source is missing, which permanently breaks the status hand-off).
+# Run ONCE on the production host as root, BEFORE `docker compose up`. Docker
+# may create a directory for a missing bind source. This installer supports
+# either the historical regular-file path or a directory containing status.json.
 #
 #   sudo bash scripts/install-wg-watcher.sh
 #
@@ -24,8 +24,10 @@ WATCHER_SRC="$REPO_DIR/scripts/hotbando-wg-apply"
 WATCHER_DST=/usr/local/bin/hotbando-wg-apply
 UNIT_DIR=/etc/systemd/system
 PEERS_DIR=/etc/wireguard/hotbando-peers
-STATUS_FILE=/etc/wireguard/.wg-status-result
+STATUS_PATH=/etc/wireguard/.wg-status-result
 CONF=/etc/wireguard/wg0.conf
+APP_UID="${HOTBANDO_WG_APP_UID:-1001}"
+APP_GID="${HOTBANDO_WG_APP_GID:-1001}"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "ERROR: run as root (sudo bash $0)" >&2
@@ -50,19 +52,39 @@ for unit in hotbando-wg-apply.service; do
     fi
 done
 
-# -------------- 2. Status path must be a FILE, never a directory --------------
-if [ -d "$STATUS_FILE" ]; then
-    echo "ERROR: $STATUS_FILE is a directory (Docker created it because the" >&2
-    echo "bind source was missing). Remove it first, then re-run:" >&2
-    echo "  rmdir $STATUS_FILE && bash $0" >&2
+# -------------- 2. Preserve either existing status layout --------------
+if [ -L "$STATUS_PATH" ]; then
+    echo "ERROR: refusing symlink status path: $STATUS_PATH" >&2
     exit 1
 fi
-if [ ! -e "$STATUS_FILE" ]; then
-    install -m 644 /dev/null "$STATUS_FILE"
+if [ -d "$STATUS_PATH" ]; then
+    STATUS_FILE="$STATUS_PATH/status.json"
+    if [ -L "$STATUS_FILE" ] || { [ -e "$STATUS_FILE" ] && [ ! -f "$STATUS_FILE" ]; }; then
+        echo "ERROR: status.json exists but is not a regular file; inspect it before proceeding." >&2
+        exit 1
+    fi
+    if [ ! -e "$STATUS_FILE" ]; then install -m 644 /dev/null "$STATUS_FILE"; fi
+elif [ -e "$STATUS_PATH" ]; then
+    if [ ! -f "$STATUS_PATH" ]; then
+        echo "ERROR: status path is neither a regular file nor a directory; inspect it first." >&2
+        exit 1
+    fi
+    STATUS_FILE="$STATUS_PATH"
+else
+    install -m 644 /dev/null "$STATUS_PATH"
+    STATUS_FILE="$STATUS_PATH"
 fi
 
-# -------------- 3. Shared peer directory --------------
-install -d -m 700 "$PEERS_DIR"
+# -------------- 3. Shared peer directory (app runs as UID/GID 1001 by default) --------------
+if ! [[ "$APP_UID" =~ ^[0-9]+$ && "$APP_GID" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: HOTBANDO_WG_APP_UID and HOTBANDO_WG_APP_GID must be numeric." >&2
+    exit 1
+fi
+if [ -L "$PEERS_DIR" ] || { [ -e "$PEERS_DIR" ] && [ ! -d "$PEERS_DIR" ]; }; then
+    echo "ERROR: peer descriptor path exists but is not a real directory; inspect it first." >&2
+    exit 1
+fi
+install -d -o "$APP_UID" -g "$APP_GID" -m 700 "$PEERS_DIR"
 
 # -------------- 4. Watcher binary + units --------------
 install -m 755 "$WATCHER_SRC" "$WATCHER_DST"

@@ -28,7 +28,12 @@ set -u
 PREFIX="${HB_WG_PREFIX:-}"
 CONF="${PREFIX}/etc/wireguard/wg0.conf"
 PEERS_DIR="${PREFIX}/etc/wireguard/hotbando-peers"
-STATUS="${PREFIX}/etc/wireguard/.wg-status-result"
+STATUS_PATH="${PREFIX}/etc/wireguard/.wg-status-result"
+if [ -d "$STATUS_PATH" ]; then
+    STATUS="$STATUS_PATH/status.json"
+else
+    STATUS="$STATUS_PATH"
+fi
 APPLIED_AT="${PREFIX}/etc/wireguard/.wg-applied-at"
 LOCK="${PREFIX}/run/hotbando-wg-apply.lock"
 
@@ -43,9 +48,11 @@ esac
 # live-peer snapshot. Apply mode never uses CANDIDATE_TMP, so it is untouched.
 LIVE_TMP=""
 CANDIDATE_TMP=""
+STATUS_TMP=""
 cleanup() {
     [ -n "$LIVE_TMP" ] && rm -f "$LIVE_TMP"
     [ -n "$CANDIDATE_TMP" ] && rm -f "$CANDIDATE_TMP"
+    [ -n "$STATUS_TMP" ] && rm -f "$STATUS_TMP"
     return 0
 }
 trap cleanup EXIT
@@ -84,15 +91,18 @@ if [ "$MODE" = 'apply' ]; then
     fi
 fi
 
-# ── STATUS (aggregate, public state only; no keys are ever written) ──────
+# ── STATUS (public state only; server public key is not secret) ──────────
 publish_status() {
     apply_blocked="$1"
     blocked_peers="${2:-[]}"
+    apply_error="${3:-}"
     [ -n "$blocked_peers" ] || blocked_peers="[]"
 
     running=false
     ip link show wg0 >/dev/null 2>&1 && running=true
     lport=$(wg show wg0 listen-port 2>/dev/null || true); lport=${lport:-0}
+    interface_address=$(ip -o -4 addr show dev wg0 scope global 2>/dev/null | awk 'NR == 1 { print $4 }')
+    server_public_key=$(wg show wg0 public-key 2>/dev/null || true)
     peers=$(wg show wg0 peers 2>/dev/null | wc -l)
     active=$(wg show wg0 latest-handshakes 2>/dev/null | awk '$2 > 0' | wc -l)
     handshakes=$(wg show wg0 latest-handshakes 2>/dev/null \
@@ -100,8 +110,15 @@ publish_status() {
     allowed=$(wg show wg0 allowed-ips 2>/dev/null \
         | awk -F'[ \t]+' 'BEGIN { sep = "" } { for (i = 2; i <= NF; i++) { split($i, a, "/"); if (a[1] != "") { printf "%s\"%s\"", sep, a[1]; sep = "," } } }')
 
-    printf '{"running":%s,"listenPort":%d,"wgPeers":%d,"activePeers":%d,"peerHandshakes":{%s},"allowedIps":[%s],"applyBlocked":%s,"applyBlockedPeers":[%s],"updatedAt":%d}\n' \
-        "$running" "$lport" "$peers" "$active" "$handshakes" "$allowed" "$apply_blocked" "$blocked_peers" "$(date +%s)" > "$STATUS"
+    STATUS_TMP="${STATUS}.tmp.$$"
+    old_umask=$(umask)
+    umask 077
+    printf '{"running":%s,"interface":"wg0","interfaceAddress":"%s","serverPublicKey":"%s","listenPort":%d,"wgPeers":%d,"activePeers":%d,"peerHandshakes":{%s},"allowedIps":[%s],"applyBlocked":%s,"applyBlockedPeers":[%s],"applyError":"%s","updatedAt":%d}\n' \
+        "$running" "$interface_address" "$server_public_key" "$lport" "$peers" "$active" "$handshakes" "$allowed" "$apply_blocked" "$blocked_peers" "$apply_error" "$(date +%s)" > "$STATUS_TMP"
+    chmod 644 "$STATUS_TMP"
+    umask "$old_umask"
+    mv -f "$STATUS_TMP" "$STATUS"
+    STATUS_TMP=""
 }
 
 CHANGED=0
@@ -383,8 +400,17 @@ fi
 # ── APPLY ─────────────────────────────────────────────────────────────────
 # Preflight passed. The rename is atomic (same directory / same filesystem)
 # and happens while holding the same lock as the preflight above.
+CONFIG_BACKUP=""
 if [ "$CHANGED" = '1' ] && [ -f "$CANDIDATE" ]; then
-    chmod 600 "$CANDIDATE" 2>/dev/null || true
+    if ! chmod 600 "$CANDIDATE" 2>/dev/null; then
+        echo "ERROR: could not secure the candidate wg0.conf" >&2
+        exit 3
+    fi
+    CONFIG_BACKUP="${CONF}.hotbando-backup.$(date -u +%Y%m%dT%H%M%SZ).$$"
+    if ! cp -a "$CONF" "$CONFIG_BACKUP"; then
+        echo "ERROR: could not back up wg0.conf; refusing to replace it" >&2
+        exit 3
+    fi
     if ! mv -f "$CANDIDATE" "$CONF"; then
         echo "ERROR: could not install the new wg0.conf" >&2
         exit 3
@@ -394,13 +420,35 @@ fi
 if [ -f "$CONF" ]; then
     if ip link show wg0 >/dev/null 2>&1; then
         if [ "${CHANGED:-0}" = "1" ] || [ ! -f "$APPLIED_AT" ] || [ -f "$PEERS_DIR/.apply" ]; then
-            if ! wg syncconf wg0 <(wg-quick strip wg0) 2>/dev/null; then
-                wg syncconf wg0 <(wg-quick strip "$CONF") 2>/dev/null || true
+            if ! wg syncconf wg0 <(wg-quick strip "$CONF") 2>/dev/null; then
+                APPLY_ERROR=WG_SYNC_FAILED_CONFIG_UNCHANGED
+                if [ -n "$CONFIG_BACKUP" ]; then
+                    RESTORE_TMP="${CONF}.restore.$$"
+                    if cp -a "$CONFIG_BACKUP" "$RESTORE_TMP" && mv -f "$RESTORE_TMP" "$CONF"; then
+                        if wg syncconf wg0 <(wg-quick strip "$CONF") 2>/dev/null; then
+                            APPLY_ERROR=WG_SYNC_FAILED_CONFIG_ROLLED_BACK
+                        else
+                            APPLY_ERROR=WG_SYNC_AND_ROLLBACK_FAILED
+                        fi
+                    else
+                        rm -f "$RESTORE_TMP" 2>/dev/null || true
+                        APPLY_ERROR=WG_SYNC_FAILED_CONFIG_ROLLBACK_FAILED
+                    fi
+                fi
+                echo "ERROR: $APPLY_ERROR; see the preserved wg0.conf backup path in host journal context" >&2
+                rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
+                publish_status false "[]" "$APPLY_ERROR"
+                exit 4
             fi
             date +%s > "$APPLIED_AT"
         fi
     else
-        wg-quick up wg0 >/dev/null 2>&1 || true
+        if ! wg-quick up wg0 >/dev/null 2>&1; then
+            echo "ERROR: wg-quick up wg0 failed; no success status will be published" >&2
+            rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
+            publish_status false "[]" "WG_QUICK_UP_FAILED"
+            exit 4
+        fi
         date +%s > "$APPLIED_AT"
     fi
 fi

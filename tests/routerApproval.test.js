@@ -13,9 +13,15 @@ const os = require('os');
 const path = require('path');
 
 const sharedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotbando-approve-'));
+const statusDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotbando-approve-status-'));
+const statusFile = path.join(statusDir, 'status.json');
+const SERVER_PUBLIC_KEY = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 process.env.WG_PEERS_DIR = sharedDir;
-process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY4444';
+process.env.WG_STATUS_FILE = statusFile;
+process.env.WG_SERVER_PUBLIC_KEY = SERVER_PUBLIC_KEY;
 process.env.WG_PORT = '443';
+process.env.WG_NETWORK = '10.60.0.0/24';
+process.env.WG_SERVER_IP = '10.60.0.1';
 process.env.ROUTER_REGISTRATION_SECRET = 'test-registration-secret';
 process.env.PUBLIC_BASE_URL = 'https://example.test';
 process.env.SERVER_PUBLIC_HOST = 'hotbandowifi.online';
@@ -54,7 +60,7 @@ function baseRow(overrides = {}) {
         status: 'offline',
         setup_status: 'pending',
         setup_step: 1,
-        wireguard_ip: '10.7.0.2',
+        wireguard_ip: '10.60.0.2',
         wireguard_public_key: 'ROUTERPUBKEY',
         wireguard_private_key: 'ROUTERPRIVATEKEY',
         wireguard_preshared_key: 'ROUTERPSK',
@@ -68,6 +74,18 @@ beforeEach(() => {
         fs.unlinkSync(path.join(sharedDir, name));
     }
     state.row = baseRow();
+    fs.writeFileSync(statusFile, JSON.stringify({
+        running: true,
+        interface: 'wg0',
+        interfaceAddress: '10.60.0.1/24',
+        serverPublicKey: SERVER_PUBLIC_KEY,
+        listenPort: 443,
+        allowedIps: [],
+        activePeers: 0,
+        peerHandshakes: {},
+        applyBlocked: false,
+        updatedAt: Math.floor(Date.now() / 1000)
+    }));
     db.execute.mockImplementation(async (sql) => {
         if (/SELECT \* FROM mikrotiks WHERE router_id = \?/.test(sql)) {
             return [[{ ...state.row }], []];
@@ -80,10 +98,23 @@ beforeEach(() => {
         }
         return [{ affectedRows: 0, insertId: 0 }, []];
     });
+
+    jest.spyOn(wireguard, 'triggerApply').mockImplementation(() => {
+        fs.writeFileSync(path.join(sharedDir, '.apply'), 'test-request');
+        const allowedIps = fs.readdirSync(sharedDir)
+            .filter(name => name.endsWith('.peer'))
+            .map(name => fs.readFileSync(path.join(sharedDir, name), 'utf8').trim().split('\t')[1]);
+        const current = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+        current.allowedIps = allowedIps;
+        current.updatedAt = Math.max(Math.floor(Date.now() / 1000), Number(current.updatedAt) + 1);
+        fs.writeFileSync(statusFile, JSON.stringify(current));
+        return true;
+    });
 });
 
 afterAll(() => {
     try { fs.rmSync(sharedDir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+    try { fs.rmSync(statusDir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
 });
 
 function updateCalls() {
@@ -104,31 +135,31 @@ describe('connectRouter (owner approval)', () => {
         expect(approvalUpdate).toMatch(/wireguard_configured = 1/);
         expect(approvalUpdate).toMatch(/host = \?/);
         expect(result.status).toBe('configuring');
-        expect(result.assignedIp).toBe('10.7.0.2');
+        expect(result.assignedIp).toBe('10.60.0.2');
     });
 
     test('publishes the router descriptor + .apply into the shared watcher directory', async () => {
         await routerProvision.connectRouter(ROUTER_ID);
 
-        const descriptor = path.join(sharedDir, '10.7.0.2.peer');
+        const descriptor = path.join(sharedDir, '10.60.0.2.peer');
         expect(fs.existsSync(descriptor)).toBe(true);
         const [routerId, ip, publicKey] = fs.readFileSync(descriptor, 'utf8').trim().split('\t');
         expect(routerId).toBe(ROUTER_ID);
-        expect(ip).toBe('10.7.0.2');
+        expect(ip).toBe('10.60.0.2');
         expect(publicKey).toBe('ROUTERPUBKEY');
         expect(fs.existsSync(path.join(sharedDir, '.apply'))).toBe(true);
     });
 
     test('the descriptor survives a later resync (approval is the source of truth)', async () => {
         await routerProvision.connectRouter(ROUTER_ID);
-        expect(fs.existsSync(path.join(sharedDir, '10.7.0.2.peer'))).toBe(true);
+        expect(fs.existsSync(path.join(sharedDir, '10.60.0.2.peer'))).toBe(true);
 
         // Simulate the post-approval state: the flag may still be 0 in old rows.
         state.row.setup_status = 'configuring';
         state.row.wireguard_configured = 0;
         await wireguard.syncPeerFilesFromDb();
 
-        expect(fs.existsSync(path.join(sharedDir, '10.7.0.2.peer'))).toBe(true);
+        expect(fs.existsSync(path.join(sharedDir, '10.60.0.2.peer'))).toBe(true);
     });
 
     test('is idempotent: connecting an already-configuring router does not regenerate keys', async () => {
@@ -139,7 +170,7 @@ describe('connectRouter (owner approval)', () => {
 
         expect(result.status).toBe('configuring');
         expect(state.row.wireguard_public_key).toBe(before);
-        expect(fs.readdirSync(sharedDir).filter(n => n.endsWith('.peer'))).toEqual(['10.7.0.2.peer']);
+        expect(fs.readdirSync(sharedDir).filter(n => n.endsWith('.peer'))).toEqual(['10.60.0.2.peer']);
     });
 
     test('rejects a router that is not awaiting approval', async () => {
@@ -147,6 +178,15 @@ describe('connectRouter (owner approval)', () => {
         await expect(routerProvision.connectRouter(ROUTER_ID))
             .rejects.toThrow(/not awaiting approval/);
         expect(updateCalls()).toHaveLength(0);
+    });
+
+    test('does not mark approval/configuring until the host confirms the peer AllowedIP', async () => {
+        jest.spyOn(wireguard, 'waitForPeerApplied').mockRejectedValue(Object.assign(
+            new Error('host watcher did not confirm peer'), { code: 'WG_PEER_APPLY_NOT_CONFIRMED' }
+        ));
+        await expect(routerProvision.connectRouter(ROUTER_ID)).rejects.toThrow(/Failed to add WireGuard peer/);
+        expect(updateCalls()).toHaveLength(0);
+        expect(state.row.setup_status).toBe('pending');
     });
 });
 
@@ -161,14 +201,14 @@ describe('generated provisioning script (live configuration)', () => {
         expect(script).not.toContain('endpoint-port=51820');
 
         // Server identity + router identity.
-        expect(script).toContain('SERVERPUBKEY4444');
+        expect(script).toContain(SERVER_PUBLIC_KEY);
         expect(script).toContain('endpoint-address=hotbandowifi.online');
-        expect(script).toContain('address=10.7.0.2/32');
-        expect(script).toContain('allowed-address=10.7.0.1/32');
-        expect(script).toContain('dst-address=10.7.0.1/32');
+        expect(script).toContain('address=10.60.0.2/32');
+        expect(script).toContain('allowed-address=10.60.0.1/32');
+        expect(script).toContain('dst-address=10.60.0.1/32');
 
         // Approval state is reflected in the DB row handed back.
-        expect(result.serverPublicKey).toBe('SERVERPUBKEY4444');
+        expect(result.serverPublicKey).toBe(SERVER_PUBLIC_KEY);
         expect(result.wgPort).toBe(443);
     });
 

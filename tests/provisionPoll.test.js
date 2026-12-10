@@ -11,7 +11,6 @@
 process.env.ROUTER_REGISTRATION_SECRET = 'test-registration-secret';
 process.env.PUBLIC_BASE_URL = 'https://example.test';
 process.env.SERVER_PUBLIC_HOST = 'hotbandowifi.online';
-process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY4444';
 process.env.WG_PORT = '443';
 
 const express = require('express');
@@ -24,6 +23,11 @@ const path = require('path');
 // instead of the container/host default path.
 const peersDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotbando-poll-'));
 process.env.WG_PEERS_DIR = peersDir;
+const statusDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotbando-poll-status-'));
+process.env.WG_STATUS_FILE = path.join(statusDir, 'status.json');
+process.env.WG_NETWORK = '10.60.0.0/24';
+process.env.WG_SERVER_IP = '10.60.0.1';
+process.env.WG_SERVER_PUBLIC_KEY = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 
 jest.mock('../config/database', () => ({ execute: jest.fn(), query: jest.fn() }));
 jest.mock('../utils/logger', () => ({
@@ -41,6 +45,7 @@ jest.mock('../utils/mikrotik', () => ({
 
 const db = require('../config/database');
 const zeroTouchRouter = require('../routes/zeroTouch');
+const wireguard = require('../utils/wireguard');
 
 const ROUTER_ID = 'HB-D5AD0DD733CD';
 const SECRET = 'test-registration-secret';
@@ -51,14 +56,14 @@ function row(overrides = {}) {
         id: 1,
         router_id: ROUTER_ID,
         router_name: 'Gate 1',
-        host: '10.7.0.2',
+        host: '10.60.0.2',
         port: 8728,
         user: 'admin',
         password: 'enc:admin',
         ssid: 'HotBando-Free-WiFi',
         status: 'offline',
         setup_status: 'configuring',
-        wireguard_ip: '10.7.0.2',
+        wireguard_ip: '10.60.0.2',
         wireguard_public_key: 'ROUTERPUBKEY',
         wireguard_private_key: 'ROUTERPRIVATEKEY',
         wireguard_preshared_key: 'ROUTERPSK',
@@ -73,11 +78,34 @@ app.use('/api/zero-touch', zeroTouchRouter);
 
 beforeEach(() => {
     state.row = row();
+    fs.writeFileSync(process.env.WG_STATUS_FILE, JSON.stringify({
+        running: true,
+        interface: 'wg0',
+        interfaceAddress: '10.60.0.1/24',
+        serverPublicKey: process.env.WG_SERVER_PUBLIC_KEY,
+        listenPort: 443,
+        allowedIps: [],
+        activePeers: 0,
+        peerHandshakes: {},
+        applyBlocked: false,
+        updatedAt: Math.floor(Date.now() / 1000)
+    }));
     db.execute.mockImplementation(async (sql) => {
         if (/SELECT \* FROM mikrotiks WHERE router_id = \?/.test(sql)) {
             return [[{ ...state.row }], []];
         }
         return [{ affectedRows: 0, insertId: 0 }, []];
+    });
+    jest.spyOn(wireguard, 'triggerApply').mockImplementation(() => {
+        fs.writeFileSync(path.join(peersDir, '.apply'), 'test-request');
+        const allowedIps = fs.readdirSync(peersDir)
+            .filter(name => name.endsWith('.peer'))
+            .map(name => fs.readFileSync(path.join(peersDir, name), 'utf8').trim().split('\t')[1]);
+        const current = JSON.parse(fs.readFileSync(process.env.WG_STATUS_FILE, 'utf8'));
+        current.allowedIps = allowedIps;
+        current.updatedAt = Math.max(Math.floor(Date.now() / 1000), Number(current.updatedAt) + 1);
+        fs.writeFileSync(process.env.WG_STATUS_FILE, JSON.stringify(current));
+        return true;
     });
 });
 
@@ -89,6 +117,7 @@ function writes() {
 
 afterAll(() => {
     try { fs.rmSync(peersDir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+    try { fs.rmSync(statusDir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
 });
 
 describe('provision poll delivery', () => {
@@ -116,8 +145,8 @@ describe('provision poll delivery', () => {
         expect(res.headers['x-hotbando-status']).toBe('ready');
         expect(res.text).toContain('/interface wireguard add name="wg-hotbando"');
         expect(res.text).toContain('endpoint-port=443');
-        expect(res.text).toContain('SERVERPUBKEY4444');
-        expect(res.text).toContain('address=10.7.0.2/32');
+        expect(res.text).toContain(process.env.WG_SERVER_PUBLIC_KEY);
+        expect(res.text).toContain('address=10.60.0.2/32');
         // Provisioning delivery must record that the router is configured.
         const promotion = writes().find(sql => /setup_status = 'configured'/.test(sql));
         expect(promotion).toBeDefined();

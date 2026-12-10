@@ -28,9 +28,9 @@ services:
       - uploads:/app/public/uploads
       - ./logs:/app/logs
       - ./data/host-arp.txt:/host-arp:ro
-      # Expose only aggregate runtime state; never mount host WireGuard keys/config.
-      # The host file MUST exist as a FILE before `up` (see scripts/install-wg-watcher.sh),
-      # otherwise Docker creates a directory and the status path breaks for good.
+      # Expose only host runtime status; never mount host WireGuard keys/config.
+      # Existing file mounts are supported; if the source is a directory the
+      # app reads status.json inside it. Create the intended source before `up`.
       - /etc/wireguard/.wg-status-result:/var/run/hotbando/wg-status-result:ro
       # Public peer descriptors only (utils/wireguard.js expects
       # /host-wireguard-peers). The host watcher (scripts/hotbando-wg-apply)

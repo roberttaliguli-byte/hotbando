@@ -28,7 +28,8 @@ services:
     volumes:
       - uploads:/app/public/uploads
       - ./logs:/app/logs
-      # Expose only aggregate runtime state; never mount host WireGuard keys/config.
+      # Expose only host runtime status; file and directory status layouts are
+      # supported. Never mount host WireGuard keys/config.
       - /etc/wireguard/.wg-status-result:/var/run/hotbando/wg-status-result:ro
       # Public peer descriptors only. The host watcher validates them and
       # applies them to wg0; the server private key never enters the container.

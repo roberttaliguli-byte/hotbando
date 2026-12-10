@@ -7,9 +7,11 @@
  * getNextAvailableIp(), it NEVER falls back to a hard-coded address on error.
  *
  * Concurrency: allocations are serialized within a single Node process and a
- * short-lived pending set prevents two in-flight registrations from receiving
- * the same address. Cross-process atomicity still requires a database UNIQUE
- * constraint, which is deliberately NOT added in this phase (see report).
+ * short-lived pending set prevents two in-flight registrations in this process
+ * from receiving the same address. The MySQL migration
+ * 20261211_add_wireguard_ip_uniqueness.sql adds cross-process uniqueness after
+ * duplicate review; deployments must apply that migration before multi-worker
+ * provisioning is considered race-safe.
  */
 
 class WireGuardAllocationError extends Error {
@@ -21,8 +23,8 @@ class WireGuardAllocationError extends Error {
     }
 }
 
-const DEFAULT_NETWORK = '10.7.0.0/16';
-const DEFAULT_SERVER_IP = '10.7.0.1';
+const DEFAULT_NETWORK = '10.60.0.0/24';
+const DEFAULT_SERVER_IP = '10.60.0.1';
 const PENDING_TTL_MS = 60_000;
 
 const pendingAllocations = new Map(); // ip -> expiresAt

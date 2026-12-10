@@ -35,7 +35,7 @@ describe.each([
         expect(text).toContain(`${PEER_MOUNT}:rw`);
     });
 
-    test('binds the host status file at /var/run/hotbando/wg-status-result (ro)', () => {
+    test('binds the host status handoff at /var/run/hotbando/wg-status-result (ro)', () => {
         expect(text).toContain(`${STATUS_MOUNT}:ro`);
     });
 
@@ -58,8 +58,10 @@ describe('app/host path contract', () => {
         expect(PEER_MOUNT.startsWith('/etc/wireguard/hotbando-peers')).toBe(true);
     });
 
-    test('watcher writes the status file the app binds', () => {
-        expect(watcher).toContain('STATUS="${PREFIX}/etc/wireguard/.wg-status-result"');
+    test('watcher and app support a status file or an existing directory with status.json', () => {
+        expect(watcher).toContain('STATUS_PATH="${PREFIX}/etc/wireguard/.wg-status-result"');
+        expect(watcher).toContain('STATUS="$STATUS_PATH/status.json"');
+        expect(wireguardSource).toContain('statusFilePath(WG_STATUS_SOURCE, fs)');
     });
 
     test('watcher installs as a systemd service, a path trigger and a timer fallback', () => {
@@ -79,9 +81,11 @@ describe('app/host path contract', () => {
         expect(active).not.toContain('PathExists=');
     });
 
-    test('installer refuses to run when the status bind source became a directory', () => {
+    test('installer preserves an existing status directory and writes status.json inside it', () => {
         const installer = read(path.join('scripts', 'install-wg-watcher.sh'));
-        expect(installer).toContain('if [ -d "$STATUS_FILE" ]');
+        expect(installer).toContain('if [ -d "$STATUS_PATH" ]');
+        expect(installer).toContain('STATUS_FILE="$STATUS_PATH/status.json"');
+        expect(installer).toContain('refusing symlink status path');
         expect(installer).toContain('systemctl enable --now hotbando-wg-apply.path hotbando-wg-apply.timer');
     });
 });

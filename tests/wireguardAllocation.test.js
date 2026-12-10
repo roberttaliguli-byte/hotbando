@@ -31,16 +31,16 @@ beforeEach(() => resetAllocationState());
 
 describe('WireGuard address planning (pure)', () => {
     test('first free address in the configured network', () => {
-        expect(planNextIp({ usedIps: [] })).toBe('10.7.0.2');
+        expect(planNextIp({ usedIps: [] })).toBe('10.60.0.2');
     });
 
     test('skips allocated, server, reserved and malformed addresses', () => {
         const ip = planNextIp({
-            usedIps: ['10.7.0.2', 'not-an-ip', '10.7.0.3'],
-            reservedIps: ['10.7.0.4'],
-            serverIp: '10.7.0.1'
+            usedIps: ['10.60.0.2', 'not-an-ip', '10.60.0.3'],
+            reservedIps: ['10.60.0.4'],
+            serverIp: '10.60.0.1'
         });
-        expect(ip).toBe('10.7.0.5');
+        expect(ip).toBe('10.60.0.5');
     });
 
     test('honours a non-default network CIDR', () => {
@@ -65,35 +65,35 @@ describe('WireGuard address planning (pure)', () => {
         const now = 1_000_000;
         const db = createMockDb({ mikrotiks: [] });
         const options = { db, fs: fakeFs(), peersDir: '/peers', statusFile: '/status', now };
-        expect(await allocateWireGuardIp(options)).toBe('10.7.0.2');
-        expect(await allocateWireGuardIp(options)).toBe('10.7.0.3');
-        releaseAllocation('10.7.0.2'); // simulate a failed registration
-        expect(await allocateWireGuardIp(options)).toBe('10.7.0.2');
-        markAllocated('10.7.0.2');     // simulate a committed DB row
-        expect(planNextIp({ usedIps: ['10.7.0.2', '10.7.0.3'], now })).toBe('10.7.0.4');
+        expect(await allocateWireGuardIp(options)).toBe('10.60.0.2');
+        expect(await allocateWireGuardIp(options)).toBe('10.60.0.3');
+        releaseAllocation('10.60.0.2'); // simulate a failed registration
+        expect(await allocateWireGuardIp(options)).toBe('10.60.0.2');
+        markAllocated('10.60.0.2');     // simulate a committed DB row
+        expect(planNextIp({ usedIps: ['10.60.0.2', '10.60.0.3'], now })).toBe('10.60.0.4');
         // Pending entries expire, so a stale reservation cannot block forever.
         resetAllocationState();
         await allocateWireGuardIp(options);
-        expect(planNextIp({ usedIps: [], now: now + 120_000 })).toBe('10.7.0.2');
+        expect(planNextIp({ usedIps: [], now: now + 120_000 })).toBe('10.60.0.2');
     });
 });
 
 describe('allocateWireGuardIp — read-only allocation with injected dependencies', () => {
     test('uses database allocations only, without writing', async () => {
-        const db = createMockDb({ mikrotiks: [{ wireguard_ip: '10.7.0.2' }] });
+        const db = createMockDb({ mikrotiks: [{ wireguard_ip: '10.60.0.2' }] });
         const ip = await allocateWireGuardIp({ db, fs: fakeFs(), peersDir: '/peers', statusFile: '/status' });
-        expect(ip).toBe('10.7.0.3');
+        expect(ip).toBe('10.60.0.3');
         assertReadOnly(db);
     });
 
     test('considers existing WireGuard peer descriptors and host status', async () => {
         const db = createMockDb({ mikrotiks: [] });
-        const fs = fakeFs({ '/peers/10.7.0.2.peer': 'x' }, { allowedIps: ['10.7.0.3'] });
+        const fs = fakeFs({ '/peers/10.60.0.2.peer': 'x' }, { allowedIps: ['10.60.0.3'] });
         const ip = await allocateWireGuardIp({ db, fs, peersDir: '/peers', statusFile: '/status' });
-        expect(ip).toBe('10.7.0.4');
+        expect(ip).toBe('10.60.0.4');
     });
 
-    test('never falls back to 10.7.0.2 when the DB read fails', async () => {
+    test('never falls back to 10.60.0.2 when the DB read fails', async () => {
         const db = { execute: async () => { throw new Error('connection lost'); } };
         await expect(allocateWireGuardIp({ db, fs: fakeFs() }))
             .rejects.toMatchObject({ code: 'DB_UNAVAILABLE' });
@@ -116,6 +116,6 @@ describe('allocateWireGuardIp — read-only allocation with injected dependencie
         const fs = fakeFs({ '/peers/not_an_ip.peer': 'x' });
         const ip = await allocateWireGuardIp({ db, fs, peersDir: '/peers' });
         expect(isIPv4(ip)).toBe(true);
-        expect(ip).toBe('10.7.0.2');
+        expect(ip).toBe('10.60.0.2');
     });
 });

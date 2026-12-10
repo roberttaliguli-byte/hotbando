@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS `mikrotiks` (
   `setup_step` INT DEFAULT 0,
   `setup_completed_at` DATETIME NULL,
   `wireguard_ip` VARCHAR(50) NULL,
+  `wireguard_ip_unique` VARCHAR(50) GENERATED ALWAYS AS (NULLIF(TRIM(`wireguard_ip`), '')) STORED,
   `wireguard_public_key` TEXT NULL,
   `wireguard_private_key` TEXT NULL,
   `wireguard_preshared_key` TEXT NULL,
@@ -184,6 +185,7 @@ CREATE TABLE IF NOT EXISTS `mikrotiks` (
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_mikrotiks_serial_normalized` (`serial_number_normalized`),
+  UNIQUE KEY `uq_mikrotiks_wireguard_ip` (`wireguard_ip_unique`),
   KEY `idx_location` (`location_id`),
   KEY `idx_status` (`status`),
   FOREIGN KEY (`location_id`) REFERENCES `locations`(`id`) ON DELETE SET NULL
