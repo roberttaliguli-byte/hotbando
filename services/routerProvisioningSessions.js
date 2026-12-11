@@ -312,7 +312,10 @@ async function markSessionFailed(sessionId) {
 
 async function listSessions({ ownerId, isSuperAdmin = false, limit = 50 }) {
     const owner = validOwnerId(ownerId);
-    const max = Math.max(1, Math.min(Number(limit) || 50, 100));
+    const requestedLimit = Number(limit);
+    const max = Math.max(1, Math.min(Number.isFinite(requestedLimit) && requestedLimit !== 0
+        ? Math.trunc(requestedLimit)
+        : 50, 100));
     const [rows] = await db.execute(
         `SELECT session_id, owner_user_id, target_router_id, target_serial_normalized,
                 CASE WHEN state = 'issued' AND expires_at <= NOW() THEN 'expired' ELSE state END AS state,
@@ -320,7 +323,7 @@ async function listSessions({ ownerId, isSuperAdmin = false, limit = 50 }) {
                 preparation_verified_at, preparation_identity, preparation_model, preparation_routeros_version, registration_received_at, registration_verified_at
          FROM router_provisioning_sessions
          WHERE (1 = ? OR owner_user_id = ?)
-         ORDER BY created_at DESC LIMIT ?`, [isSuperAdmin ? 1 : 0, owner, max]
+         ORDER BY created_at DESC LIMIT ${max}`, [isSuperAdmin ? 1 : 0, owner]
     );
     return rows;
 }

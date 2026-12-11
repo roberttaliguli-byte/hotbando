@@ -42,6 +42,37 @@ function connectionFor(state) {
 }
 
 describe('owner-issued provisioning session primitives', () => {
+    test.each([
+        ['default', undefined, 50],
+        ['small requested limit', 7, 7],
+        ['decimal limit is truncated', 7.9, 7],
+        ['large limit is capped', 1000, 100],
+        ['negative limit is floored', -4, 1],
+        ['invalid limit uses default', 'not-a-number', 50]
+    ])('lists sessions with a safe literal LIMIT (%s)', async (_label, limit, expectedLimit) => {
+        const rows = [{ session_id: 'metadata-only', state: 'issued' }];
+        db.execute.mockResolvedValueOnce([rows, []]);
+
+        const result = await sessions.listSessions({ ownerId: 12, isSuperAdmin: false, limit });
+
+        expect(result).toEqual(rows);
+        const [sql, values] = db.execute.mock.calls[0];
+        expect(sql).toMatch(new RegExp(`LIMIT ${expectedLimit}\\s*$`));
+        expect(sql).not.toMatch(/LIMIT\s+\?/i);
+        expect(values).toEqual([0, 12]);
+    });
+
+    test('super-admin listing preserves the owner-scope bypass without binding the LIMIT', async () => {
+        db.execute.mockResolvedValueOnce([[], []]);
+
+        await sessions.listSessions({ ownerId: 12, isSuperAdmin: true, limit: 25 });
+
+        const [sql, values] = db.execute.mock.calls[0];
+        expect(sql).toContain('WHERE (1 = ? OR owner_user_id = ?)');
+        expect(sql).toMatch(/LIMIT 25\s*$/);
+        expect(values).toEqual([1, 12]);
+    });
+
     test('generates 256-bit independent secrets and persists only their SHA-256 hash', async () => {
         const connection = connectionFor({ consumed: false });
         db.getConnection.mockResolvedValue(connection);
