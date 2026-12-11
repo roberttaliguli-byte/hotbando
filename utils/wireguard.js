@@ -9,8 +9,10 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../config/database');
 const logger = require('./logger');
+const { encrypt, isEncrypted } = require('./encryption');
 const {
     allocateWireGuardIp,
+    isIPv4,
     parseReservedList,
     markAllocated,
     releaseAllocation
@@ -18,8 +20,10 @@ const {
 const {
     statusFilePath,
     readStatusFile,
-    validateHostIdentity
+    validateHostIdentity,
+    isWireGuardPublicKey
 } = require('./wireguardHostStatus');
+const { isFreshHandshake } = require('./routerLifecycle');
 
 const WG_INTERFACE = process.env.WG_INTERFACE || 'wg0';
 const WG_PORT = parseInt(process.env.WG_PORT) || 51820;
@@ -94,12 +98,17 @@ class WireGuardService {
                 throw error;
             }
 
-            if (WG_SERVER_PUBLIC_KEY || livePublicKey) {
-                return { publicKey: livePublicKey || WG_SERVER_PUBLIC_KEY, privateKey: null };
+            let publicKey = livePublicKey || WG_SERVER_PUBLIC_KEY;
+            if (!publicKey && fs.existsSync(SERVER_PUBLIC_KEY_FILE)) {
+                publicKey = fs.readFileSync(SERVER_PUBLIC_KEY_FILE, 'utf8').trim();
             }
-
-            if (fs.existsSync(SERVER_PUBLIC_KEY_FILE)) {
-                return { publicKey: fs.readFileSync(SERVER_PUBLIC_KEY_FILE, 'utf8').trim(), privateKey: null };
+            if (publicKey) {
+                if (/CHANGE_ME|PLACEHOLDER|YOUR[_ -]/i.test(publicKey) || !isWireGuardPublicKey(publicKey)) {
+                    const error = new Error('WireGuard server public key is malformed or a placeholder');
+                    error.code = 'WG_SERVER_PUBLIC_KEY_INVALID';
+                    throw error;
+                }
+                return { publicKey, privateKey: null };
             }
 
             throw new Error(
@@ -191,29 +200,84 @@ class WireGuardService {
         return path.join(WG_PEERS_DIR, `${String(ip).replace(/[^0-9.]/g, '')}.peer`);
     }
 
+    revokeFilePath(ip) {
+        return path.join(WG_PEERS_DIR, `${String(ip).replace(/[^0-9.]/g, '')}.revoke`);
+    }
+
+    hasUnsafeFieldChars(value) {
+        return /[\s\u0000-\u001f\u007f]/.test(String(value ?? ''));
+    }
+
+    writeFileAtomicRestrictive(filePath, content, mode = 0o600) {
+        const tmpPath = `${filePath}.tmp.${process.pid}`;
+        try {
+            fs.writeFileSync(tmpPath, content, { mode });
+            try { fs.chmodSync(tmpPath, mode); } catch (_) {}
+            fs.renameSync(tmpPath, filePath);
+        } catch (err) {
+            try { fs.unlinkSync(tmpPath); } catch (_) {}
+            throw err;
+        }
+    }
+
     writePeerFile({ routerId, publicKey, ip, presharedKey }) {
         if (!this.ensurePeersDir()) return false;
-        if (!publicKey || !ip) return false;
+        const cleanRouterId = String(routerId || '').trim();
+        const cleanIp = String(ip || '').trim();
+        const cleanPublicKey = String(publicKey || '').trim();
+        const cleanPresharedKey = String(presharedKey || '').trim();
+
+        if (!cleanRouterId || !cleanPublicKey || !isIPv4(cleanIp) || cleanIp === this.serverIp) {
+            logger.warn('Refused to write invalid WireGuard peer descriptor', { routerId: cleanRouterId || null, ip: cleanIp || null });
+            return false;
+        }
+        if (this.hasUnsafeFieldChars(cleanRouterId) || this.hasUnsafeFieldChars(cleanPublicKey) || this.hasUnsafeFieldChars(cleanPresharedKey)) {
+            logger.warn('Refused to write WireGuard peer descriptor with unsafe whitespace/control characters', { routerId: cleanRouterId });
+            return false;
+        }
+
+        const targetPath = this.peerFilePath(cleanIp);
+        // Never silently overwrite an existing descriptor owned by a different router.
+        try {
+            if (fs.existsSync(targetPath)) {
+                const [ownerId] = fs.readFileSync(targetPath, 'utf8').split('\t');
+                if (ownerId && ownerId.trim() !== cleanRouterId) {
+                    logger.error('Refused to overwrite existing WireGuard peer descriptor belonging to another router', {
+                        ip: cleanIp, existingRouterId: ownerId.trim(), requestedRouterId: cleanRouterId
+                    });
+                    return false;
+                }
+            }
+        } catch (err) {
+            logger.warn('Failed checking existing WireGuard peer descriptor owner', { ip: cleanIp, message: err.message });
+            return false;
+        }
 
         // Drop any previous descriptor for the same router on a different IP.
         try {
             for (const name of fs.readdirSync(WG_PEERS_DIR)) {
                 if (!name.endsWith('.peer')) continue;
                 const full = path.join(WG_PEERS_DIR, name);
-                if (full === this.peerFilePath(ip)) continue;
+                if (full === targetPath) continue;
                 const [existingRouter] = fs.readFileSync(full, 'utf8').split('\t');
-                if (existingRouter === String(routerId)) fs.unlinkSync(full);
+                if (existingRouter === cleanRouterId) fs.unlinkSync(full);
             }
         } catch (e) { /* best effort */ }
 
+        // Clear any prior revocation tombstone for this IP upon explicit approval/publication.
+        try {
+            const revokePath = this.revokeFilePath(cleanIp);
+            if (fs.existsSync(revokePath)) fs.unlinkSync(revokePath);
+        } catch (_) {}
+
         // Tab-separated: routerId, ip, publicKey, presharedKey
         const body = [
-            String(routerId || ''),
-            String(ip),
-            String(publicKey),
-            String(presharedKey || '')
+            cleanRouterId,
+            cleanIp,
+            cleanPublicKey,
+            cleanPresharedKey
         ].join('\t') + '\n';
-        fs.writeFileSync(this.peerFilePath(ip), body, { mode: 0o600 });
+        this.writeFileAtomicRestrictive(targetPath, body, 0o600);
         return true;
     }
 
@@ -270,7 +334,17 @@ class WireGuardService {
     triggerApply() {
         try {
             if (!this.ensurePeersDir()) return false;
-            fs.writeFileSync(path.join(WG_PEERS_DIR, '.apply'), Date.now().toString(), { mode: 0o644 });
+            const applyPath = path.join(WG_PEERS_DIR, '.apply');
+            try {
+                if (fs.lstatSync(applyPath).isDirectory()) {
+                    // systemd.path MakeDirectory=yes can create .apply as a root-owned
+                    // directory at boot when absent; remove empty directory before writing.
+                    fs.rmdirSync(applyPath);
+                }
+            } catch (_) {
+                // Missing .apply is expected before writeFileSync creates it.
+            }
+            this.writeFileAtomicRestrictive(applyPath, Date.now().toString(), 0o600);
             return true;
         } catch (error) {
             logger.warn('Could not signal WireGuard watcher: ' + error.message);
@@ -328,46 +402,129 @@ class WireGuardService {
             if (!written) throw new Error('Could not write WireGuard peer descriptor');
             if (!this.triggerApply()) throw new Error('Could not signal the host WireGuard watcher');
             await this.waitForPeerApplied(routerIp, hostIdentity.updatedAt);
-            return { success: true };
+            return { success: true, applied: true, routerIp };
         } catch (error) {
-            return { success: false, code: error.code || 'WG_PEER_APPLY_FAILED', message: error.message };
+            return {
+                success: false,
+                applied: false,
+                code: error.code || 'WG_PEER_APPLY_FAILED',
+                message: error.message,
+                operation: error.code && String(error.code).startsWith('WG_HOST_') ? 'server-identity' : 'apply-peer',
+                stage: 'host-watcher'
+            };
         }
     }
 
-    // ── Remove a peer (drops descriptor + triggers watcher) ──
+    // ── Remove / revoke a peer (writes auditable .revoke marker + drops descriptor + triggers watcher) ──
 
-    async removePeerFromServer(routerPublicKey) {
+    async removePeerFromServer(routerPublicKey, { routerId = null, routerIp = null, reason = 'revoked' } = {}) {
         try {
             const hostIdentity = this.assertHostIdentity();
             if (!routerPublicKey) throw new Error('routerPublicKey is required');
             if (!this.ensurePeersDir()) throw new Error('Peers directory is unavailable');
-            let removed = false;
-            let removedIp = null;
+            let removedDescriptor = false;
+            let resolvedIp = routerIp ? String(routerIp).trim() : null;
+            let resolvedRouterId = routerId ? String(routerId).trim() : null;
+
             for (const name of fs.readdirSync(WG_PEERS_DIR)) {
                 if (!name.endsWith('.peer')) continue;
                 const full = path.join(WG_PEERS_DIR, name);
                 const parts = fs.readFileSync(full, 'utf8').split('\t');
                 if (parts[2] === routerPublicKey) {
+                    if (!resolvedRouterId && parts[0]) resolvedRouterId = parts[0].trim();
+                    if (!resolvedIp && parts[1]) resolvedIp = parts[1].trim();
                     fs.unlinkSync(full);
-                    removedIp = parts[1];
-                    removed = true;
+                    removedDescriptor = true;
                 }
             }
-            if (!removed) return { success: true, removed: false };
+
+            if (!resolvedIp) {
+                try {
+                    const [rows] = await db.execute(
+                        'SELECT router_id, wireguard_ip FROM mikrotiks WHERE wireguard_public_key = ? LIMIT 1',
+                        [routerPublicKey]
+                    );
+                    if (rows[0]?.wireguard_ip) resolvedIp = String(rows[0].wireguard_ip).trim();
+                    if (!resolvedRouterId && rows[0]?.router_id) resolvedRouterId = String(rows[0].router_id).trim();
+                } catch (_) { /* DB optional during standalone teardown */ }
+            }
+
+            const allowedOnHost = (hostIdentity && Array.isArray(hostIdentity.allowedIps))
+                ? hostIdentity.allowedIps.map(String)
+                : [];
+            const needsHostApply = removedDescriptor || (resolvedIp && (allowedOnHost.includes(resolvedIp) || allowedOnHost.includes(`${resolvedIp}/32`)));
+            if (!needsHostApply && !resolvedIp) return { success: true, removed: false };
+
+            const cleanReason = String(reason || 'revoked').replace(/[\t\r\n\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'revoked';
+            if (resolvedIp && isIPv4(resolvedIp)) {
+                const revokeBody = [
+                    resolvedRouterId || '',
+                    resolvedIp,
+                    String(routerPublicKey).trim(),
+                    new Date().toISOString(),
+                    cleanReason
+                ].join('\t') + '\n';
+                this.writeFileAtomicRestrictive(this.revokeFilePath(resolvedIp), revokeBody, 0o600);
+            }
+
             if (!this.triggerApply()) throw new Error('Could not signal the host WireGuard watcher');
             const status = await this.waitForHostStatusAfter(hostIdentity.updatedAt);
-            if ((status.allowedIps || []).map(String).some(ip => ip === removedIp || ip === `${removedIp}/32`)) {
+            if (resolvedIp && (status.allowedIps || []).map(String).some(ip => ip === resolvedIp || ip === `${resolvedIp}/32`)) {
                 const error = new Error('Host watcher status still contains the revoked router tunnel IP');
                 error.code = 'WG_PEER_REMOVAL_NOT_CONFIRMED';
                 throw error;
             }
-            return { success: true, removed };
+            logger.info('WireGuard peer revoked explicitly', {
+                routerId: resolvedRouterId || null,
+                ip: resolvedIp || null,
+                reason: cleanReason
+            });
+            return {
+                success: true,
+                removed: true,
+                revokedIp: resolvedIp || null,
+                routerId: resolvedRouterId || null,
+                reason: cleanReason
+            };
         } catch (error) {
             return { success: false, code: error.code || 'WG_PEER_REMOVE_FAILED', message: error.message };
         }
     }
 
     // ── Get WireGuard status (runs on host via shared volume + status file) ──
+
+    classifyHostStatusError(code) {
+        switch (code) {
+            case 'WG_HOST_INTERFACE_DOWN':
+                return 'interface_unavailable';
+            case 'WG_HOST_APPLY_BLOCKED':
+            case 'WG_HOST_APPLY_FAILED':
+                return 'apply_failed';
+            case 'WG_HOST_STATUS_STALE':
+            case 'WG_HOST_STATUS_INVALID':
+            case 'WG_HOST_STATUS_IS_DIRECTORY':
+                return 'watcher_unavailable';
+            default:
+                return 'status_source_unavailable';
+        }
+    }
+
+    readPublishedDescriptorsMap() {
+        const publishedByRouter = new Map();
+        const publishedByIp = new Map();
+        try {
+            for (const name of fs.readdirSync(WG_PEERS_DIR)) {
+                if (!name.endsWith('.peer')) continue;
+                const full = path.join(WG_PEERS_DIR, name);
+                const [routerId, ip, publicKey] = fs.readFileSync(full, 'utf8').trim().split('\t');
+                if (routerId && ip && publicKey) {
+                    publishedByRouter.set(String(routerId), { ip, publicKey });
+                    publishedByIp.set(String(ip), { routerId, publicKey });
+                }
+            }
+        } catch (_) { /* peers dir optional before first apply */ }
+        return { publishedByRouter, publishedByIp };
+    }
 
     async getServerStatus() {
         const base = {
@@ -384,9 +541,6 @@ class WireGuardService {
         try {
             if (fs.existsSync(statusResult)) {
                 const data = readStatusFile(statusResult, fs);
-                // The host watcher reports what wg0 is really bound to. Surface
-                // a divergence with WG_PORT instead of silently generating router
-                // scripts whose endpoint-port can never handshake.
                 const hostPort = Number(data.listenPort) || 0;
                 if (hostPort && hostPort !== this.listenPort) {
                     logger.warn(
@@ -410,9 +564,17 @@ class WireGuardService {
                     identityErrorCode = error.code || 'WG_HOST_IDENTITY_UNVERIFIED';
                     logger.warn(`WireGuard host identity not verified (${identityErrorCode})`);
                 }
+                const updatedAt = Number(data.updatedAt);
+                const ageSeconds = Number.isFinite(updatedAt) ? (Date.now() / 1000) - updatedAt : Infinity;
+                const freshStatus = Number.isFinite(ageSeconds) && ageSeconds >= -30 && ageSeconds <= 180;
                 return {
                     ...base,
                     ...data,
+                    statusSourceAvailable: true,
+                    watcherHealthy: freshStatus && data.applyBlocked !== true && !data.applyError,
+                    interfaceAvailable: data.running === true,
+                    applyBlocked: Boolean(data.applyBlocked),
+                    applyFailed: Boolean(data.applyBlocked || data.applyError),
                     reportedRunning: data.running === true,
                     running: identityVerified && data.running === true,
                     identityVerified,
@@ -422,7 +584,16 @@ class WireGuardService {
         } catch (e) {
             const code = e.code || 'WG_HOST_STATUS_UNAVAILABLE';
             logger.warn(`WireGuard host status unavailable (${code})`);
-            return { ...base, identityVerified: false, identityErrorCode: code, peers: [] };
+            return {
+                ...base,
+                statusSourceAvailable: false,
+                watcherHealthy: false,
+                interfaceAvailable: false,
+                applyFailed: false,
+                identityVerified: false,
+                identityErrorCode: code,
+                peers: []
+            };
         }
 
         return {
@@ -432,6 +603,10 @@ class WireGuardService {
             serverIp: this.serverIp,
             serverPublicIp: this.serverPublicIp,
             network: this.networkCidr,
+            statusSourceAvailable: false,
+            watcherHealthy: false,
+            interfaceAvailable: false,
+            applyFailed: false,
             identityVerified: false,
             identityErrorCode: 'WG_HOST_STATUS_UNAVAILABLE',
             peers: []
@@ -502,53 +677,180 @@ class WireGuardService {
     }
 
     async getWireGuardPeers() {
+        let runtimeStatus = null;
+        let hostStatusError = null;
         try {
-            let runtimeStatus = null;
-            try {
-                const statusFile = getWGStatusFile();
-                if (fs.existsSync(statusFile)) {
-                    const candidate = readStatusFile(statusFile, fs);
-                    validateHostIdentity(candidate, {
-                        interfaceName: this.interfaceName,
-                        listenPort: this.listenPort,
-                        serverIp: this.serverIp,
-                        network: this.networkCidr,
-                        serverPublicKey: this.ensureServerKeys().publicKey
-                    });
-                    runtimeStatus = candidate;
-                }
-            } catch (e) { /* use database status if host status is unavailable */ }
+            const statusFile = getWGStatusFile();
+            if (!fs.existsSync(statusFile)) {
+                hostStatusError = {
+                    code: 'WG_HOST_STATUS_UNAVAILABLE',
+                    message: 'WireGuard host watcher status file is unavailable'
+                };
+            } else {
+                const candidate = readStatusFile(statusFile, fs);
+                validateHostIdentity(candidate, {
+                    interfaceName: this.interfaceName,
+                    listenPort: this.listenPort,
+                    serverIp: this.serverIp,
+                    network: this.networkCidr,
+                    serverPublicKey: this.ensureServerKeys().publicKey
+                });
+                runtimeStatus = candidate;
+            }
+        } catch (error) {
+            runtimeStatus = null;
+            hostStatusError = {
+                code: error.code || 'WG_HOST_STATUS_UNAVAILABLE',
+                message: error.message || 'WireGuard host management mechanism is unavailable'
+            };
+        }
 
-            const [peers] = await db.execute(`
+        const hostFleetState = hostStatusError ? this.classifyHostStatusError(hostStatusError.code) : null;
+
+        let peers = [];
+        try {
+            const [rows] = await db.execute(`
                 SELECT router_id, router_name, wireguard_ip, wireguard_public_key, status, last_seen,
                        wireguard_configured, setup_status
                 FROM mikrotiks
-                WHERE wireguard_configured = 1 OR wireguard_ip IS NOT NULL
+                WHERE (wireguard_configured = 1 OR (wireguard_ip IS NOT NULL AND wireguard_ip != ''))
+                  AND COALESCE(setup_status, '') != 'revoked'
                 ORDER BY wireguard_ip
             `);
+            peers = rows;
+        } catch (error) {
+            logger.error(`Database query failed while loading WireGuard peers (${error.code || 'DB_QUERY_FAILED'})`, {
+                code: error.code || null,
+                message: error.message
+            });
+            return {
+                success: false,
+                code: 'DB_QUERY_FAILED',
+                fleetState: 'database_unavailable',
+                dbErrorCode: error.code || null,
+                message: 'Database unavailable while loading registered WireGuard peers',
+                managementAvailable: !hostStatusError,
+                hostStatusVerified: !hostStatusError,
+                statusSummary: hostStatusError
+                    ? `Database unavailable and WireGuard host status unavailable (${hostStatusError.code})`
+                    : 'Database unavailable while loading registered WireGuard peers',
+                peers: []
+            };
+        }
+
+        const { publishedByRouter } = this.readPublishedDescriptorsMap();
+        const appliedAllowedIps = new Set((runtimeStatus?.allowedIps || []).map(ip => String(ip).split('/')[0]));
+
+        const mappedPeers = peers.map(p => {
+            const rawHandshake = runtimeStatus?.peerHandshakes?.[p.wireguard_public_key];
+            const handshake = Number(rawHandshake) || 0;
+            const handshakeIsFresh = !hostStatusError && isFreshHandshake(rawHandshake);
+            const descriptorPublished = publishedByRouter.has(String(p.router_id));
+            const peerApplied = !hostStatusError && Boolean(p.wireguard_ip) && appliedAllowedIps.has(String(p.wireguard_ip));
+            const approved = ['configuring', 'configured'].includes(String(p.setup_status || ''));
+
+            // Heartbeat/active-peer counts do not prove a WireGuard session.
+            // Only a verified host status + recent per-key handshake marks online.
+            const peerIsOnline = p.setup_status === 'configured' &&
+                !hostStatusError &&
+                runtimeStatus?.running === true &&
+                handshakeIsFresh;
+
+            let peerState;
+            if (hostStatusError) {
+                peerState = hostFleetState === 'apply_failed' ? 'apply_failed' : 'status_unavailable';
+            } else if (!approved) {
+                peerState = 'not_approved';
+            } else if (!peerApplied && descriptorPublished) {
+                peerState = 'descriptor_pending';
+            } else if (!peerApplied) {
+                peerState = 'descriptor_pending';
+            } else if (peerIsOnline) {
+                peerState = 'connected';
+            } else if (handshake > 0) {
+                peerState = 'stale_handshake';
+            } else {
+                peerState = 'no_handshake';
+            }
+
+            return {
+                routerId: p.router_id,
+                name: p.router_name,
+                wgIp: p.wireguard_ip,
+                publicKey: p.wireguard_public_key,
+                wireguardConfigured: Number(p.wireguard_configured) === 1,
+                setupStatus: p.setup_status || null,
+                descriptorPublished,
+                peerApplied,
+                peerState,
+                status: peerIsOnline ? 'online' : 'offline',
+                handshakeAgeSeconds: handshake > 0 ? Math.max(0, Math.floor((Date.now() / 1000) - handshake)) : null,
+                lastSeen: handshake > 0
+                    ? new Date(handshake * 1000).toISOString()
+                    : p.last_seen
+            };
+        });
+
+        if (hostStatusError) {
+            logger.error(`WireGuard host management unavailable (${hostStatusError.code}): ${hostStatusError.message}`);
+            return {
+                success: false,
+                managementAvailable: false,
+                hostStatusVerified: false,
+                fleetState: hostFleetState,
+                code: hostStatusError.code,
+                message: hostStatusError.message,
+                hasRegisteredPeers: mappedPeers.length > 0,
+                peerCount: mappedPeers.length,
+                statusSummary: `WireGuard management unavailable (${hostStatusError.code})`,
+                peers: mappedPeers
+            };
+        }
+
+        if (mappedPeers.length === 0) {
             return {
                 success: true,
-                peers: peers.map(p => {
-                    const handshake = Number(runtimeStatus?.peerHandshakes?.[p.wireguard_public_key]) || 0;
-                    const handshakeIsFresh = handshake > 0 && (Date.now() / 1000 - handshake) <= 180;
-                    // Heartbeat/active-peer counts do not prove a WireGuard
-                    // session. Only a recent per-key handshake marks online.
-                    const peerIsOnline = runtimeStatus?.running === true && handshakeIsFresh;
-                    return {
-                        routerId: p.router_id,
-                        name: p.router_name,
-                        wgIp: p.wireguard_ip,
-                        publicKey: p.wireguard_public_key,
-                        status: peerIsOnline ? 'online' : 'offline',
-                        lastSeen: handshake > 0
-                            ? new Date(handshake * 1000).toISOString()
-                            : p.last_seen
-                    };
-                })
+                managementAvailable: true,
+                hostStatusVerified: true,
+                fleetState: 'no_registered_peers',
+                hasRegisteredPeers: false,
+                peerCount: 0,
+                statusSummary: 'no registered peers',
+                peers: []
             };
-        } catch (error) {
-            logger.error(`WireGuard fleet status query failed (${error.code || 'WG_PEER_QUERY_FAILED'})`);
-            return { success: false, code: error.code || 'WG_PEER_QUERY_FAILED', peers: [] };
+        }
+
+        return {
+            success: true,
+            managementAvailable: true,
+            hostStatusVerified: true,
+            fleetState: 'operational',
+            hasRegisteredPeers: true,
+            peerCount: mappedPeers.length,
+            statusSummary: `${mappedPeers.filter(p => p.status === 'online').length} of ${mappedPeers.length} peer(s) online`,
+            peers: mappedPeers
+        };
+    }
+
+    async protectRouterKeyMaterial(routerId, privateKey, presharedKey = '') {
+        if (!routerId || !privateKey) throw new Error('Router identity and private key are required for secure storage');
+        const storedPrivate = isEncrypted(privateKey) ? privateKey : encrypt(privateKey);
+        const storedPreshared = isEncrypted(presharedKey) ? presharedKey : encrypt(presharedKey || '');
+        if (storedPrivate === privateKey && storedPreshared === (presharedKey || '')) return;
+        const [result] = await db.execute(
+            `UPDATE mikrotiks SET wireguard_private_key = ?, wireguard_preshared_key = ?
+             WHERE router_id = ? AND wireguard_private_key = ? AND COALESCE(wireguard_preshared_key, '') = ?`,
+            [storedPrivate, storedPreshared, routerId, privateKey, presharedKey || '']
+        );
+        const affected = Number(result?.affectedRows ?? result?.rowCount ?? 0);
+        if (!affected) {
+            const [rows] = await db.execute(
+                'SELECT wireguard_private_key, wireguard_preshared_key FROM mikrotiks WHERE router_id = ?', [routerId]
+            );
+            if (!rows[0] || !isEncrypted(rows[0].wireguard_private_key) ||
+                (rows[0].wireguard_preshared_key && !isEncrypted(rows[0].wireguard_preshared_key))) {
+                throw new Error('Legacy WireGuard key material could not be migrated to encrypted storage');
+            }
         }
     }
 

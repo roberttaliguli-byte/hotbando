@@ -17,8 +17,10 @@ async function main() {
         "SELECT COLUMN_TYPE AS t FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'reseller_withdrawals' AND COLUMN_NAME = 'status'",
         [dbName]
     );
-    if (!enumRow[0].t.includes("'sending'")) {
-        await conn.execute("ALTER TABLE reseller_withdrawals MODIFY status ENUM('pending','approved','processed','rejected','sending','sent','failed') NOT NULL DEFAULT 'pending'");
+    const requiredStatuses = ['pending', 'approved', 'processed', 'rejected', 'sending', 'sent', 'failed', 'paid'];
+    const currentStatusType = String(enumRow[0]?.t || '');
+    if (requiredStatuses.some(status => !currentStatusType.includes(`'${status}'`))) {
+        await conn.execute("ALTER TABLE reseller_withdrawals MODIFY status ENUM('pending','approved','processed','rejected','sending','sent','failed','paid') NOT NULL DEFAULT 'pending'");
         console.log('✅ reseller_withdrawals.status extended');
     }
 
@@ -29,6 +31,7 @@ async function main() {
         provider_ref: 'VARCHAR(64) NULL',
         attempts: 'INT NOT NULL DEFAULT 0',
         last_error: 'VARCHAR(255) NULL',
+        requested_at: 'DATETIME NULL',
         sent_at: 'DATETIME NULL',
     };
     for (const [name, definition] of Object.entries(columns)) {

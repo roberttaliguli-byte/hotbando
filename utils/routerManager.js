@@ -623,7 +623,7 @@ async function verifyConfiguration(routerID, options = {}) {
     if (configured) {
         const w = routerWhere(routerID);
         await db.execute(
-            `UPDATE mikrotiks SET setup_status = "configured", setup_step = 6, setup_completed_at = COALESCE(setup_completed_at, NOW()), status = "online" WHERE ${w.clause}`,
+            `UPDATE mikrotiks SET setup_status = "configured", setup_step = 6, setup_completed_at = COALESCE(setup_completed_at, NOW()), status = "offline" WHERE ${w.clause}`,
             [w.value]
         );
     }

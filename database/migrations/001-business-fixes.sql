@@ -69,6 +69,37 @@ END$$
 
 DELIMITER ;
 
+-- Ads moderation/expiry objects are part of the runtime schema, not an
+-- optional post-install script. Keep this migration aligned with schema.sql.
+CREATE TABLE IF NOT EXISTS `ad_categories` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(100) NOT NULL,
+    `description` TEXT NULL,
+    `color` VARCHAR(7) DEFAULT '#FF7A30',
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_ad_categories_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CALL hb_add_column('ads', 'duration_options', "`duration_options` VARCHAR(50) DEFAULT '1d,5d,1w,2w,1m'");
+CALL hb_add_column('ads', 'price_shilling', '`price_shilling` DECIMAL(10,2) DEFAULT 0');
+CALL hb_add_column('ads', 'category_id', '`category_id` INT NULL');
+CALL hb_add_column('ads', 'expires_at', '`expires_at` DATETIME NULL');
+CALL hb_add_column('ads', 'deleted_at', '`deleted_at` DATETIME NULL');
+CALL hb_add_column('ads', 'deleted_by', '`deleted_by` INT NULL');
+CALL hb_add_column('ads', 'delete_reason', '`delete_reason` VARCHAR(500) NULL');
+CALL hb_add_index('ads', 'idx_ads_campaign', 'campaign_id', 0, 'KEY `idx_ads_campaign` (`campaign_id`)');
+CALL hb_add_index('ads', 'idx_ads_expires', 'expires_at', 0, 'KEY `idx_ads_expires` (`expires_at`)');
+SET @has_ads_category_fk = (SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ads' AND COLUMN_NAME = 'category_id'
+      AND REFERENCED_TABLE_NAME = 'ad_categories');
+SET @ads_category_fk_sql = IF(@has_ads_category_fk = 0,
+    'ALTER TABLE `ads` ADD CONSTRAINT `fk_ads_category` FOREIGN KEY (`category_id`) REFERENCES `ad_categories` (`id`)',
+    'SELECT 1');
+PREPARE hb_ads_category_fk_stmt FROM @ads_category_fk_sql;
+EXECUTE hb_ads_category_fk_stmt;
+DEALLOCATE PREPARE hb_ads_category_fk_stmt;
+
 -- 1. payments.package_id — purchase verification + revenue attribution
 CALL hb_add_column('payments', 'package_id', '`package_id` INT NULL AFTER `user_id`');
 CALL hb_add_index('payments', 'idx_package', 'package_id', 0, 'KEY `idx_package` (`package_id`)');
@@ -123,9 +154,30 @@ PREPARE stmtpm FROM @qpm;
 EXECUTE stmtpm;
 DEALLOCATE PREPARE stmtpm;
 CALL hb_add_column('reseller_withdrawals', 'payment_phone', '`payment_phone` VARCHAR(20) NULL AFTER `payment_method`');
+CALL hb_add_column('reseller_withdrawals', 'fee', '`fee` DECIMAL(10,2) NULL');
+CALL hb_add_column('reseller_withdrawals', 'payout_amount', '`payout_amount` DECIMAL(10,2) NULL');
+CALL hb_add_column('reseller_withdrawals', 'order_reference', '`order_reference` VARCHAR(40) NULL');
+CALL hb_add_column('reseller_withdrawals', 'provider_ref', '`provider_ref` VARCHAR(64) NULL');
+CALL hb_add_column('reseller_withdrawals', 'attempts', '`attempts` INT NOT NULL DEFAULT 0');
+CALL hb_add_column('reseller_withdrawals', 'last_error', '`last_error` VARCHAR(255) NULL');
+CALL hb_add_column('reseller_withdrawals', 'requested_at', '`requested_at` DATETIME NULL');
+CALL hb_add_column('reseller_withdrawals', 'sent_at', '`sent_at` DATETIME NULL');
 CALL hb_add_column('reseller_withdrawals', 'processed_by', '`processed_by` INT NULL');
 CALL hb_add_column('reseller_withdrawals', 'notes', '`notes` TEXT NULL');
 CALL hb_add_column('reseller_withdrawals', 'created_at', '`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP');
+SET @withdrawal_status_type = (SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reseller_withdrawals' AND COLUMN_NAME = 'status');
+SET @withdrawal_status_sql = IF(
+    @withdrawal_status_type NOT LIKE '%''processed''%'
+    OR @withdrawal_status_type NOT LIKE '%''sending''%'
+    OR @withdrawal_status_type NOT LIKE '%''sent''%'
+    OR @withdrawal_status_type NOT LIKE '%''failed''%'
+    OR @withdrawal_status_type NOT LIKE '%''paid''%',
+    'ALTER TABLE `reseller_withdrawals` MODIFY `status` ENUM(''pending'',''approved'',''processed'',''rejected'',''sending'',''sent'',''failed'',''paid'') NOT NULL DEFAULT ''pending''',
+    'SELECT 1');
+PREPARE hb_withdrawal_status_stmt FROM @withdrawal_status_sql;
+EXECUTE hb_withdrawal_status_stmt;
+DEALLOCATE PREPARE hb_withdrawal_status_stmt;
 
 DROP PROCEDURE IF EXISTS hb_add_column;
 DROP PROCEDURE IF EXISTS hb_add_index;

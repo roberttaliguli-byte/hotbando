@@ -229,7 +229,7 @@ PORT=3000
 SESSION_SECRET=your-super-secret-key-change-this
 
 # MikroTik Router (Default)
-MIKROTIK_HOST=10.7.0.4
+MIKROTIK_HOST=192.168.88.1
 MIKROTIK_USER=admin
 MIKROTIK_PASSWORD=your_router_password
 MIKROTIK_PORT=8728
@@ -758,10 +758,10 @@ mysql -u root -p -e "SELECT 1"
 
 ```bash
 # Test router connectivity
-ping 10.7.0.4
+ping 192.168.88.1
 
 # Verify API port is open
-telnet 10.7.0.4 8728
+telnet 192.168.88.1 8728
 
 # Check router API is enabled:
 # - Login to router via Winbox/WebFig

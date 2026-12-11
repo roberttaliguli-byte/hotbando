@@ -47,6 +47,14 @@ function ipToInt(ip) {
     return ip.split('.').reduce((acc, part) => (acc << 8) + Number(part), 0) >>> 0;
 }
 
+function isIPv4InNetwork(ip, cidr = DEFAULT_NETWORK) {
+    if (!isIPv4(ip)) return false;
+    let range;
+    try { range = parseNetwork(cidr); } catch (e) { return false; }
+    const value = ipToInt(ip);
+    return value >= range.first && value <= range.last;
+}
+
 function intToIp(value) {
     return [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');
 }
@@ -179,6 +187,7 @@ module.exports = {
     DEFAULT_NETWORK,
     DEFAULT_SERVER_IP,
     isIPv4,
+    isIPv4InNetwork,
     parseNetwork,
     parseReservedList,
     planNextIp,

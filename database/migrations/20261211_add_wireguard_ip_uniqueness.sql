@@ -44,12 +44,21 @@ BEGIN
     AND TABLE_NAME = 'mikrotiks'
     AND COLUMN_NAME = 'wireguard_ip_unique';
 
+  -- MySQL 8.0.46 decorates string literals in generated-column metadata with
+  -- the _utf8mb4 introducer and escapes quote bytes with backslashes. Compare
+  -- the expression semantically after removing those metadata-only tokens,
+  -- along with identifier quoting/whitespace, so the schema.sql definition is
+  -- accepted instead of being mistaken for a conflicting generated column.
+  SET v_expression = LOWER(REGEXP_REPLACE(
+    REPLACE(REPLACE(v_expression, '_utf8mb4', ''), CHAR(92), ''),
+    '[`[:space:]]', ''
+  ));
+
   IF v_count = 0 THEN
     ALTER TABLE `mikrotiks`
       ADD COLUMN `wireguard_ip_unique` VARCHAR(50)
       GENERATED ALWAYS AS (NULLIF(TRIM(`wireguard_ip`), '')) STORED;
-  ELSEIF v_expression IS NULL
-      OR LOWER(REGEXP_REPLACE(v_expression, '[`[:space:]]', '')) <> v_expected_expression THEN
+  ELSEIF v_expression IS NULL OR v_expression <> v_expected_expression THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'wireguard_ip_unique exists with an unexpected definition; manual review required';
   END IF;
 

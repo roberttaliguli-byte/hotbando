@@ -34,6 +34,14 @@ describe('WireGuard address planning (pure)', () => {
         expect(planNextIp({ usedIps: [] })).toBe('10.60.0.2');
     });
 
+    test('identifies tunnel addresses from the configured subnet instead of a hard-coded legacy range', () => {
+        const { isIPv4InNetwork } = require('../utils/wireguardAllocation');
+        expect(isIPv4InNetwork('10.60.0.9', '10.60.0.0/24')).toBe(true);
+        expect(isIPv4InNetwork('10.7.0.9', '10.60.0.0/24')).toBe(false);
+        expect(isIPv4InNetwork('10.60.1.9', '10.60.0.0/24')).toBe(false);
+        expect(isIPv4InNetwork('not-an-ip', '10.60.0.0/24')).toBe(false);
+    });
+
     test('skips allocated, server, reserved and malformed addresses', () => {
         const ip = planNextIp({
             usedIps: ['10.60.0.2', 'not-an-ip', '10.60.0.3'],

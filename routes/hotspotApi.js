@@ -5,7 +5,7 @@ const db = require('../config/database');
 const hotspotController = require('../controllers/hotspotController');
 const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
-const { collectRouterCandidates, assessPortalRouter } = require('../utils/portalRouterIdentity');
+const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
 const { fulfillOrder } = require('../services/paymentFulfillment');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
@@ -66,10 +66,20 @@ router.get('/session', async (req, res) => {
         }
 
         const reportedMac = getRealClientMAC(req) || (sameVerifiedClient ? req.session.mac : null) || null;
+        const rawQueryIp = req.query?.ip ? normalizeClientIP(req.query.ip) : null;
+        const queryHotspotIp = (rawQueryIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(rawQueryIp))
+            ? rawQueryIp
+            : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null);
         let observedMac = null;
+        let matchedHotspotIp = null;
         if (registeredRouter) {
             try {
                 observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, req.ip);
+                if (!observedMac && reportedMac && queryHotspotIp &&
+                    isRouterObservedPublicIp(registeredRouter.router_id, req.ip)) {
+                    observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, queryHotspotIp);
+                    if (observedMac) matchedHotspotIp = queryHotspotIp;
+                }
             } catch (_) {
                 observedMac = null;
             }
@@ -94,6 +104,7 @@ router.get('/session', async (req, res) => {
         req.session.onWifi = identityVerified && assessPortalRouter(registeredRouter).onWifi;
         req.session.clientIP = req.ip;
         req.session.portalClientIP = identityVerified ? normalizeClientIP(req.ip) : null;
+        req.session.hotspotClientIP = identityVerified ? (matchedHotspotIp || normalizeClientIP(req.ip)) : null;
         req.session.portalIdentityVerified = identityVerified;
         req.session.userAgent = req.headers['user-agent'];
 

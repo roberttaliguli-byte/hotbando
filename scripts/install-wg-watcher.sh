@@ -85,12 +85,25 @@ if [ -L "$PEERS_DIR" ] || { [ -e "$PEERS_DIR" ] && [ ! -d "$PEERS_DIR" ]; }; the
     exit 1
 fi
 install -d -o "$APP_UID" -g "$APP_GID" -m 700 "$PEERS_DIR"
+if [ "$(stat -c '%u:%g' "$PEERS_DIR" 2>/dev/null)" != "${APP_UID}:${APP_GID}" ]; then
+    chown "${APP_UID}:${APP_GID}" "$PEERS_DIR"
+fi
+if [ "$(stat -c '%a' "$PEERS_DIR" 2>/dev/null)" != '700' ]; then
+    chmod 700 "$PEERS_DIR"
+fi
+if [ -d "$PEERS_DIR/.apply" ] && [ ! -L "$PEERS_DIR/.apply" ]; then
+    rmdir "$PEERS_DIR/.apply" 2>/dev/null || rm -rf "$PEERS_DIR/.apply" 2>/dev/null || true
+fi
 
 # -------------- 4. Watcher binary + units --------------
 install -m 755 "$WATCHER_SRC" "$WATCHER_DST"
 for unit in hotbando-wg-apply.service hotbando-wg-apply.path hotbando-wg-apply.timer; do
     install -m 644 "$REPO_DIR/scripts/systemd/$unit" "$UNIT_DIR/$unit"
 done
+if [ -f "$REPO_DIR/scripts/systemd/docker-hotbando-wg.conf" ] && systemctl list-unit-files docker.service >/dev/null 2>&1; then
+    install -d -m 755 "$UNIT_DIR/docker.service.d"
+    install -m 644 "$REPO_DIR/scripts/systemd/docker-hotbando-wg.conf" "$UNIT_DIR/docker.service.d/hotbando-wg.conf"
+fi
 systemctl daemon-reload
 
 # -------------- 5. PEER-PRESERVATION PREFLIGHT (before ANY activation) --------------

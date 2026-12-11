@@ -228,8 +228,8 @@ async function seedData() {
                 const routerId = `RT-${location.id}-${String(i + 1).padStart(2, '0')}`;
                 const routerName = `${location.name} - ${template.router_name}`;
 
-                // Generate a WireGuard-style IP for demo (10.7.0.x)
-                const wireguardIP = `10.7.0.${10 + routerCount}`;
+                // Generate a demo address from the application default WG subnet.
+                const wireguardIP = `10.60.0.${10 + routerCount}`;
 
                 try {
                     await db.execute(

@@ -194,7 +194,10 @@ describe('quick setup completion integrity', () => {
         const wireguardService = wireguardFake();
         const result = await provisionQuickSetup({ conn: routerFake(), db, wireguardService, routerId: 'RT-1', ...config });
         expect(result.success).toBe(true);
-        expect(db.calls.at(-1).sql).toMatch(/setup_status='configured'/);
+        const finalUpdate = db.calls.at(-1);
+        expect(finalUpdate.sql).toMatch(/setup_status='configured'/);
+        expect(finalUpdate.sql).toMatch(/host=\?/);
+        expect(finalUpdate.values[0]).toBe(config.assignedIp);
         expect(wireguardService.addPeerToServer).toHaveBeenCalledWith('RT-1', 'ROUTER-PUBLIC', '10.7.0.8');
     });
 

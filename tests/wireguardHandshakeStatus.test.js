@@ -71,6 +71,21 @@ describe('WireGuard fleet online state', () => {
         expect(result.peers[0].status).toBe('offline');
     });
 
+    test('a future handshake timestamp is invalid and remains offline', async () => {
+        writeStatus({ peerHandshakes: { [routerKey]: Math.floor(Date.now() / 1000) + 60 } });
+        const result = await wireguard.getWireGuardPeers();
+        expect(result.peers[0].status).toBe('offline');
+    });
+
+    test('missing, malformed or stale host status fails closed to offline', async () => {
+        fs.writeFileSync(statusFile, '{bad json');
+        expect((await wireguard.getWireGuardPeers()).peers[0].status).toBe('offline');
+        fs.writeFileSync(statusFile, JSON.stringify({ running: true, peerHandshakes: { [routerKey]: Date.now() / 1000 } }));
+        expect((await wireguard.getWireGuardPeers()).peers[0].status).toBe('offline');
+        writeStatus({ updatedAt: Math.floor(Date.now() / 1000) - 181, peerHandshakes: { [routerKey]: Math.floor(Date.now() / 1000) } });
+        expect((await wireguard.getWireGuardPeers()).peers[0].status).toBe('offline');
+    });
+
     test('a handshake on a foreign host identity remains offline', async () => {
         writeStatus({
             serverPublicKey: Buffer.alloc(32, 8).toString('base64'),

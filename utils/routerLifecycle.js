@@ -64,7 +64,9 @@ function isFreshHandshake(handshakeEpochSeconds, { now = Date.now(), maxAgeMs = 
     const seconds = Number(handshakeEpochSeconds);
     if (!Number.isFinite(seconds) || seconds <= 0) return false;
     const age = now - seconds * 1000;
-    if (age < 0) return Math.abs(age) <= CLOCK_SKEW_TOLERANCE_MS;
+    // WireGuard timestamps are epoch values, not MySQL DATETIME values.
+    // A future timestamp is malformed status data and cannot prove connectivity.
+    if (age < 0) return false;
     return age <= maxAgeMs;
 }
 
@@ -91,22 +93,17 @@ function deriveOperationalState({
     }
 
     // From here the router is configured (or legacy status is unknown).
-    if (!isFreshHeartbeat(last_seen, context)) return 'offline';
-
+    // A fresh per-router handshake is sufficient for WireGuard online state;
+    // HTTP heartbeat is tracked separately and never substitutes for it.
     const hasHandshakeData = handshakeEpochSeconds !== null && handshakeEpochSeconds !== undefined;
-    if (hasHandshakeData) {
-        if (isFreshHandshake(handshakeEpochSeconds, context)) return 'online';
-        return 'degraded'; // heartbeat works but VPN peer has no recent handshake
-    }
-    if (vpnRunning === true) return 'online';
-    if (vpnRunning === false) return 'degraded';
-    // No VPN evidence available: keep the existing status rather than guessing.
-    return status === 'online' ? 'online' : 'configured';
+    if (hasHandshakeData) return isFreshHandshake(handshakeEpochSeconds, context) ? 'online' : 'degraded';
+    if (isFreshHeartbeat(last_seen, context)) return 'degraded';
+    return 'offline';
 }
 
 /**
- * Guard for promoting a router to ONLINE. Requires a configured router, a
- * recent heartbeat AND (when available) a recent WireGuard handshake.
+ * Guard for promoting a configured router to ONLINE. Requires a fresh
+ * router-specific WireGuard handshake; heartbeat is independent telemetry.
  */
 function canPromoteToOnline({
     setup_status,
@@ -116,11 +113,8 @@ function canPromoteToOnline({
     now = Date.now()
 } = {}) {
     if (setup_status !== 'configured') return false;
-    if (!isFreshHeartbeat(last_seen, { now })) return false;
     const hasHandshakeData = handshakeEpochSeconds !== null && handshakeEpochSeconds !== undefined;
-    if (hasHandshakeData) return isFreshHandshake(handshakeEpochSeconds, { now });
-    if (vpnRunning === false) return false;
-    return true;
+    return hasHandshakeData && isFreshHandshake(handshakeEpochSeconds, { now });
 }
 
 module.exports = {

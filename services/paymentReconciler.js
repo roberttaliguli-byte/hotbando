@@ -27,7 +27,6 @@ function takeBudget() {
 
 async function reconcilePayments() {
   if (Date.now() - lastRunAt < RUN_EVERY_MS) return 0;
-  lastRunAt = Date.now();
 
   const [rows] = await db.execute(
     `SELECT order_reference FROM clickpesa_transactions
@@ -38,6 +37,7 @@ async function reconcilePayments() {
      ORDER BY updated_at ASC
      LIMIT ${ORDERS_PER_RUN}`
   );
+  lastRunAt = Date.now();
 
   let activated = 0;
   for (const row of rows) {

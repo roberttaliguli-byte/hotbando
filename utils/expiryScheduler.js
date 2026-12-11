@@ -13,53 +13,104 @@ class ExpiryScheduler {
     constructor() {
         this.running = false;
         this.interval = null;
+        this.activePromise = null;
         this.lastRadiusCleanupAt = 0;
+        this.lastStatus = 'idle';
+        this.lastSkippedReason = null;
     }
 
     start(intervalMs = 60000) {
-        if (this.interval) return;
-        this.interval = setInterval(() => this.tick(), intervalMs);
+        if (this.interval) return this.interval;
+        this.interval = setInterval(() => {
+            this.tick().catch(() => {});
+        }, intervalMs);
+        if (typeof this.interval.unref === 'function') {
+            this.interval.unref();
+        }
         console.log(`⏰ Expiry scheduler started (every ${intervalMs / 1000}s)`);
+        return this.interval;
     }
 
-    stop() {
+    async stop(timeoutMs = 2000) {
         if (this.interval) {
             clearInterval(this.interval);
             this.interval = null;
         }
+        if (this.activePromise) {
+            let timer = null;
+            await Promise.race([
+                this.activePromise.catch(() => {}),
+                new Promise((resolve) => {
+                    timer = setTimeout(resolve, timeoutMs);
+                    if (typeof timer.unref === 'function') timer.unref();
+                })
+            ]);
+            if (timer) clearTimeout(timer);
+        }
+    }
+
+    async ensureDatabaseReady() {
+        if (typeof db.pingDatabase === 'function') {
+            await db.pingDatabase();
+            return true;
+        }
+        await db.execute('SELECT 1');
+        return true;
     }
 
     async tick() {
-        if (this.running) return;
+        if (this.running) return this.activePromise;
         this.running = true;
 
-        try {
-            await this.disconnectExpiredUsers();
-        } catch (err) {
-            console.error('⚠️ Expiry scheduler error:', err.message);
-        }
-        try {
-            await this.cleanupRadiusUsageSessions();
-        } catch (err) {
-            console.error('⚠️ RADIUS session cleanup error:', err.message);
-        }
-        try {
-            await purgeExpiredAds();
-        } catch (err) {
-            console.error('⚠️ Ad purge error:', err.message);
-        }
-        try {
-            await reconcilePayments();
-        } catch (err) {
-            console.error('⚠️ Payment reconciliation error:', err.message);
-        }
-        try {
-            await processWithdrawalPayouts();
-        } catch (err) {
-            console.error('⚠️ Withdrawal payout error:', err.message);
-        } finally {
-            this.running = false;
-        }
+        const work = (async () => {
+            try {
+                try {
+                    await this.ensureDatabaseReady();
+                } catch (dbErr) {
+                    this.lastStatus = 'skipped_db_unavailable';
+                    this.lastSkippedReason = dbErr?.code || 'DB_UNAVAILABLE';
+                    console.warn('⚠️ Expiry scheduler skipped: database is unavailable:', dbErr.message);
+                    return;
+                }
+
+                this.lastStatus = 'running';
+                this.lastSkippedReason = null;
+
+                try {
+                    await this.disconnectExpiredUsers();
+                } catch (err) {
+                    console.error('⚠️ Expiry scheduler error:', err.message);
+                }
+                try {
+                    await this.cleanupRadiusUsageSessions();
+                } catch (err) {
+                    console.error('⚠️ RADIUS session cleanup error:', err.message);
+                }
+                try {
+                    await purgeExpiredAds();
+                } catch (err) {
+                    console.error('⚠️ Ad purge error:', err.message);
+                }
+                try {
+                    await reconcilePayments();
+                } catch (err) {
+                    console.error('⚠️ Payment reconciliation error:', err.message);
+                }
+                try {
+                    await processWithdrawalPayouts();
+                } catch (err) {
+                    console.error('⚠️ Withdrawal payout error:', err.message);
+                }
+
+                this.lastStatus = 'completed';
+            } finally {
+                this.running = false;
+                this.activePromise = null;
+            }
+        })();
+
+        this.activePromise = work;
+        return work;
     }
 
     /**
@@ -68,53 +119,87 @@ class ExpiryScheduler {
      */
     async disconnectExpiredUsers() {
         try {
-            // Find users who have a paid package (not free tier) that has expired
-            // and are still marked with a future usage_until OR have an active MikroTik session
+            // Find users whose paid window expired, paid byte quota was exhausted
+            // by RADIUS accounting, or account was deactivated while holding a lease.
             // Purchases store usage_until from the app clock (local time), so the
             // exact expiry check is done in JavaScript. SQL only narrows candidates.
             const [candidates] = await db.execute(`
-                SELECT id, name, phone_number, mac_address, last_router_id, usage_until, package
+                SELECT id, name, phone_number, mac_address, last_router_id, usage_until, package,
+                       paid_data_limit_bytes, paid_bytes_remaining, is_active
                 FROM users
                 WHERE role = 'customer'
-                  AND is_active = 1
                   AND package != 'KARIBU HOT BANDO'
                   AND usage_until IS NOT NULL
-                  AND usage_until < DATE_ADD(NOW(), INTERVAL 1 DAY)
+                  AND (
+                      usage_until < DATE_ADD(NOW(), INTERVAL 1 DAY)
+                      OR (paid_data_limit_bytes > 0 AND paid_bytes_remaining <= 0)
+                      OR is_active = 0
+                  )
             `);
-            const expiredUsers = candidates.filter(u => new Date(u.usage_until) < new Date());
+            const now = new Date();
+            const expiredUsers = (candidates || []).filter(u =>
+                new Date(u.usage_until) < now ||
+                (Number(u.paid_data_limit_bytes || 0) > 0 && Number(u.paid_bytes_remaining || 0) <= 0) ||
+                Number(u.is_active) === 0
+            );
 
-            if (expiredUsers.length === 0) return;
+            // Also disconnect exhausted free-tier users whose free_bytes were
+            // drained to 0 by RADIUS accounting so active RouterOS sessions and
+            // stale local MAC entries cannot keep passing traffic.
+            let exhaustedFreeUsers = [];
+            try {
+                const [freeRows] = await db.execute(`
+                    SELECT id, name, phone_number, mac_address, last_router_id, free_bytes
+                    FROM users
+                    WHERE role = 'customer'
+                      AND package = 'KARIBU HOT BANDO'
+                      AND usage_until IS NULL
+                      AND last_free_used IS NOT NULL
+                      AND free_bytes <= 0
+                      AND mac_address IS NOT NULL
+                      AND last_router_id IS NOT NULL
+                `);
+                exhaustedFreeUsers = Array.isArray(freeRows) ? freeRows : [];
+            } catch (_) {
+                exhaustedFreeUsers = [];
+            }
 
-            console.log(`⏰ Found ${expiredUsers.length} expired package user(s)`);
+            if (expiredUsers.length === 0 && exhaustedFreeUsers.length === 0) return;
+
+            console.log(`⏰ Found ${expiredUsers.length} expired package user(s) and ${exhaustedFreeUsers.length} exhausted free-tier user(s)`);
+
+            const revokeOnRouter = async (user) => {
+                if (!user.mac_address || !user.last_router_id) return;
+                try {
+                    if (typeof mikrotikService.expireUserOnRouter === 'function') {
+                        await mikrotikService.expireUserOnRouter(user.mac_address, user.last_router_id);
+                        return;
+                    }
+                    const conn = await mikrotikService.getRouterConnection(user.last_router_id);
+                    const sessions = await conn.write('/ip/hotspot/active/print', [
+                        `?mac-address=${user.mac_address}`
+                    ]);
+                    if (sessions.length > 0) {
+                        for (const session of sessions) {
+                            await conn.write('/ip/hotspot/active/remove', [
+                                `=.id=${session['.id']}`
+                            ]);
+                        }
+                        console.log(`⏰ Disconnected expired user ${user.name} (${user.phone_number}) from ${user.last_router_id}`);
+                    }
+                } catch (routerErr) {
+                    console.warn(`⏰ Could not disconnect ${user.name} from ${user.last_router_id}: ${routerErr.message}`);
+                }
+            };
 
             for (const user of expiredUsers) {
                 // Always reset the DB grant, even when the router is
                 // unreachable or MAC/router is unknown (no silent survivors).
-                if (user.mac_address && user.last_router_id) {
-                    try {
-                        const conn = await mikrotikService.getRouterConnection(user.last_router_id);
-
-                        // Find and remove the user's active hotspot session
-                        const sessions = await conn.write('/ip/hotspot/active/print', [
-                            `?mac-address=${user.mac_address}`
-                        ]);
-
-                        if (sessions.length > 0) {
-                            for (const session of sessions) {
-                                await conn.write('/ip/hotspot/active/remove', [
-                                    `=.id=${session['.id']}`
-                                ]);
-                            }
-                            console.log(`⏰ Disconnected expired user ${user.name} (${user.phone_number}) from ${user.last_router_id}`);
-                        }
-                    } catch (routerErr) {
-                        console.warn(`⏰ Could not disconnect ${user.name} from ${user.last_router_id}: ${routerErr.message}`);
-                    }
-                }
+                await revokeOnRouter(user);
 
                 // Reset package to free tier
                 await db.execute(
-                    `UPDATE users SET package = 'KARIBU HOT BANDO', usage_until = NULL, usage_start = NULL, updated_at = NOW() WHERE id = ?`,
+                    `UPDATE users SET package = 'KARIBU HOT BANDO', usage_until = NULL, usage_start = NULL, paid_data_limit_bytes = 0, paid_bytes_remaining = 0, updated_at = NOW() WHERE id = ?`,
                     [user.id]
                 );
 
@@ -132,7 +217,30 @@ class ExpiryScheduler {
                     }
                 } catch (_) {}
             }
+
+            for (const user of exhaustedFreeUsers) {
+                await revokeOnRouter(user);
+                await db.execute(
+                    'UPDATE users SET last_free_used = NULL, updated_at = NOW() WHERE id = ?',
+                    [user.id]
+                );
+                try {
+                    const [dbRouter] = await db.execute(
+                        'SELECT id FROM mikrotiks WHERE router_id = ?',
+                        [user.last_router_id]
+                    );
+                    if (dbRouter.length > 0) {
+                        await db.execute(
+                            'INSERT INTO user_connection_logs (mac_address, router_id, user_id, action, error_message) VALUES (?, ?, ?, "disconnect", "Free data exhausted")',
+                            [user.mac_address, dbRouter[0].id, user.id]
+                        );
+                    }
+                } catch (_) {}
+            }
         } catch (error) {
+            if (typeof db.isRetryableDbError === 'function' && db.isRetryableDbError(error) && typeof db.markDatabaseDegraded === 'function') {
+                db.markDatabaseDegraded(error);
+            }
             console.error('⏰ Expiry check error:', error.message);
         }
     }

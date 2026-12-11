@@ -29,8 +29,22 @@ PREFIX="${HB_WG_PREFIX:-}"
 CONF="${PREFIX}/etc/wireguard/wg0.conf"
 PEERS_DIR="${PREFIX}/etc/wireguard/hotbando-peers"
 STATUS_PATH="${PREFIX}/etc/wireguard/.wg-status-result"
+APP_UID="${HOTBANDO_WG_APP_UID:-1001}"
+APP_GID="${HOTBANDO_WG_APP_GID:-1001}"
+
+if [ -L "$STATUS_PATH" ]; then
+    echo "ERROR: refusing symlink status path: $STATUS_PATH" >&2
+    exit 3
+fi
 if [ -d "$STATUS_PATH" ]; then
     STATUS="$STATUS_PATH/status.json"
+    if [ -L "$STATUS" ] || { [ -e "$STATUS" ] && [ ! -f "$STATUS" ]; }; then
+        echo "ERROR: status file is not a regular file: $STATUS" >&2
+        exit 3
+    fi
+elif [ -e "$STATUS_PATH" ] && [ ! -f "$STATUS_PATH" ]; then
+    echo "ERROR: status path is neither a regular file nor a directory: $STATUS_PATH" >&2
+    exit 3
 else
     STATUS="$STATUS_PATH"
 fi
@@ -47,10 +61,12 @@ esac
 # Temporary paths cleaned up on EVERY exit: the preflight candidate and the
 # live-peer snapshot. Apply mode never uses CANDIDATE_TMP, so it is untouched.
 LIVE_TMP=""
+REVOKE_TMP=""
 CANDIDATE_TMP=""
 STATUS_TMP=""
 cleanup() {
     [ -n "$LIVE_TMP" ] && rm -f "$LIVE_TMP"
+    [ -n "$REVOKE_TMP" ] && rm -f "$REVOKE_TMP"
     [ -n "$CANDIDATE_TMP" ] && rm -f "$CANDIDATE_TMP"
     [ -n "$STATUS_TMP" ] && rm -f "$STATUS_TMP"
     return 0
@@ -81,22 +97,50 @@ fi
 # Apply mode: prepare the shared peer directory. Preflight mode must be
 # strictly read-only — it only READS descriptors and never creates or perms
 # the directory.
+if [ -L "$PEERS_DIR" ] || { [ -e "$PEERS_DIR" ] && [ ! -d "$PEERS_DIR" ]; }; then
+    echo "ERROR: peer descriptor path exists but is not a directory: $PEERS_DIR" >&2
+    exit 3
+fi
 if [ "$MODE" = 'apply' ]; then
-    mkdir -p "$PEERS_DIR"
+    case "$APP_UID:$APP_GID" in
+        *[!0-9:]*|:*|*:|"")
+            echo "ERROR: HOTBANDO_WG_APP_UID and HOTBANDO_WG_APP_GID must be numeric" >&2
+            exit 3
+            ;;
+    esac
+    if ! mkdir -p "$PEERS_DIR" 2>/dev/null; then
+        echo "ERROR: cannot create peer descriptor directory: $PEERS_DIR" >&2
+        exit 3
+    fi
+    if [ "$(id -u)" -eq 0 ] || [ "${HOTBANDO_WG_ENFORCE_OWNER:-0}" = '1' ]; then
+        if [ "$(stat -c '%u:%g' "$PEERS_DIR" 2>/dev/null)" != "${APP_UID}:${APP_GID}" ]; then
+            if ! chown "${APP_UID}:${APP_GID}" "$PEERS_DIR" 2>/dev/null; then
+                echo "ERROR: cannot set ownership ${APP_UID}:${APP_GID} on $PEERS_DIR" >&2
+                exit 3
+            fi
+        fi
+    fi
     # Only tighten the mode when it is actually wrong. chmod(2) always emits
     # IN_ATTRIB on the directory, and hotbando-wg-apply.path watches this
     # directory — an unconditional chmod would retrigger the service forever.
     if [ "$(stat -c '%a' "$PEERS_DIR" 2>/dev/null)" != '700' ]; then
-        chmod 700 "$PEERS_DIR" 2>/dev/null || true
+        if ! chmod 700 "$PEERS_DIR" 2>/dev/null; then
+            echo "ERROR: cannot set mode 700 on $PEERS_DIR" >&2
+            exit 3
+        fi
+    fi
+    # Remove a stray .apply directory created if systemd.path MakeDirectory=yes
+    # saw .apply absent at boot, without disturbing real .peer files.
+    if [ -d "$PEERS_DIR/.apply" ] && [ ! -L "$PEERS_DIR/.apply" ]; then
+        rmdir "$PEERS_DIR/.apply" 2>/dev/null || rm -rf "$PEERS_DIR/.apply" 2>/dev/null || true
     fi
 fi
 
 # ── STATUS (public state only; server public key is not secret) ──────────
 publish_status() {
     apply_blocked="$1"
-    blocked_peers="${2:-[]}"
+    blocked_peers="${2:-}"
     apply_error="${3:-}"
-    [ -n "$blocked_peers" ] || blocked_peers="[]"
 
     running=false
     ip link show wg0 >/dev/null 2>&1 && running=true
@@ -141,6 +185,8 @@ fi
 if [ -f "$CONF" ]; then
     if command -v python3 >/dev/null 2>&1; then
         CHANGED=$(python3 - "$CONF" "$PEERS_DIR" "$CANDIDATE" <<'PY'
+import base64
+import binascii
 import os
 import re
 import sys
@@ -151,9 +197,25 @@ BEGIN = '# BEGIN HOTBANDO MANAGED PEERS'
 END = '# END HOTBANDO MANAGED PEERS'
 BLOCK_RE = re.compile(r'# BEGIN HOTBANDO MANAGED PEERS.*?# END HOTBANDO MANAGED PEERS\n?', re.S)
 
+def is_valid_wg_key(val):
+    if not isinstance(val, str) or not re.fullmatch(r'[A-Za-z0-9+/]{43,46}=', val):
+        return False
+    if re.fullmatch(r'A+=', val):
+        return False
+    if len(val) == 44:
+        try:
+            raw = base64.b64decode(val, validate=True)
+        except (binascii.Error, ValueError):
+            return False
+        return len(raw) == 32 and any(b != 0 for b in raw)
+    return True
+
 desired = []
 try:
-    peer_names = sorted(os.listdir(peers_dir))
+    peer_names = sorted(
+        os.listdir(peers_dir),
+        key=lambda n: (0 if re.fullmatch(r'\d+\.\d+\.\d+\.\d+\.peer', n) else 1, n)
+    )
 except OSError:
     # Preflight mode never creates the peer directory; treat a missing one as
     # "no descriptors" rather than failing the whole rewrite.
@@ -162,40 +224,60 @@ for name in peer_names:
     if not name.endswith('.peer'):
         continue
     path = os.path.join(peers_dir, name)
+    if os.path.islink(path) or not os.path.isfile(path):
+        sys.stderr.write(f"WARN: ignoring non-regular peer descriptor {name}\n")
+        continue
     try:
         with open(path, 'r', encoding='utf-8') as handle:
-            parts = handle.readline().rstrip('\n').split('\t')
+            parts = handle.readline().rstrip('\r\n').split('\t')
     except Exception:
         continue
     if len(parts) < 3:
+        sys.stderr.write(f"WARN: ignoring malformed peer descriptor {name}\n")
         continue
     _router_id, ip, public_key = parts[0], parts[1], parts[2]
     psk = parts[3] if len(parts) > 3 else ''
     try:
         octets = [int(part) for part in ip.split('.')]
         if len(octets) != 4 or any(o < 0 or o > 255 for o in octets):
+            sys.stderr.write(f"WARN: ignoring peer descriptor with invalid IP {name}\n")
             continue
     except Exception:
+        sys.stderr.write(f"WARN: ignoring peer descriptor with unparseable IP {name}\n")
         continue
-    if not public_key or any(ch in public_key for ch in ' \t\r\n'):
+    if not is_valid_wg_key(public_key):
+        sys.stderr.write(f"WARN: ignoring peer descriptor with invalid public key {name}\n")
         continue
-    if psk and any(ch in psk for ch in ' \t\r\n'):
+    if psk and not is_valid_wg_key(psk):
+        sys.stderr.write(f"WARN: ignoring peer descriptor with invalid preshared key {name}\n")
         continue
-    desired.append((public_key, ip, psk))
+    desired.append((public_key, ip, psk, name))
 
 with open(conf_path, 'r', encoding='utf-8') as handle:
     content = handle.read()
 
-# Do not duplicate peers that are already declared outside the managed block.
+# Do not duplicate peers or AllowedIPs that are already declared outside the managed block.
 outside = BLOCK_RE.sub('', content)
 existing = set(re.findall(r'^\s*PublicKey\s*=\s*(\S+)\s*$', outside, re.M))
+existing_ips = set()
+for line in re.findall(r'^\s*AllowedIPs\s*=\s*(.+)$', outside, re.M):
+    for item in line.split(','):
+        cidr = item.strip()
+        if cidr:
+            existing_ips.add(cidr.split('/')[0])
 
 lines = [BEGIN]
 seen = set()
-for public_key, ip, psk in desired:
+seen_ips = set()
+for public_key, ip, psk, name in desired:
     if public_key in existing or public_key in seen:
+        sys.stderr.write(f"WARN: ignoring duplicate public key in descriptor {name}\n")
+        continue
+    if ip in existing_ips or ip in seen_ips:
+        sys.stderr.write(f"WARN: ignoring duplicate AllowedIP {ip}/32 in descriptor {name}\n")
         continue
     seen.add(public_key)
+    seen_ips.add(ip)
     lines.append('[Peer]')
     lines.append('PublicKey = ' + public_key)
     lines.append('AllowedIPs = ' + ip + '/32')
@@ -247,6 +329,8 @@ PREFLIGHT_OUT=""
 PREFLIGHT_RC=0
 BLOCKED=0
 LIVE_TMP=""
+REVOKE_TMP=""
+REVOCATIONS_LOG="${PREFIX}/etc/wireguard/.wg-revocations.log"
 
 snapshot_live_peers() {
     out="$1"
@@ -268,19 +352,40 @@ snapshot_live_peers() {
     return 0
 }
 
+collect_revocations() {
+    out="$1"
+    : > "$out"
+    [ -d "$PEERS_DIR" ] || return 0
+    for rev in "$PEERS_DIR"/*.revoke; do
+        [ -f "$rev" ] && [ ! -L "$rev" ] || continue
+        IFS=$'\t' read -r r_id r_ip r_pk r_ts r_reason < "$rev" || continue
+        [ -n "${r_pk:-}" ] && [ -n "${r_ip:-}" ] || continue
+        # Ignore revoke marker if a matching .peer re-approval descriptor exists
+        [ ! -f "$PEERS_DIR/${r_ip}.peer" ] || continue
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$r_pk" "$r_ip/32" "${r_id:-}" "${r_ts:-}" "${r_reason:-revoked}" "$rev" >> "$out"
+    done
+    return 0
+}
+
 if [ -f "$NEXT_CONF" ]; then
     LIVE_TMP=$(mktemp "${TMPDIR:-/tmp}/hotbando-wg-live.XXXXXX" 2>/dev/null) || {
         echo "ERROR: cannot create a temp file for the live peer snapshot" >&2
         rm -f "$CANDIDATE" 2>/dev/null || true
         exit 3
     }
-    if ! snapshot_live_peers "$LIVE_TMP"; then
+    REVOKE_TMP=$(mktemp "${TMPDIR:-/tmp}/hotbando-wg-revoke.XXXXXX" 2>/dev/null) || {
+        echo "ERROR: cannot create a temp file for peer revocations" >&2
         rm -f "$LIVE_TMP" "$CANDIDATE" 2>/dev/null || true
         exit 3
+    }
+    if ! snapshot_live_peers "$LIVE_TMP"; then
+        rm -f "$LIVE_TMP" "$REVOKE_TMP" "$CANDIDATE" 2>/dev/null || true
+        exit 3
     fi
+    collect_revocations "$REVOKE_TMP"
     LIVE_COUNT=$(grep -c . "$LIVE_TMP" 2>/dev/null); LIVE_COUNT=${LIVE_COUNT:-0}
 
-    PREFLIGHT_OUT=$(awk -v livepath="$LIVE_TMP" -v confpath="$NEXT_CONF" '
+    PREFLIGHT_OUT=$(awk -v livepath="$LIVE_TMP" -v confpath="$NEXT_CONF" -v revpath="$REVOKE_TMP" '
         function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
         function value_after_eq(line) { sub(/^[^=]*=[ \t]*/, "", line); return trim(line) }
         function present(v, csv,   n, a, i) {
@@ -297,6 +402,15 @@ if [ -f "$NEXT_CONF" ]; then
             return (cx == cy)
         }
         BEGIN {
+            while ((getline line < revpath) > 0) {
+                split(line, r, "\t")
+                if (r[1] != "" && r[2] != "") {
+                    revoked_ip[r[1]] = r[2]
+                    revoked_meta[r[1]] = r[3] "\t" r[5] "\t" r[6]
+                }
+            }
+            close(revpath)
+
             while ((getline line < livepath) > 0) {
                 if (line == "") continue
                 tab = index(line, "\t")
@@ -335,8 +449,12 @@ if [ -f "$NEXT_CONF" ]; then
                 pk = order[i]
                 live_ips = live[pk]
                 if (!(pk in nxt)) {
-                    printf "REMOVED\t%s\t%s\n", pk, (live_ips == "" ? "(none)" : live_ips)
-                    bad++
+                    if ((pk in revoked_ip) && (live_ips == "" || same_set(live_ips, revoked_ip[pk]))) {
+                        printf "REVOKED\t%s\t%s\t%s\n", pk, (live_ips == "" ? revoked_ip[pk] : live_ips), revoked_meta[pk]
+                    } else {
+                        printf "REMOVED\t%s\t%s\n", pk, (live_ips == "" ? "(none)" : live_ips)
+                        bad++
+                    }
                 } else {
                     next_ips = nxt[pk]
                     if (live_ips == "" && next_ips != "") {
@@ -354,7 +472,9 @@ if [ -f "$NEXT_CONF" ]; then
             exit (bad ? 1 : 0)
         }')
     PREFLIGHT_RC=$?
-    rm -f "$LIVE_TMP" 2>/dev/null || true
+    rm -f "$LIVE_TMP" "$REVOKE_TMP" 2>/dev/null || true
+    LIVE_TMP=""
+    REVOKE_TMP=""
 else
     LIVE_COUNT=0
 fi
@@ -376,7 +496,7 @@ if [ "$BLOCKED" = '1' ]; then
             CHANGED) printf 'PREFLIGHT BLOCKED: live peer pubkey=%s allowed-ips=%s would be CHANGED to %s\n' "$pk" "$ips" "$extra" >&2 ;;
         esac
     done <<< "$PREFLIGHT_OUT"
-    COUNT=$(printf '%s\n' "$PREFLIGHT_OUT" | grep -c . 2>/dev/null); COUNT=${COUNT:-0}
+    COUNT=$(printf '%s\n' "$PREFLIGHT_OUT" | grep -cE '^(REMOVED|CHANGED)[[:space:]]' 2>/dev/null); COUNT=${COUNT:-0}
     echo "PREFLIGHT BLOCKED: $COUNT live peer(s) would be lost or changed — refusing to apply" >&2
     rm -f "$CANDIDATE" 2>/dev/null || true
     if [ "$MODE" = 'preflight' ]; then
@@ -387,7 +507,7 @@ if [ "$BLOCKED" = '1' ]; then
     # cannot immediately re-arm the path unit, but publish read-only status
     # so the dashboard keeps working and can see the blocked state.
     rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
-    BLOCKED_JSON=$(printf '%s\n' "$PREFLIGHT_OUT" | awk -F'\t' 'NF > 1 { printf "%s\"%s\"", (c++ ? "," : ""), $2 }')
+    BLOCKED_JSON=$(printf '%s\n' "$PREFLIGHT_OUT" | awk -F'\t' '$1 ~ /^(REMOVED|CHANGED)$/ && NF > 1 { printf "%s\"%s\"", (c++ ? "," : ""), $2 }')
     publish_status true "$BLOCKED_JSON"
     exit 2
 fi
@@ -437,7 +557,7 @@ if [ -f "$CONF" ]; then
                 fi
                 echo "ERROR: $APPLY_ERROR; see the preserved wg0.conf backup path in host journal context" >&2
                 rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
-                publish_status false "[]" "$APPLY_ERROR"
+                publish_status false "" "$APPLY_ERROR"
                 exit 4
             fi
             date +%s > "$APPLIED_AT"
@@ -446,12 +566,26 @@ if [ -f "$CONF" ]; then
         if ! wg-quick up wg0 >/dev/null 2>&1; then
             echo "ERROR: wg-quick up wg0 failed; no success status will be published" >&2
             rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
-            publish_status false "[]" "WG_QUICK_UP_FAILED"
+            publish_status false "" "WG_QUICK_UP_FAILED"
             exit 4
         fi
         date +%s > "$APPLIED_AT"
     fi
 fi
 rm -f "$PEERS_DIR/.apply" 2>/dev/null || true
+
+# Record explicit, auditable peer revocations and consume their .revoke markers once wg syncconf succeeds
+if [ -n "$PREFLIGHT_OUT" ]; then
+    while IFS=$'\t' read -r kind pk ips r_id r_reason r_file; do
+        [ "$kind" = "REVOKED" ] || continue
+        (
+            umask 077
+            printf '%s\tREVOKED\trouter=%s\tip=%s\tpubkey=%s\treason=%s\n' \
+                "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${r_id:-unknown}" "$ips" "$pk" "${r_reason:-revoked}" >> "$REVOCATIONS_LOG"
+            chmod 600 "$REVOCATIONS_LOG" 2>/dev/null || true
+        )
+        [ -n "${r_file:-}" ] && rm -f "$r_file" 2>/dev/null || true
+    done <<< "$PREFLIGHT_OUT"
+fi
 
 publish_status false ""

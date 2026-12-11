@@ -82,4 +82,25 @@ describe('FreeRADIUS post-auth entitlement revalidation', () => {
         expect(result.status).toBe(2);
         expect(result.reply).toEqual({ 'Mikrotik-Total-Limit': 250 });
     });
+
+    test('distinguishes 12-digit phone numbers from MAC addresses', () => {
+        const result = perlResult(`
+            print encode_json({
+                phone12 => main::_is_mac('255711111111'),
+                phonePlus => main::_is_mac('+255711111111'),
+                macColon => main::_is_mac('AA:BB:CC:DD:EE:FF'),
+                macDash => main::_is_mac('aa-bb-cc-dd-ee-ff'),
+                macDot => main::_is_mac('aabb.ccdd.eeff'),
+                macBareHex => main::_is_mac('aabbccddeeff')
+            });
+        `);
+        expect(result).toEqual({
+            phone12: 0,
+            phonePlus: 0,
+            macColon: 1,
+            macDash: 1,
+            macDot: 1,
+            macBareHex: 1
+        });
+    });
 });

@@ -17,14 +17,14 @@ sql {
     # Dialect must be "mysql" for MySQL-specific query syntax
     dialect = "mysql"
 
-    # Connection details — point to MySQL (host network or Docker service)
-    server = "db"
-    port = 3306
-    login = "hotbando"
-    password = "hotbando_pass"
+    # Connection details — substituted at container startup from DB_* env vars
+    server = "@@DB_HOST@@"
+    port = @@DB_PORT@@
+    login = "@@DB_USER@@"
+    password = "@@DB_PASSWORD@@"
 
     # Database name (use the same hotbando database)
-    radius_db = "hotbando"
+    radius_db = "@@DB_NAME@@"
 
     # Connection pooling for 1M users
     num_sql_socks = 25
@@ -35,8 +35,10 @@ sql {
     # Query timeout (seconds) — 1M users might have slow queries without indexes
     query_timeout = 5
 
-    # NAS table (if mapping NAS-IP-Address to router names)
-    nas_table = "mikrotiks"
+    # NAS validation and accounting correlation are enforced in perl/hotbando_auth.pl
+    # against the application mikrotiks table (mikrotiks does not use FreeRADIUS nas schema).
+    read_clients = no
+    nas_table = "nas"
 
     # ====================================================================
     # Custom queries file — included into this module section so the

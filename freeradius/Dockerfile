@@ -33,6 +33,8 @@ RUN ln -sf /etc/raddb/mods-available/perl /etc/raddb/mods-enabled/perl
 RUN mkdir -p /etc/raddb/mods-config/perl
 COPY perl/hotbando_auth.pl /etc/raddb/mods-config/perl/hotbando_auth.pl
 COPY perl/HotBandoAccounting.pm /etc/raddb/mods-config/perl/HotBandoAccounting.pm
+RUN chmod 644 /etc/raddb/mods-config/perl/hotbando_auth.pl /etc/raddb/mods-config/perl/HotBandoAccounting.pm && \
+    perl -MDBI -MDBD::mysql -e '1'
 
 # Copy entrypoint wrapper for env var substitution
 COPY docker-entrypoint.sh /docker-entrypoint.sh

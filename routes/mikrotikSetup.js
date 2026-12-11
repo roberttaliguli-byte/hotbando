@@ -17,10 +17,11 @@ const wireguardService = require('../utils/wireguard');
 const quickSetupWireguard = require('../utils/quickSetupWireguard');
 const db = require('../config/database');
 const logger = require('../utils/logger');
+const { isIPv4InNetwork } = require('../utils/wireguardAllocation');
 
-function isPrivateLanIp(ip) {
+function isPrivateLanIp(ip, wireguardNetwork = wireguardService.networkCidr) {
     if (!ip) return false;
-    if (String(ip).startsWith('10.7.')) return false;
+    if (isIPv4InNetwork(String(ip), wireguardNetwork)) return false;
     if (String(ip).startsWith('10.')) return true;
     if (String(ip).startsWith('192.168.')) return true;
     if (String(ip).startsWith('127.')) return true;
@@ -85,7 +86,7 @@ router.get('/detect', async (req, res) => {
 
         // Actionable truth instead of a dead-end "not a MikroTik"
         if (!result.isMikrotik) {
-            const inTunnel = ip.startsWith('10.7.');
+            const inTunnel = isIPv4InNetwork(String(ip), wireguardService.networkCidr);
             if (inTunnel) {
                 try {
                     const [rows] = await db.execute(
@@ -122,7 +123,7 @@ router.get('/detect', async (req, res) => {
 
 // ── GET /scan — Scan ARP table for MikroTik OUIs + WireGuard tunnel network ──
 // On a cloud server the container ARP only sees docker — so this also probes
-// every router's assigned WireGuard IP (10.7.0.0/16). A remote router that
+// every router's assigned address from the application WireGuard network. A remote router that
 // phoned home appears here exactly as if it were on the local LAN
 // (source: 'tunnel'). Dar team never needs Detect-by-IP.
 router.get('/scan', async (req, res) => {
@@ -277,26 +278,30 @@ router.post('/configure', async (req, res) => {
     })();
 });
 
-// ── GET /bootstrap — one-touch site script with server values baked in ──
-// Admin copies it (or sends via WhatsApp); site person pastes once into
-// WebFig Terminal. Everything after that is automatic.
-router.get('/bootstrap', async (req, res) => {
-    try {
-        const routerProvision = require('../utils/routerProvision');
-        res.json({
-            success: true,
-            script: routerProvision.generateBootstrapScript()
-        });
-    } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
-    }
-});
+// Static bootstrap generation is intentionally disabled: a bootstrap script
+// carries a one-time secret and can only be created with an owner-issued
+// session at POST /api/admin/router-provisioning/sessions.
+router.get('/bootstrap', (_req, res) => res.status(410).json({
+    success: false,
+    message: 'Generate a one-time provisioning session for the intended router first.'
+}));
 
 // ── GET /server-status ──
-router.get('/server-status', async (req, res) => {    try {
+router.get('/server-status', async (req, res) => {
+    try {
         const status = await wireguardService.getServerStatus();
         const peers = await wireguardService.getWireGuardPeers();
-        res.json({ success: true, server: status, peers: peers.peers || [] });
+        res.json({
+            success: peers.success !== false,
+            server: status,
+            peers: peers.peers || [],
+            peerCount: peers.peerCount ?? (peers.peers || []).length,
+            hasRegisteredPeers: Boolean(peers.hasRegisteredPeers),
+            managementAvailable: peers.managementAvailable !== undefined ? Boolean(peers.managementAvailable) : Boolean(status?.identityVerified),
+            fleetState: peers.fleetState || null,
+            statusSummary: peers.statusSummary || null,
+            ...(peers.success === false ? { peerStatusError: peers.message || peers.statusSummary || 'Host peer status is unavailable', code: peers.code || null } : {})
+        });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

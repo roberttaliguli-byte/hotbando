@@ -179,7 +179,7 @@ router.post('/quick-setup/:routerID', async (req, res) => {
 
         logger.info(`🚀 Starting quick setup for router ${routerID}...`);
 
-        const host = req.body.host || '10.7.0.4';
+        const host = req.body.host || process.env.MIKROTIK_HOST || '192.168.88.1';
         const user = req.body.user || 'admin';
         const password = req.body.password || 'admin';
         const physical = await mikrotikDetector.verifyMikrotik(host, 8728, user, password);
@@ -554,7 +554,7 @@ function getStep6Instructions(routerID) {
         expectedResult: 'RADIUS server iko connected, authentication inafanya kazi',
         troubleshooting: [
             'Kama RADIUS haifanyi: check secret',
-            'Kama port imeblock: open ports 1812, 1813, 1700',
+            'Kama RADIUS haifanyi: ruhusu UDP 1812 (authentication) na UDP 1813 (accounting) kati ya router na FreeRADIUS kupitia WireGuard. RADIUS incoming/CoA si sehemu ya provisioning ya sasa.',
             'Kama haikii authenticate: check FreeRADIUS logs'
         ]
     };

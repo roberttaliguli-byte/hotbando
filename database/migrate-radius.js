@@ -56,20 +56,10 @@ async function migrateRadius() {
         // 2. Create RADIUS SQL views
         console.log('\n👁️  Creating RADIUS views...');
 
-        // Drop views first (in dependency order)
-        const views = [
-            'radius_active_sessions',
-            'radius_radcheck_simple',
-            'radius_radacct',
-            'radius_radreply',
-            'radius_radcheck',
-        ];
-        for (const view of views) {
-            await db.execute(`DROP VIEW IF EXISTS ${view}`);
-        }
-
-        // Read and execute the SQL views file
-        const sqlPath = path.join(__dirname, 'radius-freeradius-config.sql');
+        // Use the same schema-to-RADIUS mapping shipped to the FreeRADIUS
+        // deployment and fresh Compose initialization. CREATE OR REPLACE VIEW
+        // preserves availability while updating definitions.
+        const sqlPath = path.join(__dirname, '..', 'freeradius', 'sql-views.sql');
         const sqlContent = fs.readFileSync(sqlPath, 'utf8');
 
         // Extract only the CREATE VIEW statements

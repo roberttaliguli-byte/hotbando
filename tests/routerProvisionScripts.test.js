@@ -3,7 +3,7 @@
 // not mocked) while mocking DB / wireguard / logger / encryption / identity so
 // no external resources are touched.
 
-process.env.ROUTER_REGISTRATION_SECRET = 'test-registration-secret';
+
 process.env.PUBLIC_BASE_URL = 'https://example.test';
 delete process.env.MIKROTIK_API_PASSWORD;
 delete process.env.HOTSPOT_ADMIN_PASSWORD;
@@ -22,7 +22,7 @@ jest.mock('../utils/wireguard', () => ({
     generatePresharedKey: jest.fn(() => 'PSK'),
     getNextAvailableIp: jest.fn(async () => '10.7.0.5'),
     saveRouterWireGuard: jest.fn(),
-    addPeerToServer: jest.fn(async () => ({ success: true })),
+    addPeerToServer: jest.fn(async () => ({ success: true, applied: true })),
     ensureServerKeys: jest.fn(() => ({ publicKey: 'SERVERPUBKEY' })),
     listenPort: 51820,
     networkCidr: '10.7.0.0/16',
@@ -38,53 +38,339 @@ jest.mock('../utils/routerIdentity', () => ({
 
 const routerProvision = require('../utils/routerProvision');
 
-describe('generateBootstrapScript security', () => {
-    const script = routerProvision.generateBootstrapScript();
+function routerOsDelimiterError(source) {
+    const pairs = { ')': '(', '}': '{', ']': '[' };
+    const stack = [];
+    let quoted = false;
+    let escaped = false;
+    let comment = false;
+    for (let index = 0; index < source.length; index++) {
+        const char = source[index];
+        if (comment) {
+            if (char === '\n') comment = false;
+            continue;
+        }
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (char === '\\') escaped = true;
+            else if (char === '"') quoted = false;
+            continue;
+        }
+        if (char === '"') { quoted = true; continue; }
+        if (char === '#') { comment = true; continue; }
+        if ('([{'.includes(char)) stack.push({ char, index });
+        else if (')]}'.includes(char)) {
+            const opening = stack.pop();
+            if (!opening || opening.char !== pairs[char]) return { type: 'unexpected-close', char, index };
+        }
+    }
+    if (quoted) return { type: 'unterminated-string' };
+    if (stack.length) return { type: 'unclosed-delimiter', ...stack[stack.length - 1] };
+    return null;
+}
 
-    test('uses HTTPS with certificate verification and never HTTP fallback', () => {
-        expect(script).toContain('mode=https check-certificate=yes');
-        expect(script).not.toMatch(/mode=http\b/);
-        expect(script).not.toContain('check-certificate=no');
+describe('independent RouterOS enrollment steps', () => {
+    const sessionId = '123e4567-e89b-42d3-a456-426614174000';
+    const prep = routerProvision.generatePreparationScript({ sessionId, preparationToken: 'p'.repeat(43) });
+    const registration = routerProvision.generateRegistrationScript({
+        sessionId, registrationSecret: 's'.repeat(43), expectedSerial: 'ABC-123'
     });
 
-    test('does not send auto_connect (registration must stay pending)', () => {
-        expect(script).not.toContain('auto_connect=1');
+    test('fresh-router preparation initializes trust, Tanzania timezone, and NTP before HTTPS', () => {
+        const trust = prep.indexOf('/certificate settings set builtin-trust-anchors=trusted');
+        const timezone = prep.indexOf('/system clock set time-zone-autodetect=no time-zone-name=Africa/Dar_es_Salaam');
+        const cloudflare = prep.indexOf('/system ntp client servers add address=time.cloudflare.com');
+        const google = prep.indexOf('/system ntp client servers add address=time.google.com');
+        const enableNtp = prep.indexOf('/system ntp client set enabled=yes');
+        const waitForNtp = prep.indexOf(':for hbNtpAttempt from=1 to=180 do=');
+        const fetch = prep.indexOf('/tool fetch');
+        expect(trust).toBeGreaterThan(-1);
+        expect(timezone).toBeGreaterThan(trust);
+        expect(cloudflare).toBeGreaterThan(timezone);
+        expect(google).toBeGreaterThan(cloudflare);
+        expect(enableNtp).toBeGreaterThan(google);
+        expect(waitForNtp).toBeGreaterThan(enableNtp);
+        expect(fetch).toBeGreaterThan(waitForNtp);
+        expect(prep).toContain('/system ntp client get status');
+        expect(prep).toContain('/system ntp client get synced-server');
+        expect(prep).toContain('NTP synchronization timed out after 180 seconds');
+        expect(prep).toContain('[:find $hbClockDate "1970"]');
+        expect(prep).toContain('HOTBANDO INITIALIZATION FAILED; HTTPS enrollment was not attempted');
+        expect(prep).toContain('/api/zero-touch/prepare');
+        expect(prep).toContain('check-certificate=yes');
+        expect(prep).toContain(':onerror hbPrepError in={');
+        expect(prep).not.toContain('hbFetchAttrs');
+        expect(prep).not.toContain(':onerror hbFetchError,');
+        expect(prep).toContain('# HOTBANDO-ERROR-V1');
+        expect(prep).toContain(':put $hbResponse');
+        expect(prep).toContain('[/system routerboard get serial-number]');
+        expect(prep).toContain('routeros_version=');
+        expect(prep).toContain('# HOTBANDO-PREPARATION-VERIFIED-V1');
+        expect(prep).not.toMatch(/\/system scheduler add|\/interface wireguard add|\/ip (firewall|dhcp) /);
+        expect(prep).not.toContain('/import file-name=');
+        expect(prep).not.toContain('s'.repeat(43));
     });
 
-    test('removes a stale download before fetching', () => {
-        const removeIdx = script.indexOf('/file remove [find name="universal-bootstrap.rsc"]');
-        const fetchIdx = script.indexOf('/tool fetch url=$hbRegUrl');
-        expect(removeIdx).toBeGreaterThan(-1);
-        expect(fetchIdx).toBeGreaterThan(-1);
-        expect(removeIdx).toBeLessThan(fetchIdx);
+    test('existing NTP entries are preserved and rerunning preparation cannot add duplicates', () => {
+        expect(prep).toContain('[:len [/system ntp client servers find where address="time.cloudflare.com"]] = 0');
+        expect(prep).toContain('[:len [/system ntp client servers find where address="time.google.com"]] = 0');
+        expect(routerProvision.generatePreparationScript({ sessionId, preparationToken: 'p'.repeat(43) })).toBe(prep);
     });
 
-    test('validates the downloaded size before importing', () => {
-        const sizeIdx = script.indexOf(':if ($fileSize < 100)');
-        const importIdx = script.indexOf('/import file-name="universal-bootstrap.rsc"');
-        expect(sizeIdx).toBeGreaterThan(-1);
-        expect(importIdx).toBeGreaterThan(-1);
-        expect(sizeIdx).toBeLessThan(importIdx);
+    test('preparation keeps physical-serial validation and the authenticated HTTPS exchange after clock sync', () => {
+        expect(prep).toContain('[/system routerboard get serial-number]');
+        expect(prep).toContain('preparation_token=');
+        expect(prep).toContain('# HOTBANDO-PREPARATION-VERIFIED-V1');
+        expect(prep).toContain('mode=https check-certificate=yes');
+        expect(prep.indexOf('/api/zero-touch/prepare')).toBeGreaterThan(prep.indexOf('NTP synchronization timed out after 180 seconds'));
+    });
+
+    test('registration is separately executable and cannot rely on preparation locals', () => {
+        expect(registration).toContain('/api/zero-touch/register');
+        expect(registration).toContain('session_id=123e4567-e89b-42d3-a456-426614174000');
+        expect(registration).toContain('check-certificate=yes');
+        expect(registration.indexOf('/certificate settings set builtin-trust-anchors=trusted')).toBeGreaterThan(-1);
+        expect(registration.indexOf('/certificate settings set builtin-trust-anchors=trusted')).toBeLessThan(registration.indexOf('/tool fetch'));
+        expect(registration).toContain('http-method=post');
+        expect(registration).toContain('secret=ssss');
+        expect(registration).toContain('# HOTBANDO-REGISTRATION-VERIFIED-V1');
+        expect(registration).toContain('/import file-name=$hbResponseFile');
+        expect(registration).not.toContain('HB-MAC');
+        expect(registration).not.toContain('HotBando-Provisioning-v1');
+        expect(registration).not.toContain(':global');
+        expect(registration).not.toContain('Enrollment accepted');
+        expect(prep).not.toContain('hbEnrollmentSecret');
+    });
+
+    test('each script declares its own variables and stops its own execution on errors', () => {
+        expect(prep).toContain('# HOTBANDO PREPARATION V1');
+        expect(registration).toMatch(/^# HOTBANDO REGISTRATION V1/);
+        for (const script of [prep, registration]) {
+            expect(script).toContain(':onerror ');
+            expect(script).toContain('} do={');
+            expect(script).toContain('check-certificate=yes');
+        }
+    });
+
+    test('full provisioning package carries source identity, unique package ID, RouterOS trace and exact body digest', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        process.env.RENDER_GIT_COMMIT = '3b9aef2566dabb559087fab971d6348d1bb5521b';
+        try {
+            const pkg = routerProvision.createProvisioningPackage('# harmless config\n');
+            expect(pkg.body).toContain('# HOTBANDO-PROVISION-V1');
+            expect(pkg.body).toContain('# HOTBANDO-SOURCE-COMMIT: 3b9aef2566dabb559087fab971d6348d1bb5521b');
+            expect(pkg.body).toContain(`# HOTBANDO-PACKAGE-ID: ${pkg.packageId}`);
+            expect(pkg.packageId).toMatch(/^[0-9a-f-]{36}$/i);
+            expect(pkg.body).toContain(`:log info "HB_CONFIG_TRACE source_commit=3b9aef2566dabb559087fab971d6348d1bb5521b package_id=${pkg.packageId}"`);
+            expect(pkg.payloadSha256).toBe(require('crypto').createHash('sha256').update(Buffer.from(pkg.body, 'utf8')).digest('hex'));
+            expect(pkg.payloadBytes).toBe(Buffer.byteLength(pkg.body, 'utf8'));
+            expect(pkg.body).not.toContain('HB-MAC');
+            expect(pkg.body).not.toContain('sha512');
+            expect(routerProvision.generateProvisioningPackage('# harmless config\n')).not.toBe(pkg.body);
+        } finally {
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+        }
+    });
+
+    test('source commit metadata requires a full commit and safely falls back to checked-out Git HEAD', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        const previousGitCommit = process.env.GIT_COMMIT;
+        try {
+            delete process.env.GIT_COMMIT;
+            process.env.RENDER_GIT_COMMIT = 'not-a-commit';
+            expect(routerProvision.getProvisioningSourceCommit()).toMatch(/^[a-f0-9]{40}$/);
+            process.env.RENDER_GIT_COMMIT = 'ABCDEF1';
+            expect(routerProvision.getProvisioningSourceCommit()).toMatch(/^[a-f0-9]{40}$/);
+            process.env.RENDER_GIT_COMMIT = 'ABCDEF1234567890ABCDEF1234567890ABCDEF12';
+            expect(routerProvision.getProvisioningSourceCommit()).toBe('abcdef1234567890abcdef1234567890abcdef12');
+        } finally {
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+            if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
+            else process.env.GIT_COMMIT = previousGitCommit;
+        }
+    });
+
+    test('refuses to deliver a package when neither deployment nor Git provides a full commit', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        const previousGitCommit = process.env.GIT_COMMIT;
+        const execFileSync = jest.spyOn(require('child_process'), 'execFileSync').mockImplementation(() => {
+            throw new Error('Git metadata unavailable');
+        });
+        try {
+            process.env.RENDER_GIT_COMMIT = 'short-sha';
+            delete process.env.GIT_COMMIT;
+            expect(routerProvision.getProvisioningSourceCommit()).toBeNull();
+            expect(() => routerProvision.generateProvisioningPackage('# config')).toThrow(/source commit is unavailable/);
+        } finally {
+            execFileSync.mockRestore();
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+            if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
+            else process.env.GIT_COMMIT = previousGitCommit;
+        }
+    });
+
+    test('RouterOS 7.19 package stays below the safe file-contents limit without changing command line numbers', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        process.env.RENDER_GIT_COMMIT = '3b9aef2566dabb559087fab971d6348d1bb5521b';
+        try {
+            const source = routerProvision.generateProvisionScript({
+                router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+                routerID: 'HB-50497DCD791C7089FD6C7A6FA2AA965239E04DCF', assignedIp: '10.77.0.3',
+                credentials: { heartbeatToken: 'h'.repeat(43), pollToken: 'p'.repeat(43), configMacKey: 'c'.repeat(64) },
+                wireguard: { routerPublicKey: 'LKEifI/SyNGxU+GLUm0ArJlcsSTHHqTcAp9SxnYU0yA=', routerPrivateKey: 'x'.repeat(44), serverPublicKey: 'y'.repeat(44), presharedKey: 'z'.repeat(44) }
+            });
+            const pkg = routerProvision.createProvisioningPackage(source);
+            expect(pkg.payloadBytes).toBeLessThan(58000);
+            expect(pkg.body.split('\n')).toHaveLength(source.split('\n').length + 4);
+            expect(pkg.body).not.toContain('# Radio bridge migration is deliberately delayed');
+            expect(pkg.body).toContain('Radio migration blocked: UDP DNS redirect is not ready');
+            expect(pkg.body).toContain('HB_CONFIG_TRACE');
+        } finally {
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+        }
+    });
+
+    test('rejects payloads that cannot be safely inspected on RouterOS 7.19', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        process.env.RENDER_GIT_COMMIT = '3b9aef2566dabb559087fab971d6348d1bb5521b';
+        try {
+            expect(() => routerProvision.createProvisioningPackage('x'.repeat(58000))).toThrow(/safe \/file get limit/);
+        } finally {
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+        }
     });
 });
 
-describe('generateWaitScript security', () => {
+describe('generateWaitScript secure pending state', () => {
     const script = routerProvision.generateWaitScript({
-        routerID: 'RT-1', routerName: 'Site', assignedIp: '10.7.0.5'
+        routerID: 'RT-1', routerName: 'Site', assignedIp: '10.7.0.5',
+        credentials: { pollToken: 'p'.repeat(43), heartbeatToken: 'h'.repeat(43), configMacKey: 'c'.repeat(64) }
     });
 
-    test('poll and heartbeat fetches verify TLS and never use HTTP', () => {
+    test('uses certificate-verified HTTPS and imports only a TLS-authenticated approved response', () => {
         expect(script).toContain('mode=https check-certificate=yes');
-        expect(script).not.toMatch(/mode=http\b/);
-        expect(script).not.toContain('check-certificate=no');
+        expect(script).toContain('/api/zero-touch/provision/status');
+        expect(script).toContain('# HOTBANDO-PROVISION-READY-V1');
+        expect(script).toContain(':typeof $hbReadyPosition');
+        expect(script).not.toContain('HB-MAC');
+        expect(script).not.toContain('HotBando-Provisioning-v1');
+        expect(script).not.toContain('configMacKey');
+        expect(script).not.toContain('hbPackage [/file get');
+        expect(script).toContain('idle-timeout=30s');
+        expect(script).not.toContain('hbConfigFetchAttrs');
+        expect(script).toContain('HotBando status ERROR bytes=');
+        expect(script).toContain('HotBando package response bytes=');
+        expect(script).toContain('HotBando package state changed to PENDING');
+        expect(script).toContain('requesting one host-confirmed package attempt');
+        expect(script).toContain('HotBando package ERROR bytes=');
+        expect(script).toContain('HotBando package state changed to CONFIGURED');
+        expect(script).toContain('[:find $hbStatus "\\n"');
+        expect(script).not.toContain('[:find $hbStatus "\n"');
     });
 
-    test('removes the temp file before fetching so a stale file is never imported', () => {
-        const removeIdx = script.indexOf('/file remove $tmp');
-        const fetchIdx = script.indexOf('/tool fetch url=$hbPollUrl');
-        expect(removeIdx).toBeGreaterThan(-1);
-        expect(fetchIdx).toBeGreaterThan(-1);
-        expect(removeIdx).toBeLessThan(fetchIdx);
+    test('refuses unrelated or duplicate named schedulers and never imports a pending marker', () => {
+        expect(script).toContain('Duplicate HotBando poll schedulers; left unchanged');
+        expect(script).toContain('not verified as HotBando-owned; left unchanged');
+        expect(script).toContain('[:find $hbStatus "# HOTBANDO-PROVISION-READY-V1"]');
+        expect(script).toContain('# HOTBANDO-PENDING-ROUTER-V1');
+        expect(script).not.toContain('/interface wireguard remove');
+        expect(script).not.toContain('/system scheduler remove [find name="hotbando-poll"]');
+    });
+
+    test('logs RouterOS fetch, package, import, and heartbeat failures with actionable details', () => {
+        expect(script).toContain(':onerror hbStatusError in={');
+        expect(script).toContain('HotBando status fetch failed: ');
+        expect(script).toContain(':onerror hbConfigFetchError in={');
+        expect(script).toContain('HotBando package fetch failed: ');
+        expect(script).not.toContain('hbStatusAttrs');
+        expect(script).not.toContain('hbConfigFetchAttrs');
+        expect(script).toContain('[:find $hbPackageText "# HOTBANDO-PROVISION-V1"]');
+        expect(script).toContain(':onerror hbImportError in={ /import file-name=$hbPackageFile }');
+        expect(script).toContain('"HotBando approved config import failed: " . $hbImportError');
+        expect(script).toContain(':onerror hbHeartbeatError in={');
+        expect(script).toContain('"HotBando heartbeat request failed: " . $hbHeartbeatError');
+        expect(script).not.toContain('HotBando approved config import failed"');
+        expect(script).not.toContain('HotBando heartbeat failed"');
+    });
+
+    test('retains retry polling after configuration delivery until server confirms the WireGuard handshake', () => {
+        expect(script).toContain('# HOTBANDO-CONFIGURED-V1');
+        expect(script).toContain('HotBando provisioning confirmed by server; retry poller stopped');
+        expect(script).toContain('# HOTBANDO-CONFIG-APPLIED-V1');
+        expect(script).toContain('HotBando configuration already applied; waiting for server handshake verification');
+    });
+});
+
+describe('authenticated poller credential replacement', () => {
+    const script = routerProvision.generatePollerRefreshScript({
+        routerID: 'HB-ROTATE-1', routerName: 'Existing site', assignedIp: '10.77.0.3',
+        credentials: { pollToken: 'p'.repeat(43), heartbeatToken: 'h'.repeat(43), managementToken: 'm'.repeat(43), configMacKey: 'c'.repeat(64) }
+    });
+
+    test('verifies staging, enables only the poll candidate, and retires old schedulers only after poller activation', () => {
+        const verify = script.indexOf('/api/zero-touch/poller-refresh/verify');
+        const enablePoll = script.indexOf('/system scheduler enable numbers=$hbCandidatePoll');
+        const pollScheduler = script.indexOf('/system scheduler add name="hotbando-poll-next"');
+        const heartbeatScheduler = script.indexOf('/system scheduler add name="hotbando-heartbeat-next"');
+        const activate = script.indexOf('/api/zero-touch/poller-refresh/activate');
+        const activationSuccess = script.indexOf(':if (([:typeof $hbActivated] != "nil") and ($hbActivated = 0))');
+        const retire = script.indexOf('/system scheduler remove numbers=$hbLegacyPoll', activationSuccess);
+        const enableHeartbeat = script.indexOf('/system scheduler enable numbers=$hbRefreshHeartbeat', activationSuccess);
+        expect(script).toContain('name="hotbando-poll-next" interval=2m start-time=startup disabled=yes');
+        expect(script).toContain('name="hotbando-heartbeat-next" interval=2m start-time=startup disabled=yes');
+        expect(verify).toBeGreaterThan(-1);
+        expect(enablePoll).toBeGreaterThan(verify);
+        expect(pollScheduler).toBeGreaterThan(-1);
+        expect(activate).toBeGreaterThan(pollScheduler);
+        expect(activate).toBeLessThan(heartbeatScheduler);
+        expect(retire).toBeGreaterThan(activate);
+        expect(enableHeartbeat).toBeGreaterThan(retire);
+        expect(script.slice(heartbeatScheduler)).not.toContain('/api/zero-touch/poller-refresh/activate');
+        expect(script).toContain(':local hbRefreshPoller [/system scheduler find where comment="HotBando poll refresh v1"]');
+        expect(script).toContain('/system scheduler set $hbRefreshPoll comment="HotBando poll v3"');
+        expect(script).toContain('/system scheduler set $hbRefreshHeartbeat comment="HotBando heartbeat v3"');
+        expect(script).not.toContain('/system scheduler enable numbers=$hbCandidateHeartbeat');
+        expect(script).toContain('# HOTBANDO-REFRESH-VERIFIED-V1');
+        expect(script).toContain('# HOTBANDO-REFRESH-ACTIVATED-V1');
+    });
+
+    test('only the replacement poll scheduler calls activation; heartbeat never races staged credential promotion', () => {
+        const packaged = routerProvision.createProvisioningPackage(script).body;
+        expect(packaged.match(/\/api\/zero-touch\/poller-refresh\/activate/g)).toHaveLength(1);
+        const activationPreludeEnd = packaged.indexOf(':local hbRouterId', packaged.indexOf('# HOTBANDO-REFRESH-ACTIVATED-V1'));
+        expect(activationPreludeEnd).toBeGreaterThan(-1);
+        expect(packaged).toContain('HotBando replacement poller activated; previous schedulers retired');
+        expect(packaged).toContain(':if ([:len $hbRefreshPoller] = 1) do={');
+        expect(packaged).toContain('HotBando activation rejected error_id=');
+        expect(packaged).toContain('error_code=" . $hbActivationErrorCode . " request_id=" . $hbActivationRequestId');
+        expect(packaged).toContain(':put "HotBando poller refresh staged; existing schedulers remain until the replacement poller confirms activation."');
+    });
+
+    test('complete packaged RouterOS script is delimiter-balanced and both embedded scheduler events remain complete', () => {
+        const packaged = routerProvision.createProvisioningPackage(script).body;
+        expect(routerOsDelimiterError(packaged)).toBeNull();
+        expect(packaged).toContain(':if (!$hbStatusHandled and ((([:typeof $hbReadyPosition] != "nil") and ($hbReadyPosition = 0)) or (([:typeof $hbPendingPosition] != "nil") and ($hbPendingPosition = 0)))) do={');
+        expect(packaged.match(/\/api\/zero-touch\/poller-refresh\/activate/g)).toHaveLength(1);
+        expect(packaged).toContain('/api/zero-touch/heartbeat');
+        expect(packaged).toContain('/api/zero-touch/provision/status');
+        expect(packaged).toContain('name="hotbando-poll-next" interval=2m start-time=startup disabled=yes');
+        expect(packaged).toContain('name="hotbando-heartbeat-next" interval=2m start-time=startup disabled=yes');
+    });
+
+    test('is retry-safe and refuses duplicate or operator-owned scheduler conflicts without exposing secrets in logs', () => {
+        expect(script).toContain('Duplicate candidate poll schedulers; left unchanged');
+        expect(script).toContain('Candidate heartbeat scheduler ownership conflict; left unchanged');
+        expect(script).toContain('HotBando poller activation retry failed: ');
+        expect(script).toContain('HotBando replacement poller activated; previous schedulers retired');
+        expect(script).toMatch(/:if \(\(\[:len \$hbRefreshPoll\] = 1\) and \(\[:len \$hbRefreshHeartbeat\] = 1\)\) do=\{[\s\S]*?system scheduler remove numbers=\$hbLegacyPoll/);
+        expect(script.match(/\/api\/zero-touch\/poller-refresh\/activate/g)).toHaveLength(1);
+        expect(script).not.toContain('hbPollToken . $');
+        expect(script).not.toContain(':log info $hbPollToken');
     });
 });
 
@@ -93,12 +379,19 @@ describe('generateProvisionScript secret handling', () => {
         router: { router_name: 'Site A', ssid: 'HotBando-Free-WiFi' },
         routerID: 'RT-1',
         assignedIp: '10.7.0.5',
+        credentials: { heartbeatToken: 'h'.repeat(43) },
         wireguard: {
             routerPublicKey: 'PUB',
             routerPrivateKey: 'PRIV',
             serverPublicKey: 'SERVERPUBKEY',
             presharedKey: 'PSK'
         }
+    });
+
+    test('enables built-in CA trust before any provisioning HTTPS request', () => {
+        const trustCommand = '/certificate settings set builtin-trust-anchors=trusted';
+        expect(script.indexOf(trustCommand)).toBeGreaterThan(-1);
+        expect(script.indexOf(trustCommand)).toBeLessThan(script.indexOf('/tool fetch'));
     });
 
     test('never embeds a hardcoded API password', () => {
@@ -112,12 +405,405 @@ describe('generateProvisionScript secret handling', () => {
         expect(script).not.toMatch(/\/ip hotspot user add name="admin"/);
     });
 
+    test('sends customers to the configured public app domain for the portal', () => {
+        expect(script).toContain('https://example.test/hotspot?router_id=RT-1');
+        expect(script).toContain('dst-host="example.test"');
+        expect(script).not.toContain('hotbandowifi.online/hotspot');
+    });
+
     test('refuses provisioning before changes if no WAN default route is configured', () => {
         const guard = script.indexOf('HotBando setup requires an existing WAN/default route');
         const systemChanges = script.indexOf('/system identity set');
         expect(guard).toBeGreaterThan(-1);
         expect(systemChanges).toBeGreaterThan(-1);
         expect(guard).toBeLessThan(systemChanges);
-        expect(script).toContain('/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes');
+        expect(script).toContain(':foreach hbDefaultRoute in=$hbDefaultRoutes do={');
+        expect(script).toContain('[/ip route get $hbDefaultRoute active] = true');
+        expect(script).toContain('[/ip route get $hbDefaultRoute disabled] = false');
+    });
+
+    test('requires RouterOS 7 before configuration because the workflow depends on WireGuard', () => {
+        const guard = script.indexOf('requires RouterOS 7 or newer');
+        const firstMutation = script.indexOf('/system identity set');
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(firstMutation);
+    });
+
+    test('uses name-based legacy bridge migration for the verified RB2011UiAS-2HnD target', () => {
+        const rb2011Script = routerProvision.generateProvisionScript({
+            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+            routerID: 'HB-TEST', assignedIp: '10.77.0.3',
+            credentials: { heartbeatToken: 'h'.repeat(43) },
+            wireguard: {
+                routerPublicKey: 'ROUTERPUB', routerPrivateKey: 'ROUTERPRIV',
+                serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK'
+            }
+        });
+        expect(rb2011Script).toContain('/interface wireless set $w ssid="HotBando-Free-WiFi"');
+        expect(rb2011Script).toContain('/interface wireless get $w name');
+        expect(rb2011Script).toContain('/interface bridge port find where interface=$hbRadioName');
+        expect(rb2011Script).toContain('/interface bridge port add bridge="bridge-hotbando" interface=$hbRadioName comment="HotBando wireless port"');
+        expect(rb2011Script).toContain('/interface bridge port set $hbRadioPort bridge="bridge-hotbando" comment="HotBando wireless port"');
+        expect(rb2011Script).toContain('$hbPortBridge = "bridge" and $hbPortComment = "defconf"');
+        expect(rb2011Script).not.toContain('/interface bridge port find where interface=$w');
+        expect(rb2011Script).not.toContain('/interface bridge port add bridge="bridge-hotbando" interface=$w');
+        expect(rb2011Script).toContain('bridge migration failed: " . $hbRadioBridgeMoveError');
+        expect(rb2011Script).toContain('Radio migration blocked: owned bridge is not ready; wlan ports were not moved');
+        expect(rb2011Script).toContain('HotBando provisioning readiness failed after wireless migration');
+        expect(rb2011Script).toContain('bridge rollback failed for migrated radio');
+        expect(rb2011Script).toContain('bridge rollback failed for added radio');
+        expect(rb2011Script).toContain('HotBando Wi-Fi package is not installed; skipped its bridge preflight');
+        expect(rb2011Script).not.toContain('/interface wifi set');
+        expect(rb2011Script).not.toContain('configuration.ssid=');
+        expect(rb2011Script).toContain('/ip hotspot profile add name="hotbando-profile"');
+        expect(rb2011Script).not.toMatch(/\/ip hotspot profile (?:add|set)[^\n]*\bcomment=/);
+        expect(rb2011Script).toContain('hotbando-profile exists without the matching HotBando server; left unchanged');
+        expect(rb2011Script).not.toMatch(/\/ip hotspot (?:add|set)[^\n]*\bcomment=/);
+        expect(rb2011Script).toContain('hotbando-server name exists with conflicting interface, pool, or profile; left unchanged');
+        expect(rb2011Script).not.toMatch(/\/ip hotspot user profile (?:add|set)[^\n]*\bcomment=/);
+        expect(rb2011Script).toContain('hotbando-free conflicts while assigned to users; left unchanged');
+        const hotspotProfileCommands = rb2011Script.split('\n').filter((line) => line.includes('/ip hotspot profile'));
+        expect(hotspotProfileCommands.length).toBeGreaterThan(3);
+        expect(hotspotProfileCommands.every((line) => line.length < 200)).toBe(true);
+        const hotspotUserProfileCommands = rb2011Script.split('\n').filter((line) => line.includes('/ip hotspot user profile'));
+        expect(hotspotUserProfileCommands.every((line) => line.length < 200)).toBe(true);
+    });
+
+    test('preflights conflicting router resources before the first mutation', () => {
+        const preflight = script.indexOf('Preflight conflicts before the first configuration change');
+        const firstMutation = script.indexOf('/system identity set');
+        expect(preflight).toBeGreaterThan(-1);
+        expect(firstMutation).toBeGreaterThan(preflight);
+        expect(script).toContain('Wireless interface bridge ownership conflict:');
+        expect(script).toContain('legacy wireless bridge inspection failed: " . $hbLegacyBridgeInspectionError');
+        expect(script).toContain('wifi bridge inspection failed: " . $hbWifiBridgeInspectionError');
+        expect(script).toContain('[:find $hbLegacyBridgeInspectionError "bad command name"]');
+        expect(script).toContain('[:find $hbWifiBridgeInspectionError "bad command name"]');
+        expect(script).toContain('HotBando legacy wireless package is not installed; skipped its bridge preflight');
+        expect(script).toContain('HotBando Wi-Fi package is not installed; skipped its bridge preflight');
+        expect(script).toContain('HotBando Wi-Fi radio enumeration failed: " . $hbWifiRadioEnumerationError');
+        expect(script).toContain('bridge-hotbando has an address not owned by HotBando');
+        expect(script).toContain('hotbando-pool exists without verified HotBando ownership');
+    });
+
+    test('closes RouterOS 7.19 bridge preflight blocks before error handlers', () => {
+        const rb2011Script = routerProvision.generateProvisionScript({
+            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+            routerID: 'HB-TEST', assignedIp: '10.77.0.3',
+            credentials: { heartbeatToken: 'h'.repeat(43) },
+            wireguard: {
+                routerPublicKey: 'ROUTERPUB', routerPrivateKey: 'ROUTERPRIV',
+                serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK'
+            }
+        });
+        expect(rb2011Script).toContain(':onerror hbLegacyBridgeInspectionError in={\n:foreach w in=[/interface wireless find] do={');
+        expect(rb2011Script).toContain(':onerror hbWifiBridgeInspectionError in={\n:foreach w in=[/interface wifi find] do={');
+        expect(rb2011Script).toContain('  }\n  }\n} do={\n  :if ([:typeof [:find $hbLegacyBridgeInspectionError');
+        expect(rb2011Script).toContain('  }\n  }\n} do={\n  :if ([:typeof [:find $hbWifiBridgeInspectionError');
+    });
+
+    test('does not detach customer bridge ports or broadly remove router resources', () => {
+        expect(script).not.toContain('/interface bridge port remove [find interface=$w]');
+        expect(script).toContain('only when its bridge-port comment is exactly "defconf"');
+        expect(script).toContain('Ethernet/LAN\n# ports remain in place');
+        expect(script).not.toContain('/ip address remove [find interface=$hotspotIface]');
+        expect(script).not.toContain('/ip dhcp-server remove [find interface=$hotspotIface');
+        expect(script).toContain('comment="HotBando wireless port"');
+        expect(script).not.toContain('/interface bridge port remove $hbDefaultBridgePort');
+        expect(script).toContain('comment="HotBando hotspot gateway"');
+        expect(script).toContain('hotbando-profile is shared with another hotspot server');
+        expect(script).toContain('hotbando-pool is shared with another DHCP server');
+    });
+
+    test('firewall cleanup preserves dynamic HotBando DNS rules', () => {
+        expect(script).toContain('/ip firewall filter remove [find comment=\"HotBando DNS\" and dynamic=no]');
+        expect(script).not.toContain('/ip firewall filter remove [find comment=\"HotBando DNS\"]');
+    });
+
+    test('emits non-secret markers before cleanup steps for field diagnosis', () => {
+        expect(script).toContain('HB_PROVISION_DIAG cleanup-trace-v1');
+        expect(script).toContain(':log info "HB_PROVISION_REMOVE dns-static HotBando-captive"');
+        expect(script).toContain(':log info "HB_PROVISION_REMOVE walled-garden-ip HotBando-DNS"');
+        expect(script).toContain(':log info "HB_PROVISION_REMOVE scheduler HotBando-watchdog"');
+    });
+
+    test('walled-garden retries remove only static HotBando entries', () => {
+        const hostnameCleanup = script.split('\n').filter((line) => line.startsWith('/ip hotspot walled-garden remove [find'));
+        expect(hostnameCleanup).toHaveLength(8);
+        expect(hostnameCleanup.every((line) => line.includes('and dynamic=no'))).toBe(true);
+    });
+
+    test('quotes CIDR filters so existing DHCP networks are found instead of re-added', () => {
+        expect(script).toContain('/ip dhcp-server network find where address=\"10.5.50.0/24\"');
+        expect(script).toContain('and src-address=\"10.5.50.0/24\" and action=\"masquerade\"');
+        expect(script).not.toContain('/ip dhcp-server network find where address=10.5.50.0/24');
+    });
+
+    test('only normalizes mismatched HotBando user profiles when no users depend on them', () => {
+        for (const [profile, token] of [['free', 'hotbando-free'], ['paid', 'hotbando-paid'], ['vip', 'hotbando-vip']]) {
+            expect(script).toContain(`/ip hotspot user find where profile=\"${token}\"`);
+            expect(script).toContain(`${token} conflicts while assigned to users; left unchanged`);
+        }
+        const firstMutation = script.indexOf('/system identity set');
+        const profileValidation = script.indexOf('hotbando-free conflicts while assigned to users');
+        const profileConfiguration = script.indexOf('/ip hotspot user profile set $hbFreeProfile rate-limit=');
+        expect(profileValidation).toBeGreaterThan(-1);
+        expect(profileValidation).toBeLessThan(firstMutation);
+        expect(profileConfiguration).toBeGreaterThan(firstMutation);
+    });
+
+    test('reconciles only the HotBando WireGuard peer and does not replace the interface', () => {
+        expect(script).not.toContain('/interface wireguard remove [find name="wg-hotbando"]');
+        expect(script).not.toContain('/interface wireguard peers remove [find interface="wg-hotbando"]');
+        expect(script).toContain('find where interface="wg-hotbando" and public-key="SERVERPUBKEY"');
+        expect(script).toContain('comment="HotBando WG peer"');
+    });
+
+    test('preserves existing API and DNS allow-lists instead of replacing them', () => {
+        expect(script).not.toContain('address=10.7.0.0/16');
+        expect(script).toContain('address=($hbApiAddresses . ",10.7.0.0/16")');
+        expect(script).toContain('servers=($hbDnsServers . ",8.8.8.8")');
+        expect(script).not.toContain('/ip service set winbox');
+    });
+
+    test('scopes radius operations to the HotBando-owned entry', () => {
+        expect(script).toContain('find where comment="HotBando FreeRADIUS"');
+        expect(script).not.toContain('/radius remove [find comment~"HotBando"]');
+        expect(script).not.toContain('/radius set [find service=hotspot]');
+    });
+
+    test.each([
+        ['incoming disabled on 3799', 'accept: no; port: 3799'],
+        ['incoming enabled on 3799', 'accept: yes; port: 3799'],
+        ['incoming configured on 1700', 'accept: no; port: 1700'],
+        ['incoming settings left at RouterOS defaults', 'accept: no; port: 1700']
+    ])('does not depend on or modify RADIUS incoming settings (%s)', (_label, _routerState) => {
+        // The generator deliberately has no incoming-RADIUS state input: ordinary
+        // HotSpot provisioning must preserve whatever an operator configured.
+        const generated = routerProvision.generateProvisionScript({
+            router: { router_name: 'Site', model: 'RB2011UiAS-2HnD' },
+            routerID: 'RT-RADIUS', assignedIp: '10.7.0.8',
+            credentials: { heartbeatToken: 'h'.repeat(43) },
+            wireguard: {
+                routerPublicKey: 'PUB-RADIUS', routerPrivateKey: 'PRIV-RADIUS',
+                serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK-RADIUS'
+            }
+        });
+        expect(generated).not.toMatch(/^\s*\/radius incoming\b/im);
+        expect(generated).not.toContain('RADIUS incoming is configured on a non-HotBando port');
+        expect(generated).toContain('authentication-port=1812 accounting-port=1813');
+    });
+
+    test('creates or updates one HotBando RADIUS client entry without touching operator entries', () => {
+        const lookup = script.indexOf(':local hbRadius [/radius find where comment="HotBando FreeRADIUS"]');
+        const add = script.indexOf('/radius add address=');
+        const update = script.indexOf('/radius set $hbRadius address=');
+        expect(lookup).toBeGreaterThan(-1);
+        expect(script).toContain(':if ([:len $hbRadius] = 0) do={');
+        expect(add).toBeGreaterThan(lookup);
+        expect(update).toBeGreaterThan(add);
+        expect(script).toContain('Multiple HotBando RADIUS entries exist');
+        expect(script).not.toMatch(/\/radius\s+remove\b/i);
+        expect(script).not.toMatch(/\/radius\s+set\s+\[find\s+service=/i);
+    });
+
+    test('keeps mandatory authentication/accounting distinct from unsupported incoming CoA', () => {
+        expect(script).toContain('service=hotspot authentication-port=1812 accounting-port=1813');
+        expect(script).toContain('does not send');
+        expect(script).toContain('preserve the operator\'s');
+        expect(script).toContain('independent /radius incoming accept and port settings.');
+        expect(script).not.toContain('/radius incoming set accept=yes');
+    });
+
+    test('checks provisioning readiness before migration and post-checks before completion', () => {
+        const readiness = script.indexOf('Radio migration blocked: owned bridge is not ready; wlan ports were not moved');
+        const firstPortMutation = script.indexOf('/interface bridge port set $hbRadioPort');
+        const finalReadiness = script.indexOf('HotBando post-check: DHCP server missing, disabled, or conflicting');
+        const rollback = script.indexOf('HotBando provisioning readiness failed after wireless migration');
+        const marker = script.indexOf('/file add name="hotbando-config-applied.txt"');
+        expect(readiness).toBeGreaterThan(-1);
+        expect(readiness).toBeLessThan(firstPortMutation);
+        expect(finalReadiness).toBeGreaterThan(firstPortMutation);
+        expect(rollback).toBeGreaterThan(finalReadiness);
+        expect(marker).toBeGreaterThan(rollback);
+        expect(script.indexOf('HotBando radio settings failed')).toBeLessThan(firstPortMutation);
+        expect(script.indexOf('HotBando DHCP network')).toBeLessThan(firstPortMutation);
+        expect(script.indexOf('HotBando FreeRADIUS')).toBeLessThan(firstPortMutation);
+        expect(script.indexOf('Radio migration blocked: HotBando RADIUS client is not ready')).toBeLessThan(firstPortMutation);
+        expect(script).toContain('hbMovedRadios');
+        expect(script).toContain('hbAddedRadios');
+        expect(script).toContain('bridge="bridge" comment="defconf"');
+        expect(script).toContain('/interface bridge port remove $hbRollbackPort');
+        expect(script).not.toContain('/interface bridge port remove [find');
+    });
+
+    test('UDP DNS readiness matches one enabled, valid static redirect and distinguishes TCP', () => {
+        const udp = {
+            comment: 'HotBando dns', chain: 'dstnat', protocol: 'udp', 'dst-port': '53',
+            'in-interface': 'bridge-hotbando', action: 'redirect', 'to-ports': '53',
+            disabled: 'no', dynamic: 'no', invalid: 'no'
+        };
+        expect(routerProvision.isHotspotDnsUdpRedirectReady(udp)).toBe(true);
+        for (const [property, value] of [
+            ['protocol', 'tcp'],
+            ['in-interface', 'bridge'],
+            ['dst-port', '5353'],
+            ['action', 'accept'],
+            ['disabled', 'yes'],
+            ['invalid', 'yes'],
+            ['dynamic', 'yes'],
+            ['to-ports', '5353']
+        ]) {
+            expect(routerProvision.isHotspotDnsUdpRedirectReady({ ...udp, [property]: value })).toBe(false);
+        }
+        expect(routerProvision.isHotspotDnsUdpRedirectReady({ ...udp, protocol: 'tcp' })).toBe(false);
+
+        const exactMatches = [udp, { ...udp, protocol: 'tcp' }].filter((rule) =>
+            routerProvision.isHotspotDnsUdpRedirectReady(rule)
+        );
+        expect(exactMatches).toHaveLength(1);
+        expect([udp, { ...udp }].filter((rule) =>
+            routerProvision.isHotspotDnsUdpRedirectReady(rule)
+        )).toHaveLength(2); // Caller must keep migration blocked on ambiguity.
+
+        expect(script).toContain('comment="HotBando dns" and chain="dstnat" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no');
+        expect(script).toContain(':local hbReadyDnsUdp [/ip firewall nat find where comment="HotBando dns" and chain="dstnat" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no]');
+        expect(script).toContain('static_valid=');
+        expect(script).toContain(':local hbReadyDnsUdpEnabled false');
+        expect(script).toContain('[/ip firewall nat get $hbReadyDnsUdpId disabled]');
+        expect(script).toContain(':if ($hbDnsUdpDisabled = false) do={ :set hbReadyDnsUdpEnabled true }');
+        expect(script).toContain(':local hbReadyDnsUdpCount [:len $hbReadyDnsUdp]');
+        expect(script).toContain(':if ($hbReadyDnsUdpCount = 1 and $hbReadyDnsUdpEnabled = true) do={ :set hbReadyDnsUdpGuardPass true }');
+        expect(script).toContain(':if ($hbReadyDnsUdpGuardPass != true) do={');
+        expect(script).toContain('HB DNS GUARD UDP matches=');
+        expect(script).toContain('disabled_type=" . [:typeof $hbDnsUdpDisabled]');
+        expect(script).toContain('HB DNS DIAG UDP chain=');
+        expect(script).toContain('Radio migration blocked: UDP DNS redirect is not ready; wlan ports were not moved');
+    });
+
+    test('RouterOS 7.19 readiness predicates quote protocol and other enum/string values', () => {
+        const predicates = script.split('\n').filter((line) =>
+            line.includes('find where') && /protocol=/.test(line)
+        );
+        expect(predicates.length).toBeGreaterThanOrEqual(6);
+        expect(predicates.every((line) => /protocol="(?:udp|tcp)"/.test(line))).toBe(true);
+        expect(predicates.every((line) => !/\b(?:chain|action|dst-port|to-ports)=[^"\s]+/.test(line))).toBe(true);
+
+        expect(script).toContain('comment="HotBando dns" and chain="dstnat" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no');
+        expect(script).toContain('comment="HotBando dns" and chain="dstnat" and protocol="tcp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no');
+        expect(script).not.toContain('protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and disabled=no');
+        expect(script).toContain('[/ip firewall nat get $hbReadyDnsTcpId disabled]');
+        expect(script).toContain('[/ip firewall nat get $hbFinalDnsUdpId disabled]');
+        expect(script).toContain('[/ip firewall nat get $hbFinalDnsTcpId disabled]');
+        expect(script).toContain('comment="HotBando DNS" and chain="input" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="accept"');
+        expect(script).toContain('comment="HotBando DNS" and chain="input" and protocol="tcp" and dst-port="53" and in-interface="bridge-hotbando" and action="accept"');
+        const radiusPredicate = script.split('\n').find((line) => line.includes(':local hbReadyRadius'));
+        expect(radiusPredicate).toBeDefined();
+        expect(
+            radiusPredicate.includes('service="hotspot"') ||
+            radiusPredicate.includes('service=\\"hotspot\\"')
+        ).toBe(true);
+    });
+
+    test('UDP DNS failure emits read-only candidate fields and progressively narrowed RouterOS predicates', () => {
+        const successfulManualPredicate = 'comment="HotBando dns" and chain="dstnat" and action="redirect" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and to-ports="53"';
+        const diagnosticPredicates = [
+            `:local hbDiagUdpManual [/ip firewall nat find where ${successfulManualPredicate}]`,
+            `:local hbDiagUdpManualStatic [/ip firewall nat find where ${successfulManualPredicate} and dynamic=no]`,
+            `:local hbDiagUdpManualValid [/ip firewall nat find where ${successfulManualPredicate} and invalid=no]`,
+            `:local hbDiagUdpManualStaticValid [/ip firewall nat find where ${successfulManualPredicate} and dynamic=no and invalid=no]`
+        ];
+        const failureBlockStart = script.indexOf(':if ($hbReadyDnsUdpGuardPass != true) do={');
+        const failureBlockEnd = script.indexOf('Radio migration blocked: UDP DNS redirect is not ready; wlan ports were not moved', failureBlockStart);
+        const failureBlock = script.slice(failureBlockStart, failureBlockEnd);
+
+        expect(failureBlockStart).toBeGreaterThan(-1);
+        expect(failureBlockEnd).toBeGreaterThan(failureBlockStart);
+        for (const predicate of diagnosticPredicates) expect(failureBlock).toContain(predicate);
+        expect(failureBlock).toContain(':local hbDiagUdpStatic [/ip firewall nat find where comment="HotBando dns" and protocol="udp" and dynamic=no]');
+        expect(failureBlock).toContain(':local hbDiagUdpValid [/ip firewall nat find where comment="HotBando dns" and protocol="udp" and invalid=no]');
+        expect(failureBlock).toContain(':local hbDiagUdpStaticValid [/ip firewall nat find where comment="HotBando dns" and protocol="udp" and dynamic=no and invalid=no]');
+        for (const field of ['comment', 'protocol', 'chain', 'dst-port', 'in-interface', 'action', 'to-ports', 'dynamic', 'invalid', 'disabled']) {
+            expect(failureBlock).toContain(`[/ip firewall nat get $hbDnsUdpCandidate ${field}]`);
+        }
+        expect(failureBlock).toContain('HB DNS DIAG UDP manual_static=');
+        expect(failureBlock).toContain('" manual_valid=" . [:len $hbDiagUdpManualValid]');
+        expect(failureBlock).toContain('" manual_static_valid=" . [:len $hbDiagUdpManualStaticValid]');
+        expect(failureBlock).not.toMatch(/\/ip firewall nat (?:add|set|remove)\b/);
+        expect(failureBlock.indexOf(':log error ("HB DNS DIAG UDP counts')).toBeLessThan(failureBlock.indexOf(':error'));
+        expect(failureBlock.indexOf(':foreach hbDnsUdpCandidate')).toBeLessThan(failureBlock.indexOf(':error'));
+    });
+
+    test('actual UDP guard logs and evaluates the same generated result set and enforces all checks', () => {
+        const matchedRule = ':local hbReadyDnsUdp [/ip firewall nat find where comment="HotBando dns" and chain="dstnat" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no]';
+        const declaration = script.indexOf(matchedRule);
+        const enabledLoop = script.indexOf(':foreach hbReadyDnsUdpId in=$hbReadyDnsUdp do={', declaration);
+        const count = script.indexOf(':local hbReadyDnsUdpCount [:len $hbReadyDnsUdp]', enabledLoop);
+        const passLog = script.indexOf('HB DNS GUARD UDP matches=', count);
+        const perMatchDisabledLog = script.indexOf('HB DNS GUARD UDP id=', passLog);
+        const actualGuard = script.indexOf(':if ($hbReadyDnsUdpGuardPass != true) do={', perMatchDisabledLog);
+        const failure = script.indexOf('Radio migration blocked: UDP DNS redirect is not ready; wlan ports were not moved', actualGuard);
+
+        expect(declaration).toBeGreaterThan(-1);
+        expect(enabledLoop).toBeGreaterThan(declaration);
+        expect(script.slice(enabledLoop, count)).toContain('[/ip firewall nat get $hbReadyDnsUdpId disabled]');
+        expect(script.slice(enabledLoop, count)).toContain(':set hbReadyDnsUdpEnabled true');
+        expect(count).toBeGreaterThan(enabledLoop);
+        expect(script.slice(count, actualGuard)).toContain('[:len $hbReadyDnsUdp]');
+        expect(script.slice(count, actualGuard)).toContain('$hbReadyDnsUdpEnabled');
+        expect(script.slice(count, actualGuard)).toContain('[:typeof $hbDnsUdpDisabled]');
+        expect(actualGuard).toBeGreaterThan(perMatchDisabledLog);
+        expect(failure).toBeGreaterThan(actualGuard);
+        expect(script.slice(actualGuard, failure)).toContain('$hbReadyDnsUdpGuardPass != true');
+        expect(script.slice(declaration, failure)).toContain('dynamic=no and invalid=no');
+    });
+
+    test('repeated DNS rule reconciliation removes only static owned rules and leaves migration guarded', () => {
+        const cleanup = script.indexOf('/ip firewall nat remove [find comment="HotBando dns" and dynamic=no]');
+        const udpAdd = script.indexOf('/ip firewall nat add chain=dstnat protocol=udp dst-port=53');
+        const tcpAdd = script.indexOf('/ip firewall nat add chain=dstnat protocol=tcp dst-port=53');
+        const readiness = script.indexOf('Radio migration blocked: UDP DNS redirect is not ready; wlan ports were not moved');
+        const wlanMove = script.indexOf('/interface bridge port set $hbRadioPort');
+        expect(cleanup).toBeGreaterThan(-1);
+        expect(script).not.toContain('/ip firewall nat remove [find comment="HotBando dns"]');
+        expect(udpAdd).toBeGreaterThan(cleanup);
+        expect(tcpAdd).toBeGreaterThan(udpAdd);
+        expect(readiness).toBeGreaterThan(tcpAdd);
+        expect(wlanMove).toBeGreaterThan(readiness);
+    });
+
+    test('keeps migration commands within a conservative RouterOS import line size', () => {
+        const start = script.indexOf('# Radio bridge migration is deliberately delayed');
+        const end = script.indexOf('/system scheduler remove [find name="hotbando-watchdog"', start);
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        const migrationLines = script.slice(start, end).split('\n');
+        const oversized = migrationLines.map((line, index) => ({ line: index + 1, length: line.length })).filter((entry) => entry.length > 250);
+        expect(oversized).toEqual([]);
+    });
+
+    test('only reports the config script complete after required commands and requests handshake verification', () => {
+        expect(script).toContain('&setup_complete=1');
+        expect(script).toContain('server will mark online after a fresh WireGuard handshake');
+        expect(script).not.toContain('HotBando router provisioned successfully!');
+        expect(script).toContain('/file add name="hotbando-config-applied.txt" contents="# HOTBANDO-CONFIG-APPLIED-V1"');
+        expect(script).not.toContain('/system scheduler remove [find name="hotbando-poll" comment="HotBando poll v3"]');
+        expect(script.indexOf('HotBando radio provisioning failed')).toBeLessThan(script.indexOf('hotbando-config-applied.txt" contents='));
+    });
+
+    test('escapes RouterOS variable interpolation and rejects control characters', () => {
+        const safeScript = routerProvision.generateProvisionScript({
+            router: { router_name: 'Site $variable', ssid: 'WiFi "quoted"' },
+            routerID: 'RT-2', assignedIp: '10.7.0.6',
+            credentials: { heartbeatToken: 'h'.repeat(43) },
+            wireguard: { routerPrivateKey: 'PRIV2', routerPublicKey: 'PUB2', serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK2' }
+        });
+        expect(safeScript).toContain('name="Site \\$variable"');
+        expect(safeScript).toContain('ssid="WiFi \\\"quoted\\\""');
+        expect(() => routerProvision.generateProvisionScript({
+            router: { router_name: 'bad\nname', ssid: 'wifi' }, routerID: 'RT-3', assignedIp: '10.7.0.7',
+            credentials: { heartbeatToken: 'h'.repeat(43) },
+            wireguard: { routerPrivateKey: 'PRIV3', routerPublicKey: 'PUB3', serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK3' }
+        })).toThrow(/control characters/);
     });
 });

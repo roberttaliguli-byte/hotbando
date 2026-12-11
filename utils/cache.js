@@ -4,20 +4,21 @@ const memoryStore = new Map();
 const MEMORY_TTL = 30000;
 
 class Cache {
-    constructor() {
-        this.redisCache = null;
-        if (isRedisReady()) {
-            this.redisCache = getRedisClient();
+    activeRedis() {
+        if (typeof isRedisReady === 'function' && isRedisReady()) {
+            return typeof getRedisClient === 'function' ? getRedisClient() : null;
         }
+        return null;
     }
 
     async get(key) {
-        if (this.redisCache) {
+        const redis = this.activeRedis();
+        if (redis) {
             try {
-                const val = await this.redisCache.get(key);
-                return val ? JSON.parse(val) : null;
+                const val = await redis.get(key);
+                if (val !== null && val !== undefined) return JSON.parse(val);
             } catch {
-                return null;
+                // Fall back to in-memory cache when Redis fails transiently.
             }
         }
         const item = memoryStore.get(key);
@@ -30,20 +31,23 @@ class Cache {
     }
 
     async set(key, value, ttlMs = MEMORY_TTL) {
-        if (this.redisCache) {
+        const redis = this.activeRedis();
+        if (redis) {
             try {
-                await this.redisCache.setex(key, Math.ceil(ttlMs / 1000), JSON.stringify(value));
+                await redis.setex(key, Math.max(1, Math.ceil(ttlMs / 1000)), JSON.stringify(value));
                 return;
             } catch {
+                // Fall back to in-memory store so callers do not fail on Redis outages.
             }
         }
         memoryStore.set(key, { value, expiry: Date.now() + ttlMs });
     }
 
     async del(key) {
-        if (this.redisCache) {
+        const redis = this.activeRedis();
+        if (redis) {
             try {
-                await this.redisCache.del(key);
+                await redis.del(key);
             } catch {
             }
         }
@@ -59,15 +63,15 @@ class Cache {
     }
 
     async clear(pattern) {
-        if (this.redisCache && pattern) {
+        const redis = this.activeRedis();
+        if (redis && pattern) {
             try {
-                const keys = await this.redisCache.keys(pattern);
+                const keys = await redis.keys(pattern);
                 if (keys.length > 0) {
-                    await this.redisCache.del(keys);
+                    await redis.del(keys);
                 }
             } catch {
             }
-            return;
         }
         if (pattern) {
             for (const key of memoryStore.keys()) {

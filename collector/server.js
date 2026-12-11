@@ -4,7 +4,7 @@
  * Deployed on the customer LAN (near the MikroTik router). It connects
  * outbound to the HotBando cloud via a reverse WebSocket tunnel so the
  * cloud server can auto-detect and remotely manage MikroTik routers even
- * when the router is behind NAT / private IP (e.g. 10.7.0.5) and no inbound
+ * when the router is behind NAT / private IP and no inbound
  * ports are open.
  *
  * Outbound connection only: customer never needs to open inbound ports.
@@ -27,7 +27,7 @@ const API_USER = process.env.COLLECTOR_API_USER || 'admin';
 const API_PASSWORD = process.env.COLLECTOR_API_PASSWORD || '';
 
 function parseRouterCandidates(raw) {
-    const fallback = ['192.168.88.1', '192.168.1.1', '192.168.0.1', '10.0.0.1', '10.7.0.5'];
+    const fallback = ['192.168.88.1', '192.168.1.1', '192.168.0.1', '10.0.0.1'];
     const entries = raw ? String(raw).split(',').map(s => s.trim()).filter(Boolean) : fallback;
     return entries.map((entry) => {
         const [host, port] = entry.split(':');

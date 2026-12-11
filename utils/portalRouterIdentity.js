@@ -52,4 +52,43 @@ function assessPortalRouter(row, { strict = false, now = Date.now(), maxAgeMs = 
     return { onWifi: true, reason: 'registered_online' };
 }
 
-module.exports = { collectRouterCandidates, assessPortalRouter };
+const ROUTER_PUBLIC_IP_TTL_MS = 15 * 60 * 1000;
+const observedRouterPublicIps = new Map();
+
+function normalizePortalClientIp(value) {
+    return String(value || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+}
+
+function recordRouterObservedPublicIp(routerID, ip, now = Date.now()) {
+    const cleanIp = normalizePortalClientIp(ip);
+    if (!routerID || !cleanIp) return;
+    observedRouterPublicIps.set(String(routerID), { ip: cleanIp, observedAt: now });
+    if (observedRouterPublicIps.size > 2000) {
+        const oldestKey = observedRouterPublicIps.keys().next().value;
+        if (oldestKey !== undefined) observedRouterPublicIps.delete(oldestKey);
+    }
+}
+
+function isRouterObservedPublicIp(routerID, ip, { now = Date.now(), maxAgeMs = ROUTER_PUBLIC_IP_TTL_MS } = {}) {
+    const cleanIp = normalizePortalClientIp(ip);
+    if (!routerID || !cleanIp) return false;
+    const entry = observedRouterPublicIps.get(String(routerID));
+    if (!entry) return false;
+    if (now - entry.observedAt > maxAgeMs) {
+        observedRouterPublicIps.delete(String(routerID));
+        return false;
+    }
+    return entry.ip === cleanIp;
+}
+
+function clearObservedRouterPublicIps() {
+    observedRouterPublicIps.clear();
+}
+
+module.exports = {
+    collectRouterCandidates,
+    assessPortalRouter,
+    recordRouterObservedPublicIp,
+    isRouterObservedPublicIp,
+    clearObservedRouterPublicIps
+};

@@ -29,6 +29,7 @@ describe('heartbeat / handshake freshness', () => {
         expect(isFreshHandshake(handshake, { now: NOW })).toBe(true);
         expect(isFreshHandshake(oldHandshake, { now: NOW })).toBe(false);
         expect(isFreshHandshake(0, { now: NOW })).toBe(false);
+        expect(isFreshHandshake((NOW + 60_000) / 1000, { now: NOW })).toBe(false);
         expect(Number.isNaN(toEpochMs(undefined))).toBe(true);
     });
 });
@@ -49,15 +50,15 @@ describe('operational state derivation (no DB writes)', () => {
         })).toBe('online');
     });
 
-    test('stale or missing heartbeat => offline', () => {
+    test('a stale heartbeat cannot override a fresh router-specific handshake', () => {
         expect(deriveOperationalState({
             status: 'online', setup_status: 'configured', last_seen: stale,
             handshakeEpochSeconds: handshake, ...base
-        })).toBe('offline');
+        })).toBe('online');
         expect(deriveOperationalState({ status: 'offline', setup_status: 'configured', ...base })).toBe('offline');
     });
 
-    test('failed VPN => degraded; configured but not yet online stays configured', () => {
+    test('failed, missing, or stale VPN evidence never becomes online', () => {
         expect(deriveOperationalState({
             status: 'online', setup_status: 'configured', last_seen: fresh,
             handshakeEpochSeconds: oldHandshake, ...base
@@ -67,8 +68,8 @@ describe('operational state derivation (no DB writes)', () => {
             vpnRunning: false, ...base
         })).toBe('degraded');
         expect(deriveOperationalState({
-            status: 'offline', setup_status: 'configured', last_seen: fresh, ...base
-        })).toBe('configured');
+            status: 'online', setup_status: 'configured', last_seen: fresh, ...base
+        })).toBe('degraded');
     });
 
     test('explicit failure wins over all other signals', () => {
@@ -87,12 +88,13 @@ describe('operational state derivation (no DB writes)', () => {
 });
 
 describe('online promotion guard', () => {
-    test('requires configured, fresh heartbeat and a fresh handshake when present', () => {
+    test('requires configured state and a fresh router-specific handshake', () => {
         const ok = { setup_status: 'configured', last_seen: fresh, handshakeEpochSeconds: handshake };
         expect(canPromoteToOnline({ ...ok, now: NOW })).toBe(true);
         expect(canPromoteToOnline({ ...ok, setup_status: 'configuring', now: NOW })).toBe(false);
-        expect(canPromoteToOnline({ ...ok, last_seen: stale, now: NOW })).toBe(false);
+        expect(canPromoteToOnline({ ...ok, last_seen: stale, now: NOW })).toBe(true);
         expect(canPromoteToOnline({ ...ok, handshakeEpochSeconds: oldHandshake, now: NOW })).toBe(false);
-        expect(canPromoteToOnline({ setup_status: 'configured', last_seen: fresh, vpnRunning: false, now: NOW })).toBe(false);
+        expect(canPromoteToOnline({ setup_status: 'configured', last_seen: fresh, vpnRunning: true, now: NOW })).toBe(false);
+        expect(canPromoteToOnline({ setup_status: 'configured', last_seen: fresh, now: NOW })).toBe(false);
     });
 });

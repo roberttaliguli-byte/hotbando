@@ -14,6 +14,7 @@
 
 use DBI;
 use strict;
+use Time::Local qw(timegm);
 use vars qw(%RAD_REQUEST %RAD_CHECK %RAD_REPLY);
 use lib '/etc/raddb/mods-config/perl';
 use HotBandoAccounting qw(calculate_usage_delta split_allowance_delta);
@@ -51,7 +52,15 @@ sub _normalize_mac {
 
 sub _is_mac {
     my ($username) = @_;
-    return (_normalize_mac($username) =~ /^[0-9a-f]{12}$/) ? 1 : 0;
+    my $raw = $username || '';
+    $raw =~ s/^\s+|\s+$//g;
+    return 0 unless $raw;
+    # Twelve-digit phone numbers (e.g. 2557XXXXXXXX or +2557XXXXXXXX) are pure
+    # decimals and must use phone + password auth rather than MAC bypass.
+    return 0 if $raw =~ /^\+?[0-9]+$/;
+    return 1 if $raw =~ /^(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/;
+    return 1 if $raw =~ /^(?:[0-9a-fA-F]{4}\.){2}[0-9a-fA-F]{4}$/;
+    return (_normalize_mac($raw) =~ /^[0-9a-f]{12}$/ && $raw =~ /[a-fA-F]/) ? 1 : 0;
 }
 
 # Return the stored hash (for phone auth) or 1 (for MAC auth) if the user is entitled
@@ -132,9 +141,50 @@ sub _load_allowance {
     return @row ? \@row : undef;
 }
 
+sub _verify_nas_registered {
+    my ($dbh, $nas_ip, $nas_id, $for_update) = @_;
+    my $lock = $for_update ? ' FOR UPDATE' : '';
+    my $routers = $nas_ip
+        ? $dbh->selectall_arrayref("SELECT id, router_id FROM mikrotiks WHERE (host = ? OR wireguard_ip = ?) AND is_active = 1$lock", { Slice => {} }, $nas_ip, $nas_ip)
+        : [];
+    my $by_id = $nas_id
+        ? $dbh->selectall_arrayref("SELECT id, router_id FROM mikrotiks WHERE router_id = ? AND is_active = 1$lock", { Slice => {} }, $nas_id)
+        : [];
+    die 'NAS identity is not registered to a router' unless @$routers || @$by_id;
+    die 'NAS IP resolves to multiple routers' if @$routers > 1;
+    die 'NAS-Identifier resolves to multiple routers' if @$by_id > 1;
+    die 'NAS-IP and NAS-Identifier identify different routers'
+        if @$routers && @$by_id && $routers->[0]{id} != $by_id->[0]{id};
+    return @$routers ? $routers->[0] : $by_id->[0];
+}
+
 sub authorize {
     my $username = $RAD_REQUEST{'User-Name'} || '';
     return RLM_MODULE_NOTFOUND unless $username;
+
+    my $nas_ip = $RAD_REQUEST{'NAS-IP-Address'} || '';
+    my $nas_id = $RAD_REQUEST{'NAS-Identifier'} || '';
+    $nas_ip =~ s/^\s+|\s+$//g;
+    $nas_id =~ s/^\s+|\s+$//g;
+    if ($nas_ip =~ /\S/ || $nas_id =~ /\S/) {
+        my $nas_ok = eval {
+            my $dbh = _db_connect();
+            die 'database connection unavailable' unless $dbh;
+            $dbh->{RaiseError} = 1;
+            $dbh->{PrintError} = 0;
+            eval { _verify_nas_registered($dbh, $nas_ip, $nas_id, 0); 1 } or do {
+                my $err = $@;
+                $dbh->disconnect();
+                die $err;
+            };
+            $dbh->disconnect();
+            1;
+        };
+        unless ($nas_ok) {
+            warn "HB-RADIUS-AUTH-AUTHORIZE-002: unknown or ambiguous NAS rejected: " . ($@ || 'unregistered NAS') . "\n";
+            return RLM_MODULE_REJECT;
+        }
+    }
 
     my $result;
     my $looked_up = eval {
@@ -261,19 +311,9 @@ sub _write_connection_log {
     my ($dbh, $status, $nas_ip, $nas_id, $nas_identity, $session_id, $generation, $user_id, $mac, $session_time, $input, $output) = @_;
 
     # A connection log has a router FK. Resolve the NAS to exactly one known
-    # router and fail the accounting transaction if it cannot be correlated.
-    my $routers = $nas_ip
-        ? $dbh->selectall_arrayref('SELECT id, router_id FROM mikrotiks WHERE host = ? FOR UPDATE', { Slice => {} }, $nas_ip)
-        : [];
-    my $by_id = $nas_id
-        ? $dbh->selectall_arrayref('SELECT id, router_id FROM mikrotiks WHERE router_id = ? FOR UPDATE', { Slice => {} }, $nas_id)
-        : [];
-    die 'NAS identity is not registered to a router' unless @$routers || @$by_id;
-    die 'NAS IP resolves to multiple routers' if @$routers > 1;
-    die 'NAS-Identifier resolves to multiple routers' if @$by_id > 1;
-    die 'NAS-IP and NAS-Identifier identify different routers'
-        if @$routers && @$by_id && $routers->[0]{id} != $by_id->[0]{id};
-    my $router_id = @$routers ? $routers->[0]{id} : $by_id->[0]{id};
+    # active router (host or wireguard_ip or router_id) and fail closed otherwise.
+    my $router = _verify_nas_registered($dbh, $nas_ip, $nas_id, 1);
+    my $router_id = $router->{id};
 
     if ($status eq 'start') {
         $dbh->do(
@@ -306,16 +346,38 @@ sub _write_connection_log {
     }
 }
 
+sub _parse_event_timestamp {
+    my ($raw) = @_;
+    return undef unless defined $raw;
+    my $val = "$raw";
+    $val =~ s/^\s+|\s+$//g;
+    return undef unless $val ne '';
+    return ($val > 0 ? int($val) : undef) if $val =~ /^\d+$/;
+
+    my %months = (
+        jan => 0, feb => 1, mar => 2, apr => 3, may => 4, jun => 5,
+        jul => 6, aug => 7, sep => 8, oct => 9, nov => 10, dec => 11,
+    );
+    if ($val =~ /^([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})(?:\s+(?:UTC|GMT))?$/i) {
+        my ($mon_name, $mday, $year, $hour, $min, $sec) = (lc($1), int($2), int($3), int($4), int($5), int($6));
+        my $mon = $months{$mon_name};
+        return undef unless defined $mon;
+        my $epoch = eval { timegm($sec, $min, $hour, $mday, $mon, $year) };
+        return (!$@ && defined($epoch) && $epoch > 0) ? int($epoch) : undef;
+    }
+    return undef;
+}
+
 sub accounting {
     my $status = lc($RAD_REQUEST{'Acct-Status-Type'} || '');
     return RLM_MODULE_OK unless $status eq 'start' || $status eq 'interim-update' || $status eq 'stop';
 
     my $session_id = $RAD_REQUEST{'Acct-Session-Id'} || '';
     my $username = $RAD_REQUEST{'User-Name'} || '';
-    my $event_timestamp = $RAD_REQUEST{'Event-Timestamp'};
+    my $event_timestamp = _parse_event_timestamp($RAD_REQUEST{'Event-Timestamp'});
     unless ($session_id =~ /\S/ && $session_id !~ /[\x00-\x1f\x7f]/ && length($session_id) <= 128 &&
             $username =~ /\S/ && length($username) <= 128 &&
-            defined($event_timestamp) && $event_timestamp =~ /^\d+$/ && $event_timestamp > 0) {
+            defined($event_timestamp) && $event_timestamp > 0) {
         warn "HB-RADIUS-ACCOUNTING-002: missing/invalid session id, username, or Event-Timestamp; NAS should retry accounting\n";
         return RLM_MODULE_FAIL;
     }

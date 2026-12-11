@@ -63,7 +63,7 @@ function isWireGuardPublicKey(value) {
     if (typeof value !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
     try {
         const bytes = Buffer.from(value, 'base64');
-        return bytes.length === 32 && bytes.toString('base64') === value;
+        return bytes.length === 32 && bytes.some(byte => byte !== 0) && bytes.toString('base64') === value;
     } catch (_) {
         return false;
     }

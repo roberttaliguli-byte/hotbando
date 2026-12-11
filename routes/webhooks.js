@@ -10,21 +10,6 @@ const webhookRateLimit = rateLimit({
 });
 
 // Raw body parser for signature verification
-router.post('/clickpesa',
-  webhookRateLimit,
-  express.raw({ type: '*/*', limit: process.env.CLICKPESA_WEBHOOK_MAX_BODY_BYTES || '1mb' }),
-  (req, res, next) => {
-    req.rawBody = req.body;
-    try {
-      if (Buffer.isBuffer(req.body)) {
-        req.body = JSON.parse(req.body.toString());
-      }
-    } catch (e) {
-      // keep as buffer, controller will handle
-    }
-    next();
-  },
-  webhookCtrl.handleWebhook
-);
+router.post('/clickpesa', webhookRateLimit, webhookCtrl.handleWebhook);
 
 module.exports = router;

@@ -1,26 +1,24 @@
-CREATE TABLE IF NOT EXISTS payments (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  business_id BIGINT UNSIGNED NULL,
-  partner_id BIGINT UNSIGNED NULL,
-  customer_id BIGINT UNSIGNED NULL,
-  order_reference VARCHAR(128) NULL,
-  payment_request_id BIGINT UNSIGNED NULL,
-  clickpesa_transaction_id BIGINT UNSIGNED NULL,
-  type ENUM('payment','payout','refund','reversal') NOT NULL,
-  amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-  currency VARCHAR(8) NOT NULL DEFAULT 'TZS',
-  status VARCHAR(32) NOT NULL DEFAULT 'pending',
-  provider VARCHAR(32) NOT NULL DEFAULT 'clickpesa',
-  provider_ref VARCHAR(128) NULL,
-  description TEXT NULL,
-  metadata JSON NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_business_id (business_id),
-  INDEX idx_partner_id (partner_id),
-  INDEX idx_customer_id (customer_id),
-  INDEX idx_order_ref (order_reference),
-  INDEX idx_type_status (type, status),
-  INDEX idx_provider_ref (provider_ref),
-  INDEX idx_created_at (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Historical alternate ledger shape is not used by this application. Runtime
+-- code expects the canonical user_id/package_id/activated table in schema.sql.
+-- CREATE TABLE IF NOT EXISTS previously hid this conflict by silently doing
+-- nothing on fresh installs. Fail clearly if the canonical base schema is not
+-- installed; never replace or reinterpret payment records here.
+DELIMITER $$
+DROP PROCEDURE IF EXISTS hb_validate_canonical_payments$$
+CREATE PROCEDURE hb_validate_canonical_payments()
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments'
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Canonical payments table missing; apply database/schema.sql first';
+  END IF;
+  IF (SELECT COUNT(*) FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments'
+        AND COLUMN_NAME IN ('user_id', 'package_id', 'amount', 'payment_method', 'status', 'activated')) <> 6 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'payments schema conflicts with application contract; manual review required';
+  END IF;
+END$$
+CALL hb_validate_canonical_payments()$$
+DROP PROCEDURE hb_validate_canonical_payments$$
+DELIMITER ;

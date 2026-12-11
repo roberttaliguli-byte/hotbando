@@ -1,0 +1,47 @@
+# HTTP: keep Let's Encrypt renewal working and redirect visitors to HTTPS
+server {
+    listen 80;
+    server_name __TLS_HOSTS__;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# HTTPS: serve HotBando securely
+server {
+    listen 443 ssl;
+    server_name __TLS_HOSTS__;
+
+    ssl_certificate /etc/letsencrypt/live/__TLS_DOMAIN__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__TLS_DOMAIN__/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    client_max_body_size 50M;
+
+    location / {
+        proxy_pass http://app:3000;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+}

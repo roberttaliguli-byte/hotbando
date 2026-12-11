@@ -160,8 +160,8 @@ router.post('/resellers', async (req, res) => {
     });
     res.status(201).json({ success: true, id });
   } catch (e) {
-    console.error('resellers-v2 create error:', e);
-    res.status(500).json({ error: 'Failed to create reseller', code: e.code, detail: e.sqlMessage });
+    console.error('resellers-v2 create error:', e.message);
+    res.status(500).json({ error: 'Failed to create reseller', code: e.code || 'RESELLER_CREATE_FAILED' });
   }
 });
 
@@ -197,8 +197,8 @@ router.post('/assign', async (req, res) => {
     if (rename) console.log("[resellers-v2] router " + rid + " renamed '" + target.name + "' -> '" + display + "'");
     res.status(201).json({ success: true, renamed: rename, previous_name: target.name });
   } catch (e) {
-    console.error('resellers-v2 assign error:', e);
-    res.status(500).json({ error: 'Failed to assign router', code: e.code, detail: e.sqlMessage });
+    console.error('resellers-v2 assign error:', e.message);
+    res.status(500).json({ error: 'Failed to assign router', code: e.code || 'ROUTER_ASSIGN_FAILED' });
   }
 });
 

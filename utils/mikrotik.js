@@ -229,9 +229,11 @@ class MikrotikService {
                         console.log(`⚠️ Updated router ${router.router_name} password to match router`);
                     }
 
-                    // Update router status
+                    // API reachability is a separate signal from WireGuard
+                    // operational status. Only fresh router-specific WG
+                    // handshake evidence can set the stored status to online.
                     await db.execute(
-                        `UPDATE mikrotiks SET status = "online", last_seen = NOW() WHERE ${dbWhere}`,
+                        `UPDATE mikrotiks SET last_seen = NOW() WHERE ${dbWhere}`,
                         [dbValue]
                     );
 
@@ -246,10 +248,8 @@ class MikrotikService {
         } catch (error) {
             console.error(`❌ Router connection error for ${routerID}:`, error.message);
 
-            // Don't override status to offline for configured routers —
-            // the heartbeat is the source of truth for online/offline.
-            // Only set offline for pending/configuring routers that haven't
-            // been fully provisioned yet.
+            // A failed RouterOS API probe is not a WireGuard signal. The
+            // handshake monitor owns the stored online/offline status.
             const db = require('../config/database');
             const isNumericId = /^\d+$/.test(String(routerID));
             const [rows] = await db.execute(
@@ -316,6 +316,7 @@ class MikrotikService {
             const lookups = [
                 ['/ip/dhcp-server/lease/print', `?address=${address}`],
                 ['/ip/hotspot/active/print', `?address=${address}`],
+                ['/ip/hotspot/host/print', `?address=${address}`],
                 ['/ip/arp/print', `?address=${address}`]
             ];
             for (const [path, query] of lookups) {
@@ -717,6 +718,52 @@ class MikrotikService {
             return true;
         } catch (error) {
             console.error(`❌ Remove user from router error:`, error.message);
+            return false;
+        }
+    }
+
+    /**
+     * Fully revoke HotSpot access on RouterOS for an expired, exhausted, or
+     * suspended customer: drops active sessions, removes any stale local
+     * /ip/hotspot/user (which would otherwise allow offline uptime/MAC reuse),
+     * and clears cached /ip/hotspot/host entries.
+     */
+    async expireUserOnRouter(mac, routerID) {
+        return this._withOperationTimeout(
+            this._expireUserOnRouterImpl(mac, routerID),
+            `expireUserOnRouter:${mac}:${routerID}`
+        );
+    }
+
+    async _expireUserOnRouterImpl(mac, routerID) {
+        if (!mac || !routerID) return false;
+        const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
+        try {
+            await this._removeUserFromRouterImpl(cleanMac, routerID, null);
+            const conn = await this.getRouterConnection(routerID);
+
+            for (const query of [`?mac-address=${cleanMac}`, `?name=${cleanMac}`]) {
+                try {
+                    const localUsers = await conn.write('/ip/hotspot/user/print', [query]);
+                    for (const entry of (localUsers || []).filter(u => u && u['.id'])) {
+                        await conn.write('/ip/hotspot/user/remove', [`=.id=${entry['.id']}`]);
+                    }
+                } catch (err) {
+                    if (err instanceof RouterOSOperationError && err.code !== 'HB-MIKROTIK-WRITE-FAILED') throw err;
+                }
+            }
+
+            try {
+                const hosts = await conn.write('/ip/hotspot/host/print', [`?mac-address=${cleanMac}`]);
+                for (const host of (hosts || []).filter(h => h && h['.id'])) {
+                    await conn.write('/ip/hotspot/host/remove', [`=.id=${host['.id']}`]);
+                }
+            } catch (err) {
+                if (err instanceof RouterOSOperationError && err.code !== 'HB-MIKROTIK-WRITE-FAILED') throw err;
+            }
+            return true;
+        } catch (error) {
+            console.error('❌ Expire user on router error:', error.message);
             return false;
         }
     }

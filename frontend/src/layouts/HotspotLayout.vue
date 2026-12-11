@@ -38,6 +38,7 @@
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../stores/hotspot'
+import { hotspotPost } from '../api/client'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,7 +88,11 @@ onUnmounted(() => {
 })
 
 async function logout() {
-  await store.logout()
-  router.replace('/hotspot/login')
+  try {
+    await hotspotPost('/logout').catch(() => {})
+  } finally {
+    await store.logout()
+    router.replace('/hotspot/login')
+  }
 }
 </script>

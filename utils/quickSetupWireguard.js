@@ -187,14 +187,14 @@ async function provisionQuickSetup({ conn, db, wireguardService, routerId, route
             timeoutMs: handshakeTimeoutMs, intervalMs: handshakeIntervalMs
         });
         const [result] = await db.execute(`
-            UPDATE mikrotiks SET setup_status='configured', setup_step=8, setup_completed_at=NOW(),
+            UPDATE mikrotiks SET host=?, setup_status='configured', setup_step=8, setup_completed_at=NOW(),
                 wireguard_configured=1, status='online',
                 latitude=COALESCE(?, latitude), longitude=COALESCE(?, longitude),
                 location_name=COALESCE(?, location_name), location_id=COALESCE(?, location_id),
                 model=COALESCE(?, model), firmware_version=COALESCE(?, firmware_version),
                 serial_number=COALESCE(?, serial_number), updated_at=NOW()
             WHERE router_id=?
-        `, [completion.latitude ?? null, completion.longitude ?? null,
+        `, [assignedIp, completion.latitude ?? null, completion.longitude ?? null,
             completion.locationName ?? null, completion.locationId ?? null,
             completion.model ?? null, completion.firmware ?? null, completion.serial ?? null, routerId]);
         if (!result?.affectedRows) throw new Error('Final setup state could not be saved');

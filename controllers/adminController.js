@@ -1231,8 +1231,34 @@ async getAdViewsForAnalytics(req, res) {
         LEFT JOIN branches b ON b.id = l.branch_id
         ORDER BY m.id DESC
       `);
-      const safeRouters = routers.map(router => stripRouterSecrets(router));
-      return res.json({ success: true, routers: safeRouters, data: safeRouters, count: safeRouters.length });
+      // The dashboard's operational status comes from the live per-router
+      // handshake map. If host status is missing/invalid, fail closed to offline.
+      const wireguardService = require('../utils/wireguard');
+      const wgResult = await wireguardService.getWireGuardPeers();
+      const wgPeers = new Map((wgResult?.peers || []).map(peer => [String(peer.routerId), peer]));
+      const safeRouters = routers.map(router => {
+        const safe = stripRouterSecrets(router);
+        const peerInfo = wgPeers.get(String(router.router_id));
+        safe.status = router.setup_status === 'configured' && wgResult?.success === true
+          && peerInfo?.status === 'online' ? 'online' : 'offline';
+        safe.peerState = peerInfo?.peerState || (wgResult?.success === false ? 'status_unavailable' : 'not_approved');
+        return safe;
+      });
+      return res.json({
+        success: true,
+        routers: safeRouters,
+        data: safeRouters,
+        count: safeRouters.length,
+        wireguard: {
+          fleetState: wgResult?.fleetState || (wgResult?.success === false ? 'status_source_unavailable' : 'no_registered_peers'),
+          managementAvailable: wgResult?.managementAvailable !== false,
+          hostStatusVerified: Boolean(wgResult?.hostStatusVerified),
+          hasRegisteredPeers: Boolean(wgResult?.hasRegisteredPeers),
+          peerCount: wgResult?.peerCount ?? (wgResult?.peers || []).length,
+          statusSummary: wgResult?.statusSummary || null,
+          code: wgResult?.code || null
+        }
+      });
     } catch (error) {
       console.error('Hitilafu katika kupata routers:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kupata routers', error: error.message });
@@ -1385,39 +1411,33 @@ async getAdViewsForAnalytics(req, res) {
       const wireguardService = require('../utils/wireguard');
       const wgResult = await wireguardService.getWireGuardPeers();
       const wgPeers = new Map((wgResult.peers || []).map(peer => [String(peer.routerId), peer]));
-      const statusPromises = routers.map(async (router) => {
-        try {
-          const health = await mikrotikService.getRouterHealth(router.router_id);
-          const tunnelOnline = wgPeers.get(String(router.router_id))?.status === 'online';
-          const isOnline = health.status === 'online' || tunnelOnline;
-          return {
-            routerId: router.router_id,
-            routerName: router.router_name,
-            isOnline,
-            apiReachable: health.status === 'online',
-            totalUsers: Number(router.total_users) || 0,
-            activeUsers: health.status === 'online' ? (health.connectedUsers || 0) : null,
-            cpu: health.status === 'online' ? (health.cpu || 0) : null,
-            memory: health.status === 'online' ? (health.memory || 0) : null,
-            uptime: health.status === 'online' ? (health.uptime || 'N/A') : (tunnelOnline ? 'WireGuard connected' : 'N/A')
-          };
-        } catch (e) {
-          const tunnelOnline = wgPeers.get(String(router.router_id))?.status === 'online';
-          return {
-            routerId: router.router_id,
-            routerName: router.router_name,
-            isOnline: tunnelOnline,
-            apiReachable: false,
-            totalUsers: Number(router.total_users) || 0,
-            activeUsers: null,
-            cpu: null,
-            memory: null,
-            uptime: tunnelOnline ? 'WireGuard connected' : 'N/A'
-          };
+      const routers_status = routers.map(router => {
+        const tunnelOnline = wgResult.success === true
+          && wgPeers.get(String(router.router_id))?.status === 'online';
+        return {
+          routerId: router.router_id,
+          routerName: router.router_name,
+          isOnline: tunnelOnline,
+          apiReachable: false, // This endpoint reports WireGuard state, not an API probe.
+          totalUsers: Number(router.total_users) || 0,
+          activeUsers: null,
+          cpu: null,
+          memory: null,
+          uptime: tunnelOnline ? 'WireGuard connected' : 'N/A'
+        };
+      });
+      return res.json({
+        success: true,
+        routers: routers_status,
+        wireguard: {
+          fleetState: wgResult?.fleetState || (wgResult?.success === false ? 'status_source_unavailable' : 'no_registered_peers'),
+          managementAvailable: wgResult?.managementAvailable !== false,
+          hostStatusVerified: Boolean(wgResult?.hostStatusVerified),
+          hasRegisteredPeers: Boolean(wgResult?.hasRegisteredPeers),
+          statusSummary: wgResult?.statusSummary || null,
+          code: wgResult?.code || null
         }
       });
-      const routers_status = await Promise.all(statusPromises);
-      return res.json({ success: true, routers: routers_status });
     } catch (error) {
       console.error('Hitilafu katika kupata status za routers:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kupata status', error: error.message });
@@ -1518,11 +1538,33 @@ async getAdViewsForAnalytics(req, res) {
   async deleteRouter(req, res) {
     try {
       const { id } = req.params;
-      const [result] = await db.execute('DELETE FROM mikrotiks WHERE id = ? OR router_id = ?', [id, id]);
+      const [existing] = await db.execute(
+        'SELECT id, router_id, wireguard_ip, wireguard_public_key FROM mikrotiks WHERE id = ? OR router_id = ? LIMIT 1',
+        [id, id]
+      );
+      if (existing.length === 0) {
+        return res.status(404).json({ success: false, message: 'Router hakupatikana' });
+      }
+      const target = existing[0];
+      const wireguardService = require('../utils/wireguard');
+      let wireguardRevoked = false;
+      if (target.wireguard_public_key) {
+        const rev = await wireguardService.removePeerFromServer(target.wireguard_public_key, {
+          routerId: target.router_id,
+          routerIp: target.wireguard_ip,
+          reason: 'router_deleted'
+        });
+        wireguardRevoked = Boolean(rev?.success);
+      }
+      try {
+        const { revokeCredentials } = require('../services/routerCredentials');
+        await revokeCredentials(target.router_id);
+      } catch (_) {}
+      const [result] = await db.execute('DELETE FROM mikrotiks WHERE id = ?', [target.id]);
       if (result.affectedRows === 0) {
         return res.status(404).json({ success: false, message: 'Router hakupatikana' });
       }
-      return res.json({ success: true, message: 'Router imefutwa kikamilifu' });
+      return res.json({ success: true, message: 'Router imefutwa kikamilifu', wireguardRevoked });
     } catch (error) {
       console.error('Hitilafu katika kufuta router:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kufuta router', error: error.message });
@@ -2115,9 +2157,9 @@ async getAdViewsForAnalytics(req, res) {
         success: true,
         config,
         serverInfo: {
-          publicIp: wireguardService.vpsConfig.publicIp,
-          port: wireguardService.vpsConfig.listenPort,
-          network: wireguardService.vpsConfig.networkCidr
+          publicIp: wireguardService.serverPublicIp,
+          port: wireguardService.listenPort,
+          network: wireguardService.networkCidr
         }
       });
     } catch (error) {
@@ -2137,14 +2179,32 @@ async getAdViewsForAnalytics(req, res) {
     try {
       const { routerID } = req.params;
       const wireguardService = require('../utils/wireguard');
-
-      const result = await wireguardService.generateRouterConfig(routerID);
-
-      if (result.success) {
-        return res.json(result);
-      } else {
-        return res.status(400).json(result);
+      const [rows] = await db.execute(
+        'SELECT router_id, router_name, wireguard_ip, wireguard_public_key FROM mikrotiks WHERE router_id = ? LIMIT 1',
+        [routerID]
+      );
+      if (!rows.length) {
+        return res.status(404).json({ success: false, message: 'Router not found' });
       }
+      const router = rows[0];
+      if (!router.wireguard_ip || !router.wireguard_public_key) {
+        return res.status(409).json({ success: false, message: 'Router has no assigned WireGuard tunnel identity yet' });
+      }
+      const serverKeys = wireguardService.ensureServerKeys();
+      const config = wireguardService.generateMikroTikConfig({
+        routerName: router.router_name || router.router_id,
+        assignedIp: router.wireguard_ip,
+        privateKey: '<ROUTER_PRIVATE_KEY>',
+        publicKey: router.wireguard_public_key,
+        serverPublicKey: serverKeys.publicKey,
+        serverEndpoint: wireguardService.serverPublicIp
+      });
+      return res.json({
+        success: true,
+        routerId: router.router_id,
+        assignedIp: router.wireguard_ip,
+        config
+      });
     } catch (error) {
       console.error('Error generating WireGuard config:', error);
       return res.status(500).json({

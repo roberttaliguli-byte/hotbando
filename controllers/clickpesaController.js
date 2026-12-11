@@ -326,8 +326,12 @@ exports.confirmPayment = async (req, res) => {
 exports.webhook = async (req, res) => {
   try {
     const signature = req.headers['x-clickpesa-signature'];
+    if (!Buffer.isBuffer(req.rawBody) || req.rawBody.length === 0) {
+      return res.status(400).json({ error: 'Original request body is required' });
+    }
     const payload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const isValid = clickpesa.verifyWebhookChecksum(payload, signature);
+    const isValid = clickpesa.verifyClickPesaWebhookSignature(req.rawBody, signature)
+      || clickpesa.verifyWebhookChecksum(payload, signature);
     if (!isValid) {
       logger.warn('ClickPesa webhook invalid checksum');
       return res.status(401).json({ error: 'Invalid checksum' });

@@ -3,8 +3,8 @@ services:
     build: .
     restart: unless-stopped
     init: true
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     env_file:
       - .env
     environment:
@@ -43,6 +43,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -63,11 +64,15 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./database/migrations/001-business-fixes.sql:/docker-entrypoint-initdb.d/02-business-fixes.sql:ro
+      - ./database/migrate-hq-management.sql:/docker-entrypoint-initdb.d/03-hq-management.sql:ro
+      - ./freeradius/sql-views.sql:/docker-entrypoint-initdb.d/04-radius-views.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -101,8 +106,10 @@ services:
     image: hotbando-freeradius:latest
     restart: unless-stopped
     ports:
-      - "1812:1812/udp"
-      - "1813:1813/udp"
+      # RADIUS is reachable only on the WireGuard hub address; avoid exposing
+      # subscriber authentication/accounting on every public host interface.
+      - "${WG_SERVER_IP:-10.60.0.1}:1812:1812/udp"
+      - "${WG_SERVER_IP:-10.60.0.1}:1813:1813/udp"
     env_file:
       - .env
     environment:
@@ -110,6 +117,7 @@ services:
       - DB_PORT=3306
       - DB_NAME=hotbando
       - DB_USER=hotbando
+      - WG_NETWORK=${WG_NETWORK:-10.60.0.0/24}
     depends_on:
       db:
         condition: service_healthy
@@ -126,10 +134,14 @@ services:
     image: nginx:alpine
     restart: unless-stopped
     ports:
-      - "8080:8080"
-      - "8443:8443"
+      - "80:80"
+      - "443:443"
+    environment:
+      - TLS_DOMAIN=${TLS_DOMAIN:-hotbandowifi.online}
+      - TLS_HOSTS=${TLS_HOSTS:-hotbandowifi.online www.hotbandowifi.online}
     volumes:
-      - ./nginx:/etc/nginx/conf.d
+      - ./nginx:/etc/nginx/hotbando-templates:ro
+      - ./nginx/10-hotbando-nginx.sh:/docker-entrypoint.d/10-hotbando-nginx.sh:ro
       - nginx_certs:/etc/letsencrypt
       - nginx_www:/var/www/certbot
     depends_on:

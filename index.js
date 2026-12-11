@@ -37,7 +37,7 @@ const fs = require('fs');
 const http = require('http');
 const helmet = require('helmet');
 const db = require('./config/database');
-const { connectRedis } = require('./config/redis');
+const { connectRedis, disconnectRedis } = require('./config/redis');
 const { securityHeaders, sanitizeBody, rateLimit, csrfProtection } = require('./middleware/security');
 const { setupCollectorTunnel } = require('./utils/collectorTunnel');
 const requestContext = require('./middleware/requestContext');
@@ -83,7 +83,10 @@ app.use((req, res, next) => {
 app.use(securityHeaders);
 
 // Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+    limit: '10mb',
+    verify: require('./middleware/clickpesaRawBody').captureClickPesaRawBody
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Input sanitization
@@ -92,24 +95,26 @@ app.use(sanitizeBody);
 // Static files
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Session configuration
+// Session configuration: reuse the shared MySQL pool and avoid running
+// constructor-time DDL before startup retry establishes DB readiness.
 const MySQLStore = require('express-mysql-session')(session);
 const sessionStore = new MySQLStore({
-    host: process.env.DB_HOST || 'localhost',
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'hotbando',
+    createDatabaseTable: false,
     clearExpired: true,
     checkExpirationInterval: 900000, // 15 minutes
     expiration: 86400000 // 24 hours
-});
+}, db);
+if (sessionStore._expirationInterval && typeof sessionStore._expirationInterval.unref === 'function') {
+    sessionStore._expirationInterval.unref();
+}
+
+const PROBE_PATHS = new Set(['/health', '/health/live', '/ready', '/health/ready']);
 
 // The captive portal is often reached over plain HTTP (especially through a
 // MikroTik login.html). A hard-coded Secure cookie silently breaks sessions in
 // that case, so only force Secure when both relevant env flags allow it.
 const forceSecureCookies = process.env.COOKIE_SECURE === 'true' && process.env.SESSION_SECURE !== 'false';
-app.use(session({
+const sessionMiddleware = session({
     key: 'hotbando_session',
     secret: process.env.SESSION_SECRET || require('crypto').randomBytes(64).toString('hex'),
     store: sessionStore,
@@ -123,7 +128,72 @@ app.use(session({
         path: '/'
     },
     name: 'hotbando.sid'
-}));
+});
+
+let runtimeManaged = false;
+let shuttingDown = false;
+let appReady = false;
+let schedulersStarted = false;
+let recoveryTimer = null;
+let startupAbortController = null;
+let shutdownPromise = null;
+let lastReadinessProbeAt = 0;
+let inflightReadinessProbe = null;
+
+async function ensureDatabaseOnlineFast() {
+    if (db.isDatabaseReady && db.isDatabaseReady()) return true;
+    if (!inflightReadinessProbe) {
+        inflightReadinessProbe = (typeof db.pingDatabase === 'function' ? db.pingDatabase() : db.query('SELECT 1'))
+            .then(() => true)
+            .catch(() => false)
+            .finally(() => {
+                inflightReadinessProbe = null;
+            });
+    }
+    return inflightReadinessProbe;
+}
+
+// Fail closed before express-session or CSRF mutates/touches MySQLStore when DB is unavailable
+app.use('/api/', async (req, res, next) => {
+    if (!runtimeManaged || PROBE_PATHS.has(req.path)) return next();
+    if (shuttingDown) {
+        return res.status(503).json({ success: false, code: 'SERVER_SHUTTING_DOWN', error: 'Server is shutting down' });
+    }
+    if (typeof db.isDatabaseReady === 'function' && !db.isDatabaseReady()) {
+        const recovered = await ensureDatabaseOnlineFast();
+        if (!recovered) {
+            return res.status(503).json({
+                success: false,
+                code: 'DB_UNAVAILABLE',
+                error: 'Service temporarily unavailable'
+            });
+        }
+        if (!appReady) {
+            appReady = true;
+            startBackgroundSchedulers();
+        }
+    }
+    return next();
+});
+
+app.use((req, res, next) => {
+    if (PROBE_PATHS.has(req.path)) {
+        req.session = req.session || {};
+        return next();
+    }
+    return sessionMiddleware(req, res, (err) => {
+        if (!err) return next();
+        if (res.headersSent) return next(err);
+        if (typeof db.isRetryableDbError === 'function' && (db.isRetryableDbError(err) || err.code === 'POOL_CLOSED')) {
+            return res.status(503).json({
+                success: false,
+                code: 'DB_UNAVAILABLE',
+                error: 'Service temporarily unavailable'
+            });
+        }
+        return next(err);
+    });
+});
 
 // Hotspot and partner clients often share a public IP through NAT/CGNAT.
 // Limit authenticated traffic per account so one busy client cannot throttle
@@ -142,10 +212,12 @@ app.use('/api/', rateLimit({
 
 // Make CSRF token available to all views
 app.use((req, res, next) => {
+    if (PROBE_PATHS.has(req.path)) return next();
+    const sess = req.session || {};
     res.locals.csrfToken = csrfProtection.generateToken(req);
-    res.locals.user = req.session.user || req.session.admin_user || null;
-    res.locals.currentMAC = req.session.mac || null;
-    res.locals.currentRouterID = req.session.routerID || null;
+    res.locals.user = sess.user || sess.admin_user || null;
+    res.locals.currentMAC = sess.mac || null;
+    res.locals.currentRouterID = sess.routerID || null;
     next();
 });
 
@@ -181,7 +253,9 @@ app.use((req, res, next) => {
     if (req.path.startsWith('/api/zero-touch/')) {
         return next();
     }
-    // Skip for some public endpoints that don't use sessions
+    if (PROBE_PATHS.has(req.path)) {
+        return next();
+    }
     if (req.path === '/api/packages' && req.method === 'GET') {
         return next();
     }
@@ -193,7 +267,7 @@ app.use((req, res, next) => {
     console.log('=== GLOBAL MIDDLEWARE HIT ===', req.method, req.path);
     const logger = require('./utils/logger');
     const { redactQuery } = require('./utils/logRedaction');
-    logger.info('GLOBAL REQUEST', { requestId: req.requestId, method: req.method, path: req.path, query: redactQuery(req.query), ip: req.ip, session: !!req.session.admin_user });
+    logger.info('GLOBAL REQUEST', { requestId: req.requestId, method: req.method, path: req.path, query: redactQuery(req.query), ip: req.ip, session: Boolean(req.session && req.session.admin_user) });
     next();
 });
 
@@ -252,6 +326,7 @@ app.use('/api/routers', routerRoutes);
 app.use('/api/setup-wizard', setupWizardRoutes);
 app.use('/api/auto-detect', autoDetectRoutes);
 app.use('/api/admin/mikrotik-setup', mikrotikSetupRoutes);
+app.use('/api/admin/router-provisioning', require('./routes/routerProvisioningAdmin'));
 app.use('/api/router-fleet', routerFleetRoutes);
 app.use('/api/admin/router-fleet', routerFleetRoutes);
 
@@ -272,10 +347,13 @@ app.use('/api/reseller-portal', require('./routes/resellerPortal'));
 // Public packages listing (used by reseller portal)
 app.get('/api/packages', async (req, res) => {
   try {
-    const db = require('./config/database');
-    const [packages] = await db.execute('SELECT * FROM packages WHERE is_active = 1 ORDER BY price ASC');
+    const dbMod = require('./config/database');
+    const [packages] = await dbMod.execute('SELECT * FROM packages WHERE is_active = 1 ORDER BY price ASC');
     res.json({ success: true, packages });
   } catch (error) {
+    if (typeof db.isRetryableDbError === 'function' && (db.isRetryableDbError(error) || error.code === 'POOL_CLOSED')) {
+      return res.status(503).json({ success: false, code: 'DB_UNAVAILABLE', message: 'Database temporarily unavailable' });
+    }
     res.status(500).json({ success: false, message: 'Failed to load packages' });
   }
 });
@@ -394,6 +472,9 @@ app.post('/api/login',
         });
     } catch (err) {
         console.error('API login error:', err.message);
+        if (typeof db.isRetryableDbError === 'function' && (db.isRetryableDbError(err) || err.code === 'POOL_CLOSED')) {
+            return res.status(503).json({ error: 'Database temporarily unavailable. Please try again.' });
+        }
         res.status(500).json({ error: 'Server error. Please try again.' });
     }
 });
@@ -403,30 +484,103 @@ app.post('/api/logout', (req, res) => {
     req.session.destroy(() => res.json({ success: true }));
 });
 
-// Health check endpoint (used by Docker healthcheck)
-app.get('/health', async (req, res) => {
-    const health = { status: 'ok', uptime: process.uptime() };
+async function evaluateReadiness() {
+    if (shuttingDown) {
+        return {
+            status: 'shutting_down',
+            ready: false,
+            uptime: process.uptime(),
+            database: 'closing',
+            redis: 'closing'
+        };
+    }
+    const health = { status: 'ok', ready: appReady, uptime: process.uptime() };
     try {
-        const db = require('./config/database');
-        await db.query('SELECT 1');
+        if (typeof db.pingDatabase === 'function') {
+            await db.pingDatabase();
+        } else {
+            await db.query('SELECT 1');
+        }
         health.database = 'connected';
+        health.databaseCategory = null;
     } catch (err) {
         health.database = 'disconnected';
+        health.databaseCode = err?.code || null;
+        health.databaseCategory = typeof db.classifyDbError === 'function' ? db.classifyDbError(err) : 'transient_error';
         health.status = 'degraded';
+        health.ready = false;
     }
+
+    const redisEnabled = String(process.env.REDIS_ENABLED || '').toLowerCase() === 'true';
+    const redisRequired = String(process.env.REDIS_REQUIRED || '').toLowerCase() === 'true';
+    health.redisRequired = redisRequired;
     try {
         const { getRedisClient } = require('./config/redis');
         const redis = getRedisClient();
-        if (redis && redis.status === 'ready') {
+        if (!redisEnabled) {
+            health.redis = 'disabled';
+        } else if (redis && redis.status === 'ready') {
             await redis.ping();
             health.redis = 'connected';
         } else {
-            health.redis = 'unavailable';
+            health.redis = 'disconnected';
+            if (redisRequired) {
+                health.status = 'degraded';
+                health.ready = false;
+            }
         }
     } catch (err) {
-        health.redis = 'disconnected';
+        health.redis = redisEnabled ? 'disconnected' : 'disabled';
+        if (redisRequired) {
+            health.status = 'degraded';
+            health.ready = false;
+        }
     }
-    const statusCode = health.status === 'ok' ? 200 : 503;
+
+    try {
+        const wireguardService = require('./utils/wireguard');
+        const wg = await wireguardService.getServerStatus();
+        health.wireguard = {
+            interface: wg.interface,
+            running: Boolean(wg.running),
+            identityVerified: Boolean(wg.identityVerified),
+            statusCode: wg.identityErrorCode || null
+        };
+    } catch (_) {
+        health.wireguard = { interface: 'wg0', running: false, identityVerified: false };
+    }
+
+    return health;
+}
+
+function startBackgroundSchedulers() {
+    if (schedulersStarted || shuttingDown) return;
+    schedulersStarted = true;
+    const expiryScheduler = require('./utils/expiryScheduler');
+    expiryScheduler.start(60000); // Check every 60 seconds
+    const routerStatusMonitor = require('./utils/routerStatusMonitor');
+    routerStatusMonitor.startStaleRouterMonitor();
+}
+
+// Liveness probe (process alive, independent of DB/Redis state)
+app.get('/health/live', (_req, res) => {
+    res.status(200).json({ status: 'alive', shuttingDown, uptime: process.uptime() });
+});
+
+// Readiness probe (HTTP 503 until DB + required Redis + startup are ready)
+async function handleReadiness(_req, res) {
+    const health = await evaluateReadiness();
+    const isReady = !shuttingDown && appReady && health.status === 'ok';
+    health.ready = isReady;
+    res.status(isReady ? 200 : 503).json(health);
+}
+app.get('/ready', handleReadiness);
+app.get('/health/ready', handleReadiness);
+
+// Health check endpoint (returns 503 whenever DB or required Redis is unavailable)
+app.get('/health', async (_req, res) => {
+    const health = await evaluateReadiness();
+    const statusCode = !shuttingDown && health.status === 'ok' ? 200 : 503;
     res.status(statusCode).json(health);
 });
 
@@ -484,9 +638,21 @@ app.use((req, res) => {
     res.status(404).json({ success: false, error: 'Not found' });
 });
 
-// Error handler — never render an EJS template.
+// Error handler — never render an EJS template or leak raw SQL details.
 app.use((err, req, res, next) => {
     const logger = require('./utils/logger');
+    if (typeof db.isRetryableDbError === 'function' && (db.isRetryableDbError(err) || err.code === 'POOL_CLOSED')) {
+        logger.warn('Request failed due to temporary database unavailability', {
+            requestId: req.requestId,
+            code: err.code || null
+        });
+        return res.status(503).json({
+            success: false,
+            code: 'DB_UNAVAILABLE',
+            message: 'Service temporarily unavailable. Please try again.',
+            request_id: req.requestId
+        });
+    }
     const errorId = 'HB-API-UNHANDLED';
     logger.error('Server Error', { errorId, requestId: req.requestId, message: err.message, stack: err.stack });
     res.status(500).json({
@@ -499,34 +665,190 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-// Connect Redis before starting server
-connectRedis().then(() => {
-    httpServer.listen(PORT, () => {
+async function ensureSessionTableReady() {
+    if (typeof sessionStore.createDatabaseTable === 'function') {
+        try {
+            await sessionStore.createDatabaseTable();
+        } catch (err) {
+            const logger = require('./utils/logger');
+            logger.warn('Session table initialization check deferred', { code: err?.code || null });
+        }
+    }
+}
+
+async function gracefulShutdown({ signal = 'SIGTERM', exit = false, timeoutMs = 8000 } = {}) {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownPromise = (async () => {
         const logger = require('./utils/logger');
-        logger.info(`HotBando server started on http://localhost:${PORT}`);
-        logger.info(`Hotspot: http://localhost:${PORT}/hotspot`);
-        logger.info(`Admin: http://localhost:${PORT}/admin`);
-        logger.info(`Collector tunnel: ws://localhost:${PORT}/api/collector/ws`);
+        shuttingDown = true;
+        appReady = false;
+        logger.info('Graceful shutdown started', { signal });
 
-        // Start background scheduler for expired package disconnection
-        const expiryScheduler = require('./utils/expiryScheduler');
-        expiryScheduler.start(60000); // Check every 60 seconds
-
-        const routerStatusMonitor = require('./utils/routerStatusMonitor');
-        routerStatusMonitor.startStaleRouterMonitor();
-    });
-}).catch(() => {
-    httpServer.listen(PORT, () => {
-        const logger = require('./utils/logger');
-        logger.warn('Starting without Redis');
-        logger.info(`HotBando server started on http://localhost:${PORT}`);
+        if (startupAbortController && !startupAbortController.signal.aborted) {
+            startupAbortController.abort();
+        }
+        if (recoveryTimer) {
+            clearInterval(recoveryTimer);
+            recoveryTimer = null;
+        }
 
         const expiryScheduler = require('./utils/expiryScheduler');
-        expiryScheduler.start(60000);
-
         const routerStatusMonitor = require('./utils/routerStatusMonitor');
-        routerStatusMonitor.startStaleRouterMonitor();
-    });
-});
+        await Promise.allSettled([
+            expiryScheduler.stop(Math.min(timeoutMs, 3000)),
+            typeof routerStatusMonitor.stopStaleRouterMonitor === 'function'
+                ? routerStatusMonitor.stopStaleRouterMonitor(Math.min(timeoutMs, 3000))
+                : Promise.resolve(),
+            typeof sessionStore.close === 'function' ? sessionStore.close() : Promise.resolve()
+        ]);
+        schedulersStarted = false;
 
+        if (httpServer.listening) {
+            await Promise.race([
+                new Promise((resolve) => {
+                    httpServer.close(() => resolve());
+                    if (typeof httpServer.closeIdleConnections === 'function') {
+                        httpServer.closeIdleConnections();
+                    }
+                }),
+                new Promise((resolve) => {
+                    const t = setTimeout(resolve, Math.min(timeoutMs, 3000));
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+        }
+
+        await Promise.allSettled([
+            typeof disconnectRedis === 'function' ? disconnectRedis() : Promise.resolve(),
+            typeof db.closePool === 'function' ? db.closePool() : Promise.resolve()
+        ]);
+
+        logger.info('Graceful shutdown complete', { signal });
+        if (exit) {
+            process.exit(0);
+        }
+        return { stopped: true, signal };
+    })();
+    return shutdownPromise;
+}
+
+function registerSignalHandlers() {
+    for (const sig of ['SIGTERM', 'SIGINT']) {
+        process.once(sig, () => {
+            gracefulShutdown({ signal: sig, exit: true }).catch(() => process.exit(1));
+        });
+    }
+}
+
+function resetRuntimeState() {
+    runtimeManaged = false;
+    shuttingDown = false;
+    appReady = false;
+    schedulersStarted = false;
+    shutdownPromise = null;
+    lastReadinessProbeAt = 0;
+    inflightReadinessProbe = null;
+    if (recoveryTimer) {
+        clearInterval(recoveryTimer);
+        recoveryTimer = null;
+    }
+    if (startupAbortController) {
+        startupAbortController = null;
+    }
+}
+
+async function startServer({ listen = true, registerSignals = true, dbRetryOptions = {} } = {}) {
+    const logger = require('./utils/logger');
+    runtimeManaged = true;
+    shuttingDown = false;
+    shutdownPromise = null;
+    startupAbortController = new AbortController();
+
+    if (registerSignals) {
+        registerSignalHandlers();
+    }
+
+    // Bind the HTTP port immediately when `listen` is true so /health/live can
+    // answer 200 and /ready + /api/* can fail closed with 503 during slow DB
+    // warmups after a cold reboot instead of returning TCP ECONNREFUSED.
+    if (listen && !httpServer.listening) {
+        await new Promise((resolve) => {
+            httpServer.listen(PORT, () => {
+                logger.info(`HotBando HTTP listener bound on http://localhost:${PORT} (initializing dependencies)`);
+                resolve();
+            });
+        });
+    }
+
+    const [dbInit, redisInit] = await Promise.allSettled([
+        typeof db.initDatabaseWithRetry === 'function'
+            ? db.initDatabaseWithRetry({
+                maxRetries: 10,
+                baseDelayMs: 250,
+                maxDelayMs: 4000,
+                totalTimeoutMs: 30000,
+                signal: startupAbortController.signal,
+                ...dbRetryOptions
+            })
+            : db.query('SELECT 1').then(() => ({ ready: true })),
+        connectRedis()
+    ]);
+
+    if (shuttingDown || startupAbortController.signal.aborted) {
+        return { started: false, aborted: true };
+    }
+
+    const dbReady = dbInit.status === 'fulfilled' && dbInit.value?.ready !== false;
+    const redisRequired = String(process.env.REDIS_REQUIRED || '').toLowerCase() === 'true';
+    const redisReady = (redisInit.status === 'fulfilled' && redisInit.value !== false) || !redisRequired;
+
+    if (!redisReady) {
+        logger.warn('Starting with Redis unavailable', { required: redisRequired });
+    }
+
+    if (dbReady) {
+        await ensureSessionTableReady();
+    }
+
+    logger.info(`HotBando server started on http://localhost:${PORT}`);
+    logger.info(`Hotspot: http://localhost:${PORT}/hotspot`);
+    logger.info(`Admin: http://localhost:${PORT}/admin`);
+    logger.info(`Collector tunnel: ws://localhost:${PORT}/api/collector/ws`);
+
+    if (dbReady && !shuttingDown) {
+        appReady = true;
+        startBackgroundSchedulers();
+    } else if (!shuttingDown) {
+        appReady = false;
+        logger.warn('Deferring background schedulers until database connection recovers');
+        recoveryTimer = setInterval(async () => {
+            if (shuttingDown) return;
+            try {
+                if (typeof db.pingDatabase === 'function') await db.pingDatabase();
+                else await db.query('SELECT 1');
+                await ensureSessionTableReady();
+                appReady = true;
+                clearInterval(recoveryTimer);
+                recoveryTimer = null;
+                logger.info('Database recovered after startup; enabling readiness and background schedulers');
+                startBackgroundSchedulers();
+            } catch (_) {
+                // Keep /ready returning 503 until DB accepts connections.
+            }
+        }, 3000);
+        if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
+    }
+
+    return { started: true, dbReady, appReady };
+}
+
+if (require.main === module) {
+    startServer();
+}
+
+app.startServer = startServer;
+app.gracefulShutdown = gracefulShutdown;
+app.evaluateReadiness = evaluateReadiness;
+app.resetRuntimeState = resetRuntimeState;
+app.httpServer = httpServer;
 module.exports = app;

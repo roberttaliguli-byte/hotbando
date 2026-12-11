@@ -240,7 +240,7 @@ describe('router manager configuration evidence', () => {
         const conn = makeConnection(async command => {
             if (command === '/ip/hotspot/print') return [{ name: 'hotspot1', comment: 'HotBando manager', profile: 'hotbando-hotspot-profile', disabled: 'false' }];
             if (command === '/ip/dhcp-server/print') return [{ name: 'hotbando-dhcp', comment: 'HotBando:dhcp-server', disabled: 'false' }];
-            if (command === '/radius/print') return [{ address: '10.7.0.1', service: 'hotspot', comment: 'HotBando RADIUS' }];
+            if (command === '/radius/print') return [{ address: '10.60.0.1', service: 'hotspot', comment: 'HotBando RADIUS' }];
             if (command === '/ip/hotspot/profile/print') return [{
                 name: 'hotbando-hotspot-profile', comment: 'HotBando:hotspot-profile', 'use-radius': 'true', 'radius-accounting': 'true', 'radius-interim-update': '30s'
             }];
@@ -252,7 +252,7 @@ describe('router manager configuration evidence', () => {
         });
         mikrotikService.getRouterConnection.mockResolvedValue(conn);
 
-        const result = await routerManager.verifyConfiguration('router-1', { serverIP: '10.7.0.1' });
+        const result = await routerManager.verifyConfiguration('router-1', { serverIP: '10.60.0.1' });
 
         expect(result.configured).toBe(true);
         expect(result.checks).toMatchObject({
@@ -262,5 +262,8 @@ describe('router manager configuration evidence', () => {
         expect(db.execute).toHaveBeenCalledWith(
             expect.stringContaining('setup_status = "configured"'), ['router-1']
         );
+        const statusWrite = db.execute.mock.calls.find(([sql]) => /setup_status = "configured"/.test(sql))[0];
+        expect(statusWrite).toContain('status = "offline"');
+        expect(statusWrite).not.toContain('status = "online"');
     });
 });

@@ -20,7 +20,7 @@ const path = require('path');
 // peers directory once, at require time.
 const sharedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotbando-peers-'));
 process.env.WG_PEERS_DIR = sharedDir;
-process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY';
+process.env.WG_SERVER_PUBLIC_KEY = Buffer.alloc(32, 3).toString('base64');
 
 jest.mock('../config/database', () => ({ execute: jest.fn(), query: jest.fn() }));
 jest.mock('../utils/logger', () => ({

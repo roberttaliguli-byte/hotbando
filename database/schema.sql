@@ -160,6 +160,10 @@ CREATE TABLE IF NOT EXISTS `mikrotiks` (
   `active_users` INT DEFAULT 0,
   `total_bandwidth_mbps` INT DEFAULT 100,
   `last_seen` DATETIME NULL,
+  `last_heartbeat_at` DATETIME NULL,
+  `last_poll_at` DATETIME NULL,
+  `config_revision` VARCHAR(64) NULL,
+  `reported_config_revision` VARCHAR(64) NULL,
   `firmware_version` VARCHAR(50) NULL,
   `model` VARCHAR(100) NULL,
   `serial_number` VARCHAR(100) NULL,
@@ -395,6 +399,16 @@ CREATE TABLE IF NOT EXISTS `campaign_completions` (
 -- ============================================================================
 
 -- Ads (legacy table - will migrate to campaigns)
+CREATE TABLE IF NOT EXISTS `ad_categories` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(100) NOT NULL,
+  `description` TEXT NULL,
+  `color` VARCHAR(7) DEFAULT '#FF7A30',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_ad_categories_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `ads` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
   `title` VARCHAR(255) NOT NULL,
@@ -405,15 +419,25 @@ CREATE TABLE IF NOT EXISTS `ads` (
   `reward_bytes` BIGINT NOT NULL DEFAULT 15728640, -- 15MB
   `sponsor_id` INT(11) NULL,
   `campaign_id` INT(11) NULL, -- set when the ad was generated from a partner campaign
+  `duration_options` VARCHAR(50) DEFAULT '1d,5d,1w,2w,1m',
+  `price_shilling` DECIMAL(10,2) DEFAULT 0,
+  `category_id` INT(11) NULL,
   `approved` TINYINT(1) DEFAULT 0,
   `is_active` TINYINT(1) DEFAULT 1,
+  `expires_at` DATETIME NULL,
+  `deleted_at` DATETIME NULL,
+  `deleted_by` INT(11) NULL,
+  `delete_reason` VARCHAR(500) NULL,
   `views_count` INT DEFAULT 0,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_sponsor` (`sponsor_id`),
   KEY `idx_approved` (`approved`),
-  FOREIGN KEY (`sponsor_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+  KEY `idx_ads_campaign` (`campaign_id`),
+  KEY `idx_ads_expires` (`expires_at`),
+  FOREIGN KEY (`sponsor_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`category_id`) REFERENCES `ad_categories`(`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Ad views (legacy - will migrate to campaign_completions)
@@ -892,6 +916,8 @@ ALTER TABLE users MODIFY COLUMN role ENUM('customer', 'admin', 'sponsor', 'bank_
 CREATE TABLE IF NOT EXISTS `resellers` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
   `user_id` INT(11) NOT NULL,
+  `router_id` INT NULL,
+  `location_id` INT NULL,
   `balance` DECIMAL(10, 2) DEFAULT 0,
   `total_earned` DECIMAL(10, 2) DEFAULT 0,
   `status` ENUM('active', 'suspended') DEFAULT 'active',
@@ -909,9 +935,17 @@ CREATE TABLE IF NOT EXISTS `reseller_withdrawals` (
   `reseller_id` INT(11) NOT NULL,
   `user_id` INT(11) NOT NULL,
   `amount` DECIMAL(10, 2) NOT NULL,
+  `fee` DECIMAL(10, 2) NULL,
+  `payout_amount` DECIMAL(10, 2) NULL,
+  `order_reference` VARCHAR(40) NULL,
+  `provider_ref` VARCHAR(64) NULL,
   `payment_method` VARCHAR(50) NULL DEFAULT 'mobile_money',
   `payment_phone` VARCHAR(20) NULL,
-  `status` ENUM('pending', 'approved', 'paid', 'rejected') DEFAULT 'pending',
+  `status` ENUM('pending', 'approved', 'processed', 'rejected', 'sending', 'sent', 'failed', 'paid') NOT NULL DEFAULT 'pending',
+  `attempts` INT NOT NULL DEFAULT 0,
+  `last_error` VARCHAR(255) NULL,
+  `requested_at` DATETIME NULL,
+  `sent_at` DATETIME NULL,
   `processed_by` INT(11) NULL,
   `processed_at` DATETIME NULL,
   `notes` TEXT NULL,
@@ -966,6 +1000,221 @@ CREATE TABLE IF NOT EXISTS `payment_events` (
   KEY `idx_order_ref` (`order_reference`),
   KEY `idx_event_type` (`event_type`),
   KEY `idx_received_at` (`received_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- RESELLER ASSIGNMENTS, ONBOARDING FINANCING & ROUTER SALES
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `router_assignments` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `router_id` VARCHAR(100) NOT NULL,
+  `reseller_user_id` INT NOT NULL,
+  `display_name` VARCHAR(120) NOT NULL,
+  `commission_percent` DECIMAL(5,2) NOT NULL DEFAULT 20.00 COMMENT 'percent HQ keeps',
+  `assigned_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `unassigned_at` DATETIME NULL,
+  `assigned_by` INT NULL,
+  `unassigned_by` INT NULL,
+  `active_key` VARCHAR(100) GENERATED ALWAYS AS (IF(`unassigned_at` IS NULL, `router_id`, NULL)) STORED,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_active_router` (`active_key`),
+  KEY `idx_router` (`router_id`),
+  KEY `idx_reseller` (`reseller_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `equipment_partners` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(150) NOT NULL,
+  `contact_person` VARCHAR(150) NULL,
+  `phone` VARCHAR(30) NULL,
+  `email` VARCHAR(190) NULL,
+  `notes` TEXT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `equipment_plans` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `partner_id` INT UNSIGNED NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `plan_type` ENUM('hq_supplied','outright','financed') NOT NULL,
+  `equipment_list` TEXT NULL,
+  `total_price` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `deposit` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `financed_amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `repayment_percent` DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'percent of the reseller share taken for repayment',
+  `maintenance_percent` DECIMAL(5,2) NOT NULL DEFAULT 10 COMMENT 'percent HQ keeps after ownership transfer',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_partner` (`partner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `reseller_applications` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `application_ref` VARCHAR(20) NOT NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `business_name` VARCHAR(150) NULL,
+  `phone` VARCHAR(20) NOT NULL,
+  `email` VARCHAR(190) NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `region` VARCHAR(80) NOT NULL,
+  `district` VARCHAR(80) NOT NULL,
+  `ward` VARCHAR(80) NULL,
+  `address` VARCHAR(255) NULL,
+  `landmark` VARCHAR(255) NULL,
+  `business_type` VARCHAR(80) NULL,
+  `expected_customers` INT NULL,
+  `plan_id` INT UNSIGNED NULL,
+  `notes` TEXT NULL,
+  `status` ENUM('new','reviewing','approved','scheduled','installed','rejected') NOT NULL DEFAULT 'new',
+  `rejection_reason` VARCHAR(500) NULL,
+  `admin_notes` TEXT NULL,
+  `user_id` INT NULL,
+  `install_date` DATE NULL,
+  `install_time` VARCHAR(20) NULL,
+  `technician` VARCHAR(100) NULL,
+  `install_notes` VARCHAR(500) NULL,
+  `created_ip` VARCHAR(64) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_ref` (`application_ref`),
+  KEY `idx_phone` (`phone`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `reseller_financings` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `application_id` INT UNSIGNED NULL,
+  `reseller_user_id` INT NOT NULL,
+  `plan_id` INT UNSIGNED NULL,
+  `partner_id` INT UNSIGNED NULL,
+  `router_id` VARCHAR(100) NULL,
+  `principal` DECIMAL(12,2) NOT NULL,
+  `balance` DECIMAL(12,2) NOT NULL,
+  `repayment_percent` DECIMAL(5,2) NOT NULL,
+  `maintenance_percent` DECIMAL(5,2) NOT NULL DEFAULT 10,
+  `status` ENUM('pending','active','completed','cancelled') NOT NULL DEFAULT 'pending',
+  `started_at` DATETIME NULL,
+  `completed_at` DATETIME NULL,
+  `ownership_transferred_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_reseller` (`reseller_user_id`, `status`),
+  KEY `idx_partner` (`partner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `financing_repayments` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `financing_id` INT UNSIGNED NOT NULL,
+  `order_reference` VARCHAR(64) NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL,
+  `balance_after` DECIMAL(12,2) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_order` (`order_reference`),
+  KEY `idx_fin` (`financing_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `partner_payouts` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `partner_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL,
+  `reference` VARCHAR(100) NULL,
+  `note` VARCHAR(500) NULL,
+  `paid_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_partner` (`partner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `router_sales` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_reference` VARCHAR(64) NOT NULL,
+  `router_id` VARCHAR(100) NOT NULL,
+  `assignment_id` INT UNSIGNED NULL,
+  `reseller_user_id` INT NULL,
+  `customer_id` INT NULL,
+  `purpose` VARCHAR(50) NOT NULL,
+  `currency` VARCHAR(10) NOT NULL DEFAULT 'TZS',
+  `gross_amount` DECIMAL(12,2) NOT NULL,
+  `hq_percent` DECIMAL(5,2) NOT NULL,
+  `hq_amount` DECIMAL(12,2) NOT NULL,
+  `reseller_amount` DECIMAL(12,2) NOT NULL,
+  `status` ENUM('credited','reversed') NOT NULL DEFAULT 'credited',
+  `repayment_amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `financing_id` INT UNSIGNED NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_order` (`order_reference`),
+  KEY `idx_router` (`router_id`),
+  KEY `idx_reseller` (`reseller_user_id`),
+  KEY `idx_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `router_provisioning_sessions` (
+  `session_id` CHAR(36) NOT NULL,
+  `owner_user_id` INT(11) NOT NULL,
+  `target_router_id` VARCHAR(50) NULL,
+  `target_serial_normalized` VARCHAR(100) NOT NULL,
+  `issued_serial_guard` VARCHAR(100) GENERATED ALWAYS AS (CASE WHEN `state` = 'issued' THEN `target_serial_normalized` ELSE NULL END) STORED,
+  `secret_hash` CHAR(64) NOT NULL,
+  `secret_encrypted` TEXT NULL,
+  `preparation_token_hash` CHAR(64) NULL,
+  `preparation_token_encrypted` TEXT NULL,
+  `preparation_verified_at` DATETIME NULL,
+  `preparation_serial_normalized` VARCHAR(100) NULL,
+  `preparation_identity` VARCHAR(255) NULL,
+  `preparation_model` VARCHAR(255) NULL,
+  `preparation_firmware_version` VARCHAR(100) NULL,
+  `preparation_routeros_version` VARCHAR(100) NULL,
+  `registration_received_at` DATETIME NULL,
+  `registration_verified_at` DATETIME NULL,
+  `state` ENUM('issued', 'consumed', 'expired', 'revoked', 'failed') NOT NULL DEFAULT 'issued',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` DATETIME NOT NULL,
+  `consumed_at` DATETIME NULL,
+  `revoked_at` DATETIME NULL,
+  `failed_at` DATETIME NULL,
+  `router_id` VARCHAR(50) NULL,
+  PRIMARY KEY (`session_id`),
+  UNIQUE KEY `uq_rps_secret_hash` (`secret_hash`),
+  UNIQUE KEY `uq_rps_one_issued_per_serial` (`issued_serial_guard`),
+  KEY `idx_rps_owner_created` (`owner_user_id`, `created_at`),
+  KEY `idx_rps_expires_state` (`state`, `expires_at`),
+  KEY `idx_rps_preparation_token` (`preparation_token_hash`),
+  CONSTRAINT `fk_rps_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users`(`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_rps_target_router` FOREIGN KEY (`target_router_id`) REFERENCES `mikrotiks`(`router_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rps_router` FOREIGN KEY (`router_id`) REFERENCES `mikrotiks`(`router_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `router_credentials` (
+  `router_id` VARCHAR(50) NOT NULL,
+  `heartbeat_token_hash` CHAR(64) NOT NULL,
+  `heartbeat_token_encrypted` TEXT NOT NULL,
+  `poll_token_hash` CHAR(64) NOT NULL,
+  `poll_token_encrypted` TEXT NOT NULL,
+  `management_token_hash` CHAR(64) NOT NULL,
+  `management_token_encrypted` TEXT NOT NULL,
+  `config_mac_key_encrypted` TEXT NOT NULL,
+  `pending_heartbeat_token_hash` CHAR(64) NULL,
+  `pending_heartbeat_token_encrypted` TEXT NULL,
+  `pending_poll_token_hash` CHAR(64) NULL,
+  `pending_poll_token_encrypted` TEXT NULL,
+  `pending_management_token_hash` CHAR(64) NULL,
+  `pending_management_token_encrypted` TEXT NULL,
+  `pending_config_mac_key_encrypted` TEXT NULL,
+  `pending_expires_at` DATETIME NULL,
+  `pending_verified_at` DATETIME NULL,
+  `generation` INT NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `rotated_at` DATETIME NULL,
+  `revoked_at` DATETIME NULL,
+  PRIMARY KEY (`router_id`),
+  KEY `idx_rc_revoked` (`revoked_at`),
+  CONSTRAINT `fk_rc_router` FOREIGN KEY (`router_id`) REFERENCES `mikrotiks`(`router_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

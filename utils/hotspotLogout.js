@@ -27,7 +27,7 @@ function currentPortalIdentity(req) {
     return {
         mac,
         routerID,
-        clientIP: req.ip
+        clientIP: portalSession.hotspotClientIP || req.ip
     };
 }
 

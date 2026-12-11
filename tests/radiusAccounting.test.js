@@ -83,7 +83,11 @@ describe('FreeRADIUS accounting invariants', () => {
     expect(authSource).toMatch(/status eq 'start' \|\| \$status eq 'interim-update' \|\| \$status eq 'stop'/);
     expect(authSource).toMatch(/INSERT IGNORE INTO user_connection_logs[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, 'connect'/);
     expect(sqlQueries).not.toMatch(/%\{(?:NAS-IP-Address|NAS-Identifier|Acct-Session-Id|Calling-Station-Id)/);
-    expect(sqlQueries).toMatch(/start\s*\{\s*-query = "SELECT 1"/);
+    expect(sqlQueries).toMatch(/start\s*\{\s*query = "SELECT 1"/);
+    expect(sqlQueries).toMatch(/post-auth\s*\{\s*query = "SELECT 1"/);
+    expect(authSource).toMatch(/sub _verify_nas_registered/);
+    expect(authSource).toMatch(/WHERE \(host = \? OR wireguard_ip = \?\) AND is_active = 1/);
+    expect(authSource).toMatch(/HB-RADIUS-AUTH-AUTHORIZE-002: unknown or ambiguous NAS rejected/);
     expect(lifecycleMigration).toContain('uniq_radius_log_session_action');
     expect(schema).toContain('`nas_identity` VARCHAR(256) NULL');
     expect(schema).toContain('`acct_session_id` VARCHAR(128) NULL');
@@ -118,5 +122,25 @@ describe('FreeRADIUS accounting invariants', () => {
     expect(bind).toContain("session' OR 1=1");
     expect(bind).toContain(4);
     expect(sql).toContain('session_generation');
+  });
+
+  test('parses integer and FreeRADIUS-formatted Event-Timestamp values', () => {
+    const result = JSON.parse(execFileSync('perl', [
+      '-I' + perlDir, '-MJSON::PP', '-e', `
+        use strict;
+        do './freeradius/perl/hotbando_auth.pl' or die $@ || $!;
+        print encode_json({
+          intEpoch => main::_parse_event_timestamp('1796997809'),
+          frUtc    => main::_parse_event_timestamp('Dec 11 2026 14:03:29 UTC'),
+          frGmt    => main::_parse_event_timestamp('Dec  1 2026 00:05:09 GMT'),
+          invalid  => main::_parse_event_timestamp('not-a-timestamp')
+        });
+      `
+    ], { encoding: 'utf8' }));
+
+    expect(result.intEpoch).toBe(1796997809);
+    expect(result.frUtc).toBe(Math.floor(Date.UTC(2026, 11, 11, 14, 3, 29) / 1000));
+    expect(result.frGmt).toBe(Math.floor(Date.UTC(2026, 11, 1, 0, 5, 9) / 1000));
+    expect(result.invalid).toBeNull();
   });
 });

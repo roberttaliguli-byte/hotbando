@@ -146,15 +146,19 @@ async function processEvent({ eventId, eventType, orderRef, providerRef, payload
 }
 
 exports.handleWebhook = async (req, res) => {
-  const rawBody = req.rawBody || (Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body || {})));
+  const rawBody = req.rawBody;
+  if (!Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+    return res.status(400).json({ error: 'Original request body is required' });
+  }
   const signature = req.headers['x-clickpesa-signature'] || req.headers['x-signature']
     || req.headers['clickpesa-signature'] || req.headers['x-webhook-signature'] || req.headers['x-checksum'];
   let payload;
   try {
-    payload = typeof req.body === 'string'
-      ? JSON.parse(req.body)
-      : Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString()) : req.body;
+    payload = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString()) : req.body;
   } catch (error) {
+    return res.status(400).json({ error: 'Invalid payload' });
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return res.status(400).json({ error: 'Invalid payload' });
   }
 
@@ -205,3 +209,5 @@ exports.handleWebhook = async (req, res) => {
     return res.status(503).json({ error: 'Webhook processing failed; retry later' });
   }
 };
+
+exports.verifyWebhook = verifyWebhook;

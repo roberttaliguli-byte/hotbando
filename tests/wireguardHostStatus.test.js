@@ -40,6 +40,7 @@ describe('WireGuard host identity status', () => {
         ['different subnet', { interfaceAddress: '10.60.0.1/16' }, 'WG_HOST_NETWORK_MISMATCH'],
         ['different port', { listenPort: 443 }, 'WG_HOST_PORT_MISMATCH'],
         ['invalid key', { serverPublicKey: 'not-a-key' }, 'WG_HOST_PUBLIC_KEY_MISSING'],
+        ['zero key', { serverPublicKey: Buffer.alloc(32).toString('base64') }, 'WG_HOST_PUBLIC_KEY_MISSING'],
         ['foreign key', { serverPublicKey: Buffer.alloc(32, 8).toString('base64') }, 'WG_SERVER_PUBLIC_KEY_MISMATCH'],
         ['stale data', { updatedAt: 1 }, 'WG_HOST_STATUS_STALE'],
         ['apply blocked', { applyBlocked: true }, 'WG_HOST_APPLY_BLOCKED'],

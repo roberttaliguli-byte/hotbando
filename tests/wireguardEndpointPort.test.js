@@ -7,6 +7,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const TEST_SERVER_PUBLIC_KEY = Buffer.alloc(32, 3).toString('base64');
 
 jest.mock('../config/database', () => ({ execute: jest.fn(), query: jest.fn() }));
 jest.mock('../utils/logger', () => ({
@@ -33,10 +34,11 @@ function generateScript(routerProvision) {
         router: { router_name: 'Gate 1', ssid: 'HotBando-Free-WiFi' },
         routerID: 'HB-D5AD0DD733CD',
         assignedIp: '10.7.0.2',
+        credentials: { heartbeatToken: 'h'.repeat(43) },
         wireguard: {
             routerPublicKey: 'ROUTERPUBKEY',
             routerPrivateKey: 'ROUTERPRIVATEKEY',
-            serverPublicKey: 'SERVERPUBKEY4444',
+            serverPublicKey: TEST_SERVER_PUBLIC_KEY,
             presharedKey: ''
         }
     });
@@ -48,7 +50,7 @@ afterAll(() => {
 
 describe('endpoint port follows WG_PORT', () => {
     test('WG_PORT=443 (production) produces endpoint-port=443', () => {
-        process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY4444';
+        process.env.WG_SERVER_PUBLIC_KEY = TEST_SERVER_PUBLIC_KEY;
         const { wireguard, routerProvision } = loadWithWgPort('443');
 
         expect(wireguard.listenPort).toBe(443);
@@ -58,7 +60,7 @@ describe('endpoint port follows WG_PORT', () => {
     });
 
     test('unset WG_PORT falls back to the documented 51820 default', () => {
-        process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY4444';
+        process.env.WG_SERVER_PUBLIC_KEY = TEST_SERVER_PUBLIC_KEY;
         const { wireguard, routerProvision } = loadWithWgPort(undefined);
 
         expect(wireguard.listenPort).toBe(51820);
@@ -66,7 +68,7 @@ describe('endpoint port follows WG_PORT', () => {
     });
 
     test('a malformed WG_PORT never yields NaN in the router script', () => {
-        process.env.WG_SERVER_PUBLIC_KEY = 'SERVERPUBKEY4444';
+        process.env.WG_SERVER_PUBLIC_KEY = TEST_SERVER_PUBLIC_KEY;
         const { wireguard, routerProvision } = loadWithWgPort('not-a-port');
 
         expect(wireguard.listenPort).toBe(51820);
@@ -110,7 +112,7 @@ describe('host listen port reported by the watcher', () => {
 
     test('a running status with a different server identity is never reported operational', async () => {
         const liveKey = Buffer.alloc(32, 4).toString('base64');
-        process.env.WG_SERVER_PUBLIC_KEY = 'configured-key-must-not-match';
+        process.env.WG_SERVER_PUBLIC_KEY = Buffer.alloc(32, 5).toString('base64');
         process.env.WG_PORT = '51820';
         process.env.WG_NETWORK = '10.60.0.0/24';
         process.env.WG_SERVER_IP = '10.60.0.1';
