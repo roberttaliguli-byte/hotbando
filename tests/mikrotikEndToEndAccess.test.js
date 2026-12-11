@@ -96,10 +96,58 @@ describe('HotBando MikroTik A-Z provisioning, portal NAT, ad rewards & expiry en
             expect(script).toContain('/ip firewall filter remove [find comment="HotBando DHCP" and dynamic=no]');
             expect(script).toContain('/ip firewall filter remove [find comment="HotBando HotSpot input" and dynamic=no]');
             expect(script).toContain('/ip firewall filter add chain=input protocol=udp dst-port=67,68 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando DHCP"');
-            expect(script).toContain('/ip firewall filter add chain=input protocol=tcp dst-port=80,443,64872-64875 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando HotSpot input"');
+            expect(script).toContain('/ip firewall filter add chain=input dst-address=10.5.50.1 protocol=tcp dst-port=80,443,64872-64875 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando HotSpot input"');
             expect(script).toContain('/ip firewall filter add chain=input protocol=icmp in-interface=$hotspotIface action=accept place-before=0 comment="HotBando ICMP"');
             expect(script).not.toContain('interface="bridge-hotbando" list=LAN');
             expect(script).not.toContain('list=LAN interface="bridge-hotbando"');
+        });
+
+        test('isolates guest forward traffic from RFC1918 LAN/upstream subnets (HIGH-01) and bypasses FastTrack (MEDIUM-01)', () => {
+            expect(script).toContain('/ip firewall filter remove [find comment="HotBando guest isolation" and dynamic=no]');
+            expect(script).toContain('/ip firewall filter add chain=forward in-interface=$hotspotIface dst-address=10.0.0.0/8 action=drop place-before=0 comment="HotBando guest isolation"');
+            expect(script).toContain('/ip firewall filter add chain=forward in-interface=$hotspotIface dst-address=172.16.0.0/12 action=drop place-before=0 comment="HotBando guest isolation"');
+            expect(script).toContain('/ip firewall filter add chain=forward in-interface=$hotspotIface dst-address=192.168.0.0/16 action=drop place-before=0 comment="HotBando guest isolation"');
+            expect(script).toContain('/ip firewall filter remove [find comment="HotBando no-fasttrack" and dynamic=no]');
+            expect(script).toContain('/ip firewall filter add chain=forward src-address=10.5.50.0/24 connection-state=established,related action=accept place-before=$hbFt comment="HotBando no-fasttrack"');
+            expect(script).toContain('/ip firewall filter add chain=forward dst-address=10.5.50.0/24 connection-state=established,related action=accept place-before=$hbFt comment="HotBando no-fasttrack"');
+        });
+
+        test('disables insecure telnet/ftp services and restricts www/api management access (HIGH-02)', () => {
+            expect(script).toContain('/ip service set [find name="telnet"] disabled=yes');
+            expect(script).toContain('/ip service set [find name="ftp"] disabled=yes');
+            expect(script).toContain('/ip service set $hbWs address=$hbLanNets');
+            expect(script).toContain('/ip service set $hbApiService disabled=no address=$hbLanNets');
+        });
+
+        test('keeps compacted provisioning packages safely below 58000 bytes for RB2011 and hAP ax2 (MEDIUM-02)', () => {
+            const prevCommit = process.env.GIT_COMMIT;
+            const prevApi = process.env.MIKROTIK_API_PASSWORD;
+            const prevAdmin = process.env.HOTSPOT_ADMIN_PASSWORD;
+            process.env.GIT_COMMIT = 'b5f9580900fc1eaf52aa76cf96bab3759429dd0b';
+            process.env.MIKROTIK_API_PASSWORD = 'ApiPassWord12345!';
+            process.env.HOTSPOT_ADMIN_PASSWORD = 'AdminPassWord12345!';
+            try {
+                for (const model of ['RB2011UiAS-2HnD', 'hAP ax2']) {
+                    const modelScript = routerProvision.generateProvisionScript({
+                        router: { router_name: model, model, ssid: 'HotBando WiFi' },
+                        routerID: 'HB-SIZE-CHECK',
+                        assignedIp: '10.60.0.12',
+                        credentials: { heartbeatToken: 'h'.repeat(43), pollToken: 'p'.repeat(43) },
+                        wireguard: {
+                            routerPublicKey: Buffer.alloc(32, 12).toString('base64'),
+                            routerPrivateKey: Buffer.alloc(32, 13).toString('base64'),
+                            serverPublicKey: SERVER_PUB,
+                            presharedKey: Buffer.alloc(32, 14).toString('base64')
+                        }
+                    });
+                    const pkg = routerProvision.createProvisioningPackage(modelScript);
+                    expect(pkg.payloadBytes).toBeLessThan(58000);
+                }
+            } finally {
+                if (prevCommit === undefined) delete process.env.GIT_COMMIT; else process.env.GIT_COMMIT = prevCommit;
+                if (prevApi === undefined) delete process.env.MIKROTIK_API_PASSWORD; else process.env.MIKROTIK_API_PASSWORD = prevApi;
+                if (prevAdmin === undefined) delete process.env.HOTSPOT_ADMIN_PASSWORD; else process.env.HOTSPOT_ADMIN_PASSWORD = prevAdmin;
+            }
         });
 
         test('includes immediate-gw WAN detection fallback when custom WAN interface lacks WAN list membership', () => {
