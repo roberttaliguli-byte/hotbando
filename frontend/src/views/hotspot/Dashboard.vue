@@ -102,6 +102,7 @@
         </button>
       </div>
       <p v-if="connMsg" class="text-xs mt-2" :class="connError ? 'text-red-400' : 'text-green-400'">{{ connMsg }}</p>
+      <p class="text-[11px] text-white/40 mt-2">Ukiwa umeunganishwa, fungua <a href="http://10.5.50.1/status" class="text-[#FF7A30] underline">http://10.5.50.1</a> muda wowote kuangalia salio na muda wako.</p>
     </div>
 
     <!-- Watched today -->
@@ -236,9 +237,11 @@ async function loadData({ background = false, retryOnTransient = true } = {}) {
       loadError.value = null
       // Wi-Fi association and an active package do not prove a MikroTik login.
       // The active-session endpoint is the source of truth for this indicator.
-      await refreshConnectionStatus({ background: true })
+      await Promise.allSettled([
+        refreshConnectionStatus({ background: true }),
+        loadNotifications()
+      ])
       checkAlert()
-      loadNotifications()
     } catch (e) {
       if (e.response?.status === 401) {
         loadError.value = 'Muda wa kuingia umemalizika. Tafadhali ingia tena.'

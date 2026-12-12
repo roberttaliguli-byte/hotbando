@@ -17,11 +17,17 @@
           v-if="selectedAd.video_url"
           :src="selectedAd.video_url"
           autoplay
+          :muted="isMuted"
           playsinline
+          webkit-playsinline
+          preload="auto"
           controls
           controlsList="nodownload"
           class="w-full h-full object-contain bg-black"
           @loadedmetadata="onLoadedMetadata"
+          @canplay="tryAutoplay"
+          @play="isPaused = false"
+          @pause="isPaused = true"
           @timeupdate="onTimeUpdate"
           @ended="completeAd"
           ref="videoRef"
@@ -32,6 +38,16 @@
           <p class="text-sm">{{ selectedAd.title }}</p>
         </div>
 
+        <!-- Centered Tap-to-Play button when mobile browser pauses autoplay -->
+        <button
+          v-if="selectedAd.video_url && isPaused"
+          type="button"
+          class="absolute z-10 flex items-center gap-2 bg-[#FF7A30] hover:bg-[#ea6a24] text-white font-semibold px-5 py-3 rounded-full shadow-2xl"
+          @click="manualPlay"
+        >
+          <i class="fa-solid fa-play"></i> Cheza Tangazo
+        </button>
+
         <!-- Top floating sponsor & watch progress pills -->
         <div class="pointer-events-none absolute inset-x-0 top-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent">
           <div class="flex items-center gap-2 min-w-0">
@@ -39,6 +55,15 @@
             <span class="text-xs font-semibold text-white/90 truncate drop-shadow">{{ selectedAd.sponsor_name || 'HotBando Ads' }}</span>
           </div>
           <div class="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              v-if="selectedAd.video_url"
+              type="button"
+              class="pointer-events-auto bg-black/65 backdrop-blur-sm border border-white/15 text-white text-[11px] px-2.5 py-1 rounded-full"
+              @click="toggleMute"
+              :aria-label="isMuted ? 'Unmute' : 'Mute'"
+            >
+              <i class="fa-solid" :class="isMuted ? 'fa-volume-xmark' : 'fa-volume-high'"></i>
+            </button>
             <span v-if="effectiveDisplayDuration > 0" class="bg-black/65 backdrop-blur-sm border border-white/15 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full tabular-nums">
               {{ watchedDisplaySeconds }}s / {{ effectiveDisplayDuration }}s
             </span>
@@ -158,6 +183,8 @@ const timerText = ref('')
 const maxWatchedSeconds = ref(0)
 const metadataDuration = ref(0)
 const completing = ref(false)
+const isMuted = ref(false)
+const isPaused = ref(false)
 let imageTimer = null
 let tickTimer = null
 
@@ -244,6 +271,8 @@ async function playAd(ad) {
   maxWatchedSeconds.value = 0
   metadataDuration.value = 0
   completing.value = false
+  isMuted.value = false
+  isPaused.value = false
   try {
     // Tell the server which ad is starting. complete-ad requires this
     // server-side start marker, otherwise the reward is rejected.
@@ -265,6 +294,49 @@ function onLoadedMetadata() {
   if (Number.isFinite(dur) && dur > 0) {
     metadataDuration.value = Math.round(dur)
   }
+  tryAutoplay()
+}
+
+async function tryAutoplay() {
+  const el = videoRef.value
+  if (!el || !el.paused) {
+    isPaused.value = false
+    return
+  }
+  try {
+    await el.play()
+    isPaused.value = false
+  } catch {
+    // iOS Safari / Android Chrome block unmuted autoplay: fall back cleanly to muted autoplay.
+    try {
+      el.muted = true
+      isMuted.value = true
+      await el.play()
+      isPaused.value = false
+    } catch {
+      isPaused.value = true
+    }
+  }
+}
+
+async function manualPlay() {
+  const el = videoRef.value
+  if (!el) return
+  try {
+    await el.play()
+    isPaused.value = false
+  } catch {
+    el.muted = true
+    isMuted.value = true
+    el.play().catch(() => {})
+    isPaused.value = false
+  }
+}
+
+function toggleMute() {
+  const el = videoRef.value
+  isMuted.value = !isMuted.value
+  if (el) el.muted = isMuted.value
 }
 
 function onTimeUpdate() {

@@ -1713,6 +1713,8 @@ ${wifiPackageSetup}
 /ip dns static add name="www.msftncsi.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
 /ip dns static add name="detectportal.firefox.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
 /ip dns static add name="nmcheck.gnome.org" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
+/ip dns static add name="connect.rom.miui.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
+/ip dns static add name="connectivitycheck.platform.hicloud.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
 
 /ip firewall nat remove [find comment="HotBando masquerade"]
 /ip firewall nat add chain=srcnat src-address=${hotspotCidr} action=masquerade comment="HotBando masquerade"
@@ -1858,6 +1860,12 @@ ${wifiBridgeMigration}
 :local portalUrl "${PUBLIC_BASE_URL}/hotspot?router_id=${routerID}&mac=\\$(mac)&ip=\\$(ip)"
 :local loginHtml "<html><head><meta charset='utf-8'><meta http-equiv='refresh' content='0;url=$portalUrl'></head><body style='background:#0b0b12;color:#fff;font-family:sans-serif;text-align:center;padding:40px'><h2>HotBando WiFi</h2><a href='$portalUrl' style='background:#FF7A30;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none'>Open HotBando</a><script>location.href='$portalUrl';</script></body></html>"
 /file add name="hotspot/login.html" contents=$loginHtml
+:local dashUrl "${PUBLIC_BASE_URL}/hotspot/dashboard?router_id=${routerID}&mac=\\$(mac)&ip=\\$(ip)"
+:local dashHtml "<html><head><meta charset='utf-8'><meta http-equiv='refresh' content='0;url=$dashUrl'></head><body style='background:#0b0b12;color:#fff;font-family:sans-serif;text-align:center;padding:40px'><h2>HotBando Dashboard</h2><a href='$dashUrl' style='background:#FF7A30;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none'>Open Dashboard</a><script>location.href='$dashUrl';</script></body></html>"
+:do { /file remove hotspot/status.html } on-error={}
+/file add name="hotspot/status.html" contents=$dashHtml
+:do { /file remove hotspot/alogin.html } on-error={}
+/file add name="hotspot/alogin.html" contents=$dashHtml
 
 # Install the completion heartbeat only after all required setup commands and
 # the captive portal file have been applied. The server still verifies WG.

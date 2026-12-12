@@ -40,13 +40,16 @@
             </div>
             <div class="flex items-start gap-3">
               <span class="text-[#FF7A30] font-bold text-sm">2.</span>
-              <p class="text-sm text-white/70">Open your browser — you'll be redirected here automatically</p>
+              <p class="text-sm text-white/70">Tap the button below or open <b class="text-white">http://10.5.50.1</b> to view your portal & dashboard</p>
             </div>
             <div class="flex items-start gap-3">
               <span class="text-[#FF7A30] font-bold text-sm">3.</span>
               <p class="text-sm text-white/70">Log in or register, then buy a package or watch ads for free data</p>
             </div>
           </div>
+          <a href="http://10.5.50.1/status" class="mt-4 w-full bg-[#FF7A30] hover:bg-[#ea6a24] text-white font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-[#FF7A30]/20 flex items-center justify-center gap-2 text-sm">
+            <i class="fas fa-arrow-up-right-from-square"></i> Already on WiFi? Open Portal / Dashboard
+          </a>
         </div>
         <p class="text-xs text-white/30">Access from outside the network is limited</p>
         <InstallApp />

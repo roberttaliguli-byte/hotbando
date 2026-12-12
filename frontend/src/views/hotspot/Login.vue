@@ -27,14 +27,15 @@
         </div>
         <div class="flex items-start gap-3">
           <span class="text-[#FF7A30] font-bold text-sm">2.</span>
-          <p class="text-sm text-white/70">Open your browser — you'll be redirected here automatically</p>
+          <p class="text-sm text-white/70">Tap the button below or visit <b class="text-white">http://10.5.50.1</b> to load your router portal</p>
         </div>
         <div class="flex items-start gap-3">
           <span class="text-[#FF7A30] font-bold text-sm">3.</span>
-          <p class="text-sm text-white/70">Log in below to get internet access</p>
+          <p class="text-sm text-white/70">Log in below to monitor usage & connect</p>
         </div>
       </div>
-      <router-link to="/hotspot" class="ig-btn ig-btn-primary w-full py-2.5 mt-6 inline-block">Back</router-link>
+      <a href="http://10.5.50.1/status" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
+      <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
     </div>
 
     <!-- ON WiFi — show login form -->
