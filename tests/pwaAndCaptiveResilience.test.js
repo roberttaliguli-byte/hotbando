@@ -196,4 +196,40 @@ describe('Captive portal session resilience & RouterOS connection retry', () => 
         expect(attempts).toBe(2);
         expect(mockClose).toHaveBeenCalledTimes(1);
     });
+
+    test('RouterOS provisioning avoids .local mDNS captive redirects and adds DoH/DoT fast-fallback for PC & tablet compatibility', () => {
+        jest.dontMock('../utils/routerProvision');
+        const prevKey = process.env.WG_SERVER_PUBLIC_KEY;
+        const serverPub = Buffer.alloc(32, 1).toString('base64');
+        process.env.WG_SERVER_PUBLIC_KEY = serverPub;
+        let script = '';
+        try {
+            const routerProvision = require('../utils/routerProvision');
+            script = routerProvision.generateProvisionScript({
+                router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando WiFi' },
+                routerID: 'HB-RB2011-PCTAB',
+                assignedIp: '10.60.0.4',
+                credentials: { heartbeatToken: 'h'.repeat(43), pollToken: 'p'.repeat(43) },
+                wireguard: {
+                    routerPublicKey: Buffer.alloc(32, 12).toString('base64'),
+                    routerPrivateKey: Buffer.alloc(32, 13).toString('base64'),
+                    serverPublicKey: serverPub,
+                    presharedKey: ''
+                }
+            });
+        } finally {
+            if (prevKey === undefined) delete process.env.WG_SERVER_PUBLIC_KEY;
+            else process.env.WG_SERVER_PUBLIC_KEY = prevKey;
+        }
+        expect(script).toContain('dns-name=""');
+        expect(script).not.toContain('hotspot.hotbando.local');
+        expect(script).toContain('use-application-dns.net');
+        expect(script).toContain('type=NXDOMAIN');
+        expect(script).toContain('HotBando DoT fast-fallback');
+        expect(script).toContain('dst-port=853');
+
+        const rsc = fs.readFileSync(path.join(REPO_ROOT, 'public/mikrotik-captive-portal-fix.rsc'), 'utf8');
+        expect(rsc).not.toContain('hotspot.hotbando.local');
+        expect(rsc).toContain('dns-name=""');
+    });
 });

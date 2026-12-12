@@ -1704,6 +1704,10 @@ ${wifiPackageSetup}
 }
 :log info "HB_PROVISION_REMOVE dns-static HotBando-captive"
 /ip dns static remove [find comment="HotBando captive"]
+:do {
+  /ip dns static remove [find comment="HotBando DoH opt-out"]
+  /ip dns static add name="use-application-dns.net" type=NXDOMAIN comment="HotBando DoH opt-out"
+} on-error={}
 # Do NOT statically hijack OS captive-portal check hosts (connectivitycheck.gstatic.com,
 # captive.apple.com, msftconnecttest.com, detectportal.firefox.com, ...). When
 # unauthorized, RouterOS hs-unauth NAT intercepts HTTP port 80 and serves login.html;
@@ -1718,6 +1722,7 @@ ${wifiPackageSetup}
 /ip firewall nat add chain=dstnat protocol=udp dst-port=53 in-interface=$hotspotIface action=redirect to-ports=53 comment="HotBando dns"
 /ip firewall nat add chain=dstnat protocol=tcp dst-port=53 in-interface=$hotspotIface action=redirect to-ports=53 comment="HotBando dns"
 /ip firewall filter remove [find comment="HotBando DNS" and dynamic=no]
+/ip firewall filter remove [find comment="HotBando DoT fast-fallback" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando DHCP" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando HotSpot input" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando ICMP" and dynamic=no]
@@ -1725,6 +1730,9 @@ ${wifiPackageSetup}
 /ip firewall filter remove [find comment="HotBando no-fasttrack" and dynamic=no]
 /ip firewall filter add chain=input protocol=udp dst-port=53 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando DNS"
 /ip firewall filter add chain=input protocol=tcp dst-port=53 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando DNS"
+/ip firewall filter add chain=input protocol=tcp dst-port=853 in-interface=$hotspotIface action=reject reject-with=tcp-reset place-before=0 comment="HotBando DoT fast-fallback"
+/ip firewall filter add chain=input protocol=udp dst-port=853 in-interface=$hotspotIface action=reject reject-with=icmp-port-unreachable place-before=0 comment="HotBando DoT fast-fallback"
+/ip firewall filter add chain=forward in-interface=$hotspotIface hotspot=!auth protocol=tcp dst-port=853 action=reject reject-with=tcp-reset place-before=0 comment="HotBando DoT fast-fallback"
 /ip firewall filter add chain=input protocol=udp dst-port=67,68 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando DHCP"
 /ip firewall filter add chain=input dst-address=${HOTSPOT_IP} protocol=tcp dst-port=80,443,64872-64875 in-interface=$hotspotIface action=accept place-before=0 comment="HotBando HotSpot input"
 /ip firewall filter add chain=input protocol=icmp in-interface=$hotspotIface action=accept place-before=0 comment="HotBando ICMP"
@@ -1748,7 +1756,9 @@ ${wifiPackageSetup}
 /ip hotspot profile set $hbProfile login-by=http-pap,http-chap,mac html-directory=hotspot use-radius=yes
 /ip hotspot profile set $hbProfile radius-accounting=yes radius-interim-update=30s
 /ip hotspot profile set $hbProfile radius-mac-format=XX:XX:XX:XX:XX:XX hotspot-address=${HOTSPOT_IP}
-/ip hotspot profile set $hbProfile dns-name="hotspot.hotbando.local"
+# Keep dns-name empty so OS captive redirects use the gateway IP directly
+# instead of a .local mDNS hostname that Windows/Linux/macOS/tablets fail to resolve.
+/ip hotspot profile set $hbProfile dns-name=""
 # mac-auth-mode is unavailable on very old RouterOS builds; set it separately
 # so the profile is still created (and the portal still works) if unsupported.
 :do { /ip hotspot profile set [find name="hotbando-profile"] mac-auth-mode=mac-as-username-and-password } on-error={}

@@ -97,7 +97,7 @@
       :set prof "hotbando-profile"
     } else={
       :do {
-        /ip hotspot profile add name="hotbando-profile" login-by=http-pap,http-chap,mac html-directory=hotspot use-radius=yes radius-accounting=yes radius-interim-update=30s radius-mac-format=XX:XX:XX:XX:XX:XX hotspot-address=$hsIp dns-name="hotspot.hotbando.local" comment="HotBando hotspot profile"
+        /ip hotspot profile add name="hotbando-profile" login-by=http-pap,http-chap,mac html-directory=hotspot use-radius=yes radius-accounting=yes radius-interim-update=30s radius-mac-format=XX:XX:XX:XX:XX:XX hotspot-address=$hsIp dns-name="" comment="HotBando hotspot profile"
         :set prof "hotbando-profile"
       } on-error={}
     }
