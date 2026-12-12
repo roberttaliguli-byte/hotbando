@@ -82,6 +82,10 @@ describe('FreeRADIUS accounting invariants', () => {
     expect(authSource).toMatch(/UPDATE user_connection_logs[\s\S]*?session_generation = \? AND action = 'connect'/);
     expect(authSource).toMatch(/status eq 'start' \|\| \$status eq 'interim-update' \|\| \$status eq 'stop'/);
     expect(authSource).toMatch(/INSERT IGNORE INTO user_connection_logs[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, 'connect'/);
+    expect(authSource).toMatch(/WHERE REPLACE\(REPLACE\(LOWER\(u\.mac_address\).*?AND u\.portal_connect_until >= NOW\(\)/s);
+    expect(authSource).toContain('GREATEST(input_octets, CAST(? AS UNSIGNED))');
+    expect(authSource).toContain('GREATEST(output_octets, CAST(? AS UNSIGNED))');
+    expect(authSource).toContain("SET time_zone = ?");
     expect(sqlQueries).not.toMatch(/%\{(?:NAS-IP-Address|NAS-Identifier|Acct-Session-Id|Calling-Station-Id)/);
     expect(sqlQueries).toMatch(/start\s*\{\s*query = "SELECT 1"/);
     expect(sqlQueries).toMatch(/post-auth\s*\{\s*query = "SELECT 1"/);

@@ -103,4 +103,37 @@ describe('FreeRADIUS post-auth entitlement revalidation', () => {
             macBareHex: 1
         });
     });
+
+    test('resolves safe MySQL session timezone defaulting to +03:00', () => {
+        const result = perlResult(`
+            $ENV{DB_SESSION_TIMEZONE} = '';
+            my $def = main::_resolve_db_timezone();
+            $ENV{DB_SESSION_TIMEZONE} = 'Z';
+            my $z = main::_resolve_db_timezone();
+            $ENV{DB_SESSION_TIMEZONE} = 'invalid; DROP TABLE users';
+            my $bad = main::_resolve_db_timezone();
+            print encode_json({ def => $def, z => $z, bad => $bad });
+        `);
+        expect(result).toEqual({ def: '+03:00', z: 'UTC', bad: '+03:00' });
+    });
+
+    test('MAC post_auth requires and atomically consumes a portal MAC connect grant', () => {
+        const accepted = perlResult(`
+            *main::_load_allowance = sub { return [500, 0, 0, 0, 0]; };
+            *main::_consume_portal_mac_grant = sub { return 1; };
+            $RAD_REQUEST{'User-Name'} = 'AA:BB:CC:DD:EE:FF';
+            my $status = main::post_auth();
+            print encode_json({ status => $status, reply => \\%RAD_REPLY });
+        `);
+        expect(accepted).toEqual({ status: 2, reply: { 'Mikrotik-Total-Limit': 500 } });
+
+        const rejected = perlResult(`
+            *main::_load_allowance = sub { return [500, 0, 0, 0, 0]; };
+            *main::_consume_portal_mac_grant = sub { return 0; };
+            $RAD_REQUEST{'User-Name'} = 'AA:BB:CC:DD:EE:FF';
+            my $status = main::post_auth();
+            print encode_json({ status => $status });
+        `);
+        expect(rejected).toEqual({ status: 0 });
+    });
 });

@@ -426,102 +426,38 @@ class MikrotikService {
             if (!macLoginReady) throw new Error('RouterOS MAC authentication could not be verified');
 
             const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
+            const normalizedHexMac = cleanMac.replace(/[^0-9A-F]/gi, '').toLowerCase();
 
-            // Convert seconds to RouterOS time format (e.g. 1h30m0s)
-            const formatTime = (secs) => {
-                if (!secs || secs <= 0) return '';
-                const h = Math.floor(secs / 3600);
-                const m = Math.floor((secs % 3600) / 60);
-                const s = Math.floor(secs % 60);
-                let str = '';
-                if (h > 0) str += `${h}h`;
-                if (m > 0) str += `${m}m`;
-                if (s > 0) str += `${s}s`;
-                return str || '1s';
-            };
-
-            const limitUptime = uptimeSeconds > 0 ? formatTime(uptimeSeconds) : '0s';
-            let profile = uptimeSeconds > 0 ? 'hotbando-paid' : 'hotbando-free';
-            // Fall back to the built-in profile when the tier was never created.
+            // Grant a short-lived, single-use portal connection window so FreeRADIUS
+            // authorizes this device only after explicit portal/dashboard approval
+            // rather than auto-connecting on raw Wi-Fi association.
             try {
-                const profiles = await conn.write('/ip/hotspot/user/profile/print');
-                if (!profiles.some(p => p.name === profile)) profile = 'default';
-            } catch (e) {
-                if (e instanceof RouterOSOperationError && e.code !== 'HB-MIKROTIK-WRITE-FAILED') throw e;
+                const db = require('../config/database');
+                await db.execute(
+                    `UPDATE users
+                     SET portal_connect_until = DATE_ADD(NOW(), INTERVAL 90 SECOND),
+                         portal_connect_router_id = ?
+                     WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?
+                       AND role = 'customer'
+                       AND is_active = 1`,
+                    [String(routerID), normalizedHexMac]
+                );
+            } catch (grantErr) {
+                console.warn(`Could not persist portal connect grant for ${cleanMac}:`, grantErr.message);
             }
 
-            // Limits are mutually exclusive: a paid voucher is time-based,
-            // free/ad data is byte-based. Clear the other limit so an old
-            // free-data cap cannot cut off a paid user (and vice versa).
-            const limitArgs = [
-                `=limit-uptime=${limitUptime}`
-            ];
-
-            // Check if MAC-based user already exists. Also match by name so a
-            // user created by an older version (without mac-address) is updated
-            // instead of causing a duplicate-name error.
-            let existingUsers = await conn.write('/ip/hotspot/user/print', [
-                `?mac-address=${cleanMac}`
-            ]);
-            if (existingUsers.length === 0) {
-                existingUsers = await conn.write('/ip/hotspot/user/print', [
-                    `?name=${cleanMac}`
-                ]);
-            }
-
-            const isNewUser = existingUsers.length === 0;
-            // For an existing user on a normal connect/login we must NOT reset
-            // the byte counter, otherwise a reconnect re-grants the full allowance
-            // and lets users exceed their data cap. Only reset when explicitly
-            // allowed (registration, ad reward, voucher) or for a brand-new user.
-            let bytesToSet = null;
-            if (isNewUser || !preserveBytes) {
-                bytesToSet = bytes > 0 ? String(Math.floor(bytes)) : '0';
-            }
-            if (bytesToSet !== null) {
-                limitArgs.push(`=limit-bytes-total=${bytesToSet}`);
-                limitArgs.push('=limit-bytes-in=0');
-                limitArgs.push('=limit-bytes-out=0');
-            }
-
-            if (existingUsers.length > 0) {
-                // Update the existing user, including name/password so
-                // mac-auth-mode=mac-as-username-and-password can match it.
-                const userId = existingUsers[0]['.id'];
-                const updateArgs = [
-                    `=.id=${userId}`,
-                    `=name=${cleanMac}`,
-                    `=password=${cleanMac}`,
-                    `=mac-address=${cleanMac}`,
-                    `=profile=${profile}`,
-                    ...limitArgs
-                ];
-
-                await conn.write('/ip/hotspot/user/set', updateArgs);
-                console.log(`Updated hotspot user ${cleanMac} on ${routerID}: uptime=${limitUptime}, bytes=${bytesToSet === null ? 'unchanged' : bytesToSet}, profile=${profile}`);
-            } else {
-                // Create new MAC-based user. Use whichever hotspot server and
-                // user profile actually exist on this router (legacy routers
-                // may only have "hotspot1" or the "default" profile).
-                let servers = [];
-                try { servers = await conn.write('/ip/hotspot/print'); } catch (e) {
-                    if (e instanceof RouterOSOperationError && e.code !== 'HB-MIKROTIK-WRITE-FAILED') throw e;
+            // Never leave local customer entries in /ip/hotspot/user: RouterOS
+            // evaluates local users before RADIUS and would bypass FreeRADIUS
+            // quota checks, accounting, and the portal-connect gate on future joins.
+            for (const query of [`?mac-address=${cleanMac}`, `?name=${cleanMac}`]) {
+                try {
+                    const localUsers = await conn.write('/ip/hotspot/user/print', [query]);
+                    for (const entry of (localUsers || []).filter(u => u && u['.id'] && u.name !== 'admin')) {
+                        await conn.write('/ip/hotspot/user/remove', [`=.id=${entry['.id']}`]);
+                    }
+                } catch (err) {
+                    if (err instanceof RouterOSOperationError && err.code !== 'HB-MIKROTIK-WRITE-FAILED') throw err;
                 }
-                const serverName = (servers.find(s => s.name === 'hotbando-server')
-                    || servers.find(s => s.name === 'hotspot1')
-                    || servers[0] || {}).name;
-
-                const addArgs = [
-                    `=name=${cleanMac}`,
-                    `=password=${cleanMac}`,
-                    `=mac-address=${cleanMac}`,
-                    ...limitArgs
-                ];
-                if (serverName) addArgs.push(`=server=${serverName}`);
-                if (profile) addArgs.push(`=profile=${profile}`);
-
-                await conn.write('/ip/hotspot/user/add', addArgs);
-                console.log(`Added hotspot user ${cleanMac} to ${routerID} via ${serverName || 'any'}/${profile || 'default'}: uptime=${limitUptime}, bytes=${bytesToSet === null ? 'unchanged' : bytesToSet}`);
             }
 
             // RouterOS does not always apply new limits to an already-active
@@ -683,7 +619,18 @@ class MikrotikService {
     async _removeUserFromRouterImpl(mac, routerID, clientIP = null) {
         if (!mac || !routerID) return false;
         const cleanMac = String(mac).toUpperCase().replace(/-/g, ':');
+        const normalizedHexMac = cleanMac.replace(/[^0-9A-F]/gi, '').toLowerCase();
         try {
+            const db = require('../config/database');
+            await db.execute(
+                `UPDATE users
+                 SET portal_connect_until = NULL,
+                     portal_connect_router_id = NULL
+                 WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?
+                   AND role = 'customer'`,
+                [normalizedHexMac]
+            ).catch(() => {});
+
             const conn = await this.getRouterConnection(routerID);
             
             // Find active session
@@ -735,6 +682,18 @@ class MikrotikService {
                 } catch (logError) {
                     console.error('Failed to log disconnect:', logError.message);
                 }
+
+                try {
+                    const normalizedClientIp = clientIP ? String(clientIP).replace(/^::ffff:/i, '').toLowerCase() : null;
+                    const hosts = await conn.write('/ip/hotspot/host/print', [`?mac-address=${cleanMac}`]);
+                    for (const h of (hosts || []).filter(entry => entry && entry['.id'])) {
+                        const hostAddr = String(h.address || '').replace(/^::ffff:/i, '').toLowerCase();
+                        const hostToAddr = String(h['to-address'] || '').replace(/^::ffff:/i, '').toLowerCase();
+                        if (!normalizedClientIp || hostAddr === normalizedClientIp || hostToAddr === normalizedClientIp) {
+                            await conn.write('/ip/hotspot/host/remove', [`=.id=${h['.id']}`]);
+                        }
+                    }
+                } catch (_) { /* best-effort host cleanup */ }
             }
             
             return true;

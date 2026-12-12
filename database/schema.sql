@@ -33,10 +33,12 @@ CREATE TABLE IF NOT EXISTS `users` (
   `package` VARCHAR(100) NULL,
   `usage_start` DATETIME NULL,
   `usage_until` DATETIME NULL,
-  `free_bytes` BIGINT DEFAULT 10485760, -- 10MB default
+  `free_bytes` BIGINT DEFAULT 0, -- Users must buy a bundle or watch an Ad
   `paid_bytes_remaining` BIGINT NOT NULL DEFAULT 0,
   `paid_data_limit_bytes` BIGINT NOT NULL DEFAULT 0 COMMENT '0 means the current paid entitlement has no data cap',
   `last_free_used` DATETIME NULL,
+  `portal_connect_until` DATETIME NULL,
+  `portal_connect_router_id` VARCHAR(64) NULL,
   `total_data_earned` BIGINT DEFAULT 0,
   `total_data_used` BIGINT DEFAULT 0,
   `moneyspent` DECIMAL(10, 2) DEFAULT 0,
@@ -701,6 +703,21 @@ CREATE TABLE IF NOT EXISTS `vouchers` (
   FOREIGN KEY (`used_by`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Pending gifted packages waiting for recipient's first HotBando connection
+CREATE TABLE IF NOT EXISTS `pending_package_grants` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NOT NULL,
+  `package_id` INT NOT NULL,
+  `order_reference` VARCHAR(64) NOT NULL,
+  `purchased_by_phone` VARCHAR(20) NULL,
+  `status` VARCHAR(10) NOT NULL DEFAULT 'pending',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `claimed_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_pending_grant_order` (`order_reference`),
+  KEY `idx_pending_grants_user` (`user_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Payments (cash / pesapal / voucher sales)
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
@@ -800,7 +817,7 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
 -- Insert default system settings
 INSERT INTO `system_settings` (`setting_key`, `setting_value`, `setting_type`, `description`, `is_public`) VALUES
-('default_free_data_mb', '10', 'number', 'Default free data for new users in MB', 0),
+('default_free_data_mb', '0', 'number', 'Default free data for new users in MB', 0),
 ('daily_ad_limit', '8', 'number', 'Maximum ads a user can watch per day', 1),
 ('ad_watch_reward_mb', '15', 'number', 'Data reward for watching one ad (MB)', 1),
 ('min_ad_watch_percentage', '80', 'number', 'Minimum percentage of ad to watch to get reward', 0),

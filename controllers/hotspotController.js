@@ -249,6 +249,13 @@ const hotspotController = {
             const bindRouter = currentRouterID || null;
 
             if (currentIdentity && bindMAC && bindRouter) {
+                const cleanHex = bindMAC.replace(/[^0-9A-F]/gi, '').toLowerCase();
+                await db.execute(
+                    `UPDATE users
+                     SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
+                     WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ? AND id <> ?`,
+                    [cleanHex, user.id]
+                );
                 await db.execute(
                     `UPDATE users SET mac_address = ?, last_router_id = ?, location = ?, ip_address = ?, updated_at = NOW() WHERE id = ?`,
                     [bindMAC, bindRouter, currentLocation, currentIP, user.id]
@@ -284,27 +291,11 @@ const hotspotController = {
             req.session.hotspotClientIP = req.session.portalIdentityVerified ? (savedHotspotClientIP || normalizeClientIP(currentIP)) : null;
             req.session.ssidshow = req.session.ssidshow || getRealSSID(req);
             
-            console.log(`✅ REAL User ${user.name} logged in:`, {
+            console.log(`✅ REAL User ${user.name} logged in (awaiting dashboard view / explicit connect):`, {
                 mac: bindMAC,
                 router: bindRouter
             });
-            
-            try {
-                const now = new Date();
-                const usageUntil = new Date(user.usage_until);
-                
-                if (bindMAC && bindRouter && usageUntil > now) {
-                    const uptime = Math.max(0, (usageUntil - now) / 1000);
-                    await mikrotikService.addUserToRouter(bindMAC, bindRouter, uptime, 0);
-                    console.log(`🔗 Premium user connected to router: ${uptime} seconds`);
-                } else if (bindMAC && bindRouter && user.free_bytes > 0) {
-                    await mikrotikService.addUserToRouter(bindMAC, bindRouter, 0, user.free_bytes, true);
-                    console.log(`🔗 Free data user connected to router: ${user.free_bytes} bytes`);
-                }
-            } catch (routerError) {
-                console.warn('⚠️ Router connection after login failed:', routerError.message);
-            }
-            
+
             return res.json({ success: true });
             
         } catch (error) {
@@ -372,23 +363,26 @@ const hotspotController = {
             const location = routerID ? await getRealLocation(routerID) : (req.session.location || null);
             const clientIP = req.ip || null;
             
-            // Admin-facing setting is `default_free_data_mb` (see schema.sql).
-            // Keep `free_data_per_user` as a legacy fallback; stored value is bytes.
-            const [settings] = await db.execute(
-                `SELECT setting_key, setting_value FROM system_settings
-                 WHERE setting_key IN ('default_free_data_mb', 'free_data_per_user')`
-            );
-            const settingMap = Object.fromEntries(settings.map(s => [s.setting_key, s.setting_value]));
-            const freeBytes = settingMap.free_data_per_user
-                ? parseInt(settingMap.free_data_per_user, 10)
-                : (settingMap.default_free_data_mb ? parseInt(settingMap.default_free_data_mb, 10) * 1024 * 1024 : 10485760);
-            
+            // New registrations start with 0 free bytes: internet access is unlocked
+            // only by buying a package, redeeming a voucher, or watching an ad.
+            const freeBytes = 0;
+
+            if (clientMAC) {
+                const cleanHex = clientMAC.replace(/[^0-9A-F]/gi, '').toLowerCase();
+                await db.execute(
+                    `UPDATE users
+                     SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
+                     WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?`,
+                    [cleanHex]
+                );
+            }
+
             const now = new Date();
             const [result] = await db.execute(
                 `INSERT INTO users 
                 (name, phone_number, password, role, package, mac_address, location, last_router_id, ip_address, moneyspent, usage_start, usage_until, free_bytes, last_free_used, is_active, created_at, updated_at) 
-                VALUES (?, ?, ?, "customer", "KARIBU HOT BANDO", ?, ?, ?, ?, 0, ?, ?, ?, NULL, 1, ?, ?)`,
-                [name, normalizedPhone, hashedPassword, clientMAC, location, routerID, clientIP, now, now, freeBytes, now, now]
+                VALUES (?, ?, ?, "customer", "KARIBU HOT BANDO", ?, ?, ?, ?, 0, NULL, NULL, ?, NULL, 1, ?, ?)`,
+                [name, normalizedPhone, hashedPassword, clientMAC, location, routerID, clientIP, freeBytes, now, now]
             );
             
             const [newUsers] = await db.execute(
@@ -423,20 +417,8 @@ const hotspotController = {
                 freeBytes: freeBytes
             });
             
-            let routerConnected = false;
-            if (clientMAC && routerID) {
-                try {
-                    routerConnected = await mikrotikService.addUserToRouter(clientMAC, routerID, 0, freeBytes);
-                    if (routerConnected) {
-                        console.log(`🔗 New user connected to router with ${freeBytes} bytes free data`);
-                    }
-                } catch (routerError) {
-                    console.warn('⚠️ Router connection after registration failed:', routerError.message);
-                }
-            } else {
-                console.warn('⚠️ Registration has no router/MAC binding; device will need to reconnect from HotBando WiFi.');
-            }
-            
+            const routerConnected = false;
+
             return res.json({
                 success: true,
                 routerConnected,
@@ -516,6 +498,13 @@ const hotspotController = {
             // MAC authentication and future reconnects can find this customer
             // even when the RouterOS API is temporarily unreachable.
             try {
+                const cleanHex = mac.replace(/[^0-9A-F]/gi, '').toLowerCase();
+                await db.execute(
+                    `UPDATE users
+                     SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
+                     WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ? AND id <> ?`,
+                    [cleanHex, user.id]
+                );
                 await db.execute(
                     'UPDATE users SET mac_address = ?, last_router_id = ?, last_free_used = ?, updated_at = NOW() WHERE id = ?',
                     [mac, routerID, now, user.id]

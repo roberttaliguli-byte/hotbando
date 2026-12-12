@@ -1488,11 +1488,12 @@ ${MIKROTIK_API_PASSWORD ? `:local hbAGC [/user group find where name="hotbando-a
 :if ([:len $hbAGC] = 1) do={
   :local hbAGP [/user group get $hbAGC policy]
   :local hbPolOk false
-  :if ($hbAGP = "read,api,rest-api") do={ :set hbPolOk true } else={
+  :if ($hbAGP = "read,api,rest-api" or $hbAGP = "read,write,api,rest-api") do={ :set hbPolOk true } else={
     :if ([:typeof $hbAGP] = "array") do={
       :local hbPC 0
+      :local hbHasWrite false
       :local hbBadP false
-      :foreach p in=$hbAGP do={ :if ([:pick $p 0 1] != "!") do={ :if ($p = "read" or $p = "api" or $p = "rest-api") do={ :set hbPC ($hbPC + 1) } else={ :set hbBadP true } } }
+      :foreach p in=$hbAGP do={ :if ([:pick $p 0 1] != "!") do={ :if ($p = "read" or $p = "api" or $p = "rest-api") do={ :set hbPC ($hbPC + 1) } else={ :if ($p = "write") do={ :set hbHasWrite true } else={ :set hbBadP true } } } }
       :if ($hbBadP = false and $hbPC = 3) do={ :set hbPolOk true }
     }
   }
@@ -1517,7 +1518,7 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbAdC [/ip hotspot user find where name="admi
 # Create dedicated HotBando API user (least privilege).
 # Only emitted when MIKROTIK_API_PASSWORD is configured — never a weak default.
 ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotbando-api"]
-:if ([:len $hbApiGroup] = 0) do={ /user group add name="hotbando-api" policy=read,api,rest-api skin=default }
+:if ([:len $hbApiGroup] = 0) do={ /user group add name="hotbando-api" policy=read,write,api,rest-api skin=default } else={ /user group set $hbApiGroup policy=read,write,api,rest-api }
 :local hbApiUser [/user find where name="hotbando-api"]
 :if ([:len $hbApiUser] = 0) do={
   /user add name="hotbando-api" group="hotbando-api" password="${sanitize(MIKROTIK_API_PASSWORD)}" comment="HotBando API (least privilege)"
@@ -1805,15 +1806,15 @@ ${serverWalledGardenRules()}
 :local hbFreeProfile [/ip hotspot user profile find where name="hotbando-free"]
 :if ([:len $hbFreeProfile] = 0) do={ /ip hotspot user profile add name="hotbando-free" }
 :set hbFreeProfile [/ip hotspot user profile find where name="hotbando-free"]
-/ip hotspot user profile set $hbFreeProfile rate-limit="3M/3M 512K/512K 2000/2000" idle-timeout=30m session-timeout=2h
+/ip hotspot user profile set $hbFreeProfile rate-limit="3M/3M 512K/512K 2000/2000" idle-timeout=30m session-timeout=2h add-mac-cookie=no
 :set hbPP [/ip hotspot user profile find where name="hotbando-paid"]
 :if ([:len $hbPP] = 0) do={ /ip hotspot user profile add name="hotbando-paid" }
 :set hbPP [/ip hotspot user profile find where name="hotbando-paid"]
-/ip hotspot user profile set $hbPP rate-limit="12M/12M 1M/1M 5000/5000" idle-timeout=1h session-timeout=24h
+/ip hotspot user profile set $hbPP rate-limit="12M/12M 1M/1M 5000/5000" idle-timeout=1h session-timeout=24h add-mac-cookie=no
 :set hbVP [/ip hotspot user profile find where name="hotbando-vip"]
 :if ([:len $hbVP] = 0) do={ /ip hotspot user profile add name="hotbando-vip" }
 :set hbVP [/ip hotspot user profile find where name="hotbando-vip"]
-/ip hotspot user profile set $hbVP rate-limit="50M/50M 5M/5M 10000/10000" idle-timeout=2h session-timeout=168h
+/ip hotspot user profile set $hbVP rate-limit="50M/50M 5M/5M 10000/10000" idle-timeout=2h session-timeout=168h add-mac-cookie=no
 
 # Only emit the admin hotspot user when a strong password is configured.
 ${HOTSPOT_ADMIN_PASSWORD ? `:local hbAdminUser [/ip hotspot user find where name="admin"]

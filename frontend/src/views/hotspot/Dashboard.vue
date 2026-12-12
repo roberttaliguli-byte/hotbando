@@ -150,7 +150,6 @@ let connectedNotified = false
 let outOfBundleNotified = false
 let pollTimer = null
 let countdownTimer = null
-let autoConnectAttempted = false
 
 function checkAlert() {
   const hasBundle = remainingSeconds.value > 0
@@ -319,33 +318,6 @@ async function refreshConnectionStatus() {
   checkAlert()
 }
 
-async function ensureRouterAccess() {
-  if (autoConnectAttempted || !store.onWifi || !store.routerID || !store.user) return
-  if (remainingSeconds.value <= 0 && Number(freeMB.value) <= 0) return
-  if (connected.value) return
-
-  autoConnectAttempted = true
-  connMsg.value = 'Inaunganisha kifaa chako kwenye router hii…'
-  try {
-    const result = await hotspotPost('/connect')
-    connError.value = !result.success
-    connMsg.value = result.message || (result.success ? 'Umeunganishwa kwenye router hii.' : 'Imeshindikana kuunganisha kwenye router hii.')
-    if (result.success) {
-      store.mac = result.mac || store.mac
-      store.routerID = result.routerID || store.routerID
-      store.user = { ...store.user, mac_address: store.mac || store.user.mac_address, last_router_id: store.routerID }
-      await refreshConnectionStatus()
-      if (!connected.value) {
-        connMsg.value = 'Kifaa kimeidhinishwa na router; tunasubiri kipindi cha HotSpot kuthibitishwa.'
-      }
-      await loadData()
-    }
-  } catch (e) {
-    connError.value = true
-    connMsg.value = 'Imeshindikana kuunganisha kwenye router hii. Jaribu Connect tena.'
-  }
-}
-
 onMounted(async () => {
   // CRITICAL: Check if user is authenticated BEFORE loading dashboard
   // This prevents unauthorized access to dashboard
@@ -367,9 +339,10 @@ onMounted(async () => {
   
   await loadData()
   await loadUsage()
-  // Do this in the background: render the account and bundle immediately,
-  // then bind the current station to a newly joined registered router.
-  ensureRouterAccess()
+  // Do NOT auto-connect on dashboard load: every Wi-Fi join opens the
+  // captive portal and displays usage here so the OS captive sheet does not
+  // close immediately, and internet starts only when the customer connects
+  // (after buying a bundle, redeeming a voucher, or watching an ad).
   countdownTimer = setInterval(() => {
     if (remainingSeconds.value > 0) remainingSeconds.value = Math.max(0, remainingSeconds.value - 1)
     const days = Math.floor(remainingSeconds.value / 86400)
@@ -409,7 +382,10 @@ async function toggleConnection() {
         connectionStatusKnown.value = true
       } else {
         await refreshConnectionStatus()
-        if (!connected.value) connMsg.value = 'Kifaa kimeidhinishwa na router; bado tunathibitisha kipindi cha HotSpot.'
+        if (!connected.value) {
+          connMsg.value = 'Kifaa kimeidhinishwa na router; tunathibitisha kipindi cha HotSpot…'
+          setTimeout(() => { refreshConnectionStatus() }, 1500)
+        }
       }
       loadData()
     }

@@ -34,12 +34,26 @@ use constant {
     RLM_MODULE_NOTFOUND => 6,
 };
 
+sub _resolve_db_timezone {
+    my $raw = defined($ENV{DB_SESSION_TIMEZONE}) ? $ENV{DB_SESSION_TIMEZONE} : '+03:00';
+    $raw =~ s/^\s+|\s+$//g;
+    if ($raw =~ /^(?:Z|UTC|[+-](?:0\d|1[0-4]):[0-5]\d)$/i) {
+        return uc($raw) eq 'Z' ? 'UTC' : $raw;
+    }
+    return '+03:00';
+}
+
 sub _db_connect {
-    return DBI->connect(
+    my $dbh = DBI->connect(
         "DBI:mysql:database=$db_name;host=$db_host;port=$db_port",
         $db_user, $db_pass,
         { RaiseError => 0, PrintError => 0, mysql_connect_timeout => 3 }
     );
+    if ($dbh) {
+        my $tz = _resolve_db_timezone();
+        $dbh->do('SET time_zone = ?', undef, $tz);
+    }
+    return $dbh;
 }
 
 # Normalize a MAC to 12 lowercase hex chars (handles AA:BB:.., aa-bb-.., MikroTik aa.bb.cc format)
@@ -63,9 +77,12 @@ sub _is_mac {
     return (_normalize_mac($raw) =~ /^[0-9a-f]{12}$/ && $raw =~ /[a-fA-F]/) ? 1 : 0;
 }
 
-# Return the stored hash (for phone auth) or 1 (for MAC auth) if the user is entitled
+# Return the stored hash (for phone auth) or 1 (for MAC auth) if the user is entitled.
+# MAC auth additionally requires an active single-use portal connection grant
+# (portal_connect_until >= NOW()) so Wi-Fi association always redirects through the
+# captive portal and customer dashboard before accessing the internet.
 sub _find_entitled_user {
-    my ($username) = @_;
+    my ($username, $nas_router_id) = @_;
 
     my $dbh = _db_connect();
     return undef unless $dbh;
@@ -73,17 +90,21 @@ sub _find_entitled_user {
     my ($sql, @args);
     if (_is_mac($username)) {
         my $mac = _normalize_mac($username);
-        # Only allow users with active time/data (entitled). Expired users
-        # are rejected by RADIUS so they can only access the portal (walled
-        # garden) to buy more internet, not the general internet.
+        my $rid = defined($nas_router_id) ? "$nas_router_id" : '';
+        $rid =~ s/^\s+|\s+$//g;
+        # Only allow MAC auth when the customer explicitly connected from the
+        # HotBando captive portal/dashboard AND has active time/data remaining.
         $sql = "SELECT 1
                 FROM users u
                 WHERE REPLACE(REPLACE(LOWER(u.mac_address), ':', ''), '-', '') = ?
                   AND u.role = 'customer'
                   AND u.is_active = 1
+                  AND u.portal_connect_until IS NOT NULL
+                  AND u.portal_connect_until >= NOW()
+                  AND (? = '' OR u.portal_connect_router_id IS NULL OR u.portal_connect_router_id = ?)
                   AND ((u.usage_until > NOW() AND (u.paid_data_limit_bytes = 0 OR u.paid_bytes_remaining > 0)) OR u.free_bytes > 0)
                 LIMIT 1";
-        @args = ($mac);
+        @args = ($mac, $rid, $rid);
     } else {
         # Phone auth: only allow if the user has active time/data or free bytes.
         # Otherwise they can only reach the captive portal to purchase more.
@@ -98,12 +119,38 @@ sub _find_entitled_user {
     }
 
     my $sth = $dbh->prepare($sql);
-    $sth->execute(@args);
+    return undef unless $sth && $sth->execute(@args);
     my ($result) = $sth->fetchrow_array();
     $sth->finish();
     $dbh->disconnect();
 
     return $result;
+}
+
+sub _consume_portal_mac_grant {
+    my ($username, $nas_router_id) = @_;
+    my $dbh = _db_connect();
+    return 0 unless $dbh;
+
+    my $mac = _normalize_mac($username);
+    my $rid = defined($nas_router_id) ? "$nas_router_id" : '';
+    $rid =~ s/^\s+|\s+$//g;
+
+    my $affected = $dbh->do(
+        "UPDATE users
+         SET portal_connect_until = NULL,
+             portal_connect_router_id = NULL
+         WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?
+           AND role = 'customer'
+           AND is_active = 1
+           AND portal_connect_until IS NOT NULL
+           AND portal_connect_until >= NOW()
+           AND (? = '' OR portal_connect_router_id IS NULL OR portal_connect_router_id = ?)
+         LIMIT 1",
+        undef, $mac, $rid, $rid
+    );
+    $dbh->disconnect();
+    return (defined($affected) && $affected !~ /^0E/i && int($affected) >= 1) ? 1 : 0;
 }
 
 # Load the remaining allowance for reply attributes. Without this the local
@@ -166,17 +213,19 @@ sub authorize {
     my $nas_id = $RAD_REQUEST{'NAS-Identifier'} || '';
     $nas_ip =~ s/^\s+|\s+$//g;
     $nas_id =~ s/^\s+|\s+$//g;
+    my $verified_router_id = '';
     if ($nas_ip =~ /\S/ || $nas_id =~ /\S/) {
         my $nas_ok = eval {
             my $dbh = _db_connect();
             die 'database connection unavailable' unless $dbh;
             $dbh->{RaiseError} = 1;
             $dbh->{PrintError} = 0;
-            eval { _verify_nas_registered($dbh, $nas_ip, $nas_id, 0); 1 } or do {
+            my $router = eval { _verify_nas_registered($dbh, $nas_ip, $nas_id, 0); } or do {
                 my $err = $@;
                 $dbh->disconnect();
                 die $err;
             };
+            $verified_router_id = $router->{router_id} || '';
             $dbh->disconnect();
             1;
         };
@@ -188,7 +237,7 @@ sub authorize {
 
     my $result;
     my $looked_up = eval {
-        $result = _find_entitled_user($username);
+        $result = _find_entitled_user($username, $verified_router_id);
         1;
     };
     unless ($looked_up) {
@@ -283,6 +332,38 @@ sub post_auth {
         $RAD_REPLY{'Mikrotik-Total-Limit'} = $bytes % 4294967296;
         if ($bytes >= 4294967296) {
             $RAD_REPLY{'Mikrotik-Total-Limit-Gigawords'} = int($bytes / 4294967296);
+        }
+    }
+
+    if (_is_mac($username)) {
+        my $nas_ip = $RAD_REQUEST{'NAS-IP-Address'} || '';
+        my $nas_id = $RAD_REQUEST{'NAS-Identifier'} || '';
+        $nas_ip =~ s/^\s+|\s+$//g;
+        $nas_id =~ s/^\s+|\s+$//g;
+        my $nas_router_id = '';
+        if ($nas_ip =~ /\S/ || $nas_id =~ /\S/) {
+            eval {
+                my $dbh = _db_connect();
+                die 'database connection unavailable' unless $dbh;
+                $dbh->{RaiseError} = 1;
+                $dbh->{PrintError} = 0;
+                my $router = eval { _verify_nas_registered($dbh, $nas_ip, $nas_id, 0); } or do {
+                    my $err = $@;
+                    $dbh->disconnect();
+                    die $err;
+                };
+                $nas_router_id = $router->{router_id} || '';
+                $dbh->disconnect();
+            };
+            if ($@) {
+                warn "HB-RADIUS-AUTH-POSTAUTH-004: NAS verification failed during post_auth: $@\n";
+                return RLM_MODULE_REJECT;
+            }
+        }
+        my $consumed = eval { _consume_portal_mac_grant($username, $nas_router_id); };
+        if ($@ || !$consumed) {
+            warn "HB-RADIUS-AUTH-POSTAUTH-005: missing or already consumed portal MAC grant; rejecting MAC auth\n";
+            return RLM_MODULE_REJECT;
         }
     }
 
@@ -496,7 +577,7 @@ sub accounting {
             $session->{input_octets}, $session->{output_octets}, $input, $output
         );
         $dbh->do(
-            "UPDATE radius_usage_sessions SET input_octets = GREATEST(input_octets, ?), output_octets = GREATEST(output_octets, ?), last_accounting_at = NOW(), ended_at = IF(? = 'stop', NOW(), ended_at), last_event_timestamp = ?, last_event_status = ?, last_event_input_octets = ?, last_event_output_octets = ? WHERE nas_identity = ? AND acct_session_id = ?",
+            "UPDATE radius_usage_sessions SET input_octets = GREATEST(input_octets, CAST(? AS UNSIGNED)), output_octets = GREATEST(output_octets, CAST(? AS UNSIGNED)), last_accounting_at = NOW(), ended_at = IF(? = 'stop', NOW(), ended_at), last_event_timestamp = ?, last_event_status = ?, last_event_input_octets = ?, last_event_output_octets = ? WHERE nas_identity = ? AND acct_session_id = ?",
             undef, $input, $output, $status, $event_timestamp, $status, $input, $output, $nas, $session_id
         );
 

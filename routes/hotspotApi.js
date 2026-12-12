@@ -247,7 +247,11 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
         const paidBytesRemaining = Number(user.paid_bytes_remaining || 0);
         const paidDataLimitBytes = Number(user.paid_data_limit_bytes || 0);
-        const paidMB = paidBytesRemaining > 0 ? (paidBytesRemaining / (1024 * 1024)).toFixed(2) : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited');
+        const paidMB = isActive
+            ? (paidBytesRemaining > 0
+                ? (paidBytesRemaining / (1024 * 1024)).toFixed(2)
+                : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited'))
+            : '0.00';
         res.json({
             user: {
                 id: user.id,
@@ -317,7 +321,11 @@ router.get('/usage', requireWifi, async (req, res) => {
         res.json({
             freeMB: (Number(fresh.free_bytes || 0) / (1024 * 1024)).toFixed(2),
             free_bytes: fresh.free_bytes || 0,
-            paidMB: paidBytesRemaining > 0 ? (paidBytesRemaining / (1024 * 1024)).toFixed(2) : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited'),
+            paidMB: isActive
+                ? (paidBytesRemaining > 0
+                    ? (paidBytesRemaining / (1024 * 1024)).toFixed(2)
+                    : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited'))
+                : '0.00',
             paidBytesRemaining: paidBytesRemaining,
             paidDataLimitBytes: paidDataLimitBytes,
             isActive,
