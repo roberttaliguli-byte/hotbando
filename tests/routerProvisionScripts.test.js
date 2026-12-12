@@ -175,8 +175,10 @@ describe('independent RouterOS enrollment steps', () => {
 
     test('source commit metadata requires a full commit and safely falls back to checked-out Git HEAD', () => {
         const previousCommit = process.env.RENDER_GIT_COMMIT;
+        const previousBuildCommit = process.env.HOTBANDO_SOURCE_COMMIT;
         const previousGitCommit = process.env.GIT_COMMIT;
         try {
+            delete process.env.HOTBANDO_SOURCE_COMMIT;
             delete process.env.GIT_COMMIT;
             process.env.RENDER_GIT_COMMIT = 'not-a-commit';
             expect(routerProvision.getProvisioningSourceCommit()).toMatch(/^[a-f0-9]{40}$/);
@@ -187,6 +189,71 @@ describe('independent RouterOS enrollment steps', () => {
         } finally {
             if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
             else process.env.RENDER_GIT_COMMIT = previousCommit;
+            if (previousBuildCommit === undefined) delete process.env.HOTBANDO_SOURCE_COMMIT;
+            else process.env.HOTBANDO_SOURCE_COMMIT = previousBuildCommit;
+            if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
+            else process.env.GIT_COMMIT = previousGitCommit;
+        }
+    });
+
+    test('ignores a stale generic GIT_COMMIT and uses the checked-out deployment source', () => {
+        const previousRenderCommit = process.env.RENDER_GIT_COMMIT;
+        const previousBuildCommit = process.env.HOTBANDO_SOURCE_COMMIT;
+        const previousGitCommit = process.env.GIT_COMMIT;
+        const checkedOut = '8ba062f175f6769784d11cf041bef3840e581860';
+        const execFileSync = jest.spyOn(require('child_process'), 'execFileSync').mockImplementation(() => checkedOut);
+        try {
+            delete process.env.RENDER_GIT_COMMIT;
+            delete process.env.HOTBANDO_SOURCE_COMMIT;
+            process.env.GIT_COMMIT = '30f7822daf590f6afd172e0476d4c88872bc9df4';
+            expect(routerProvision.getProvisioningSourceCommit()).toBe(checkedOut);
+            expect(execFileSync).toHaveBeenCalledWith('git', ['rev-parse', 'HEAD'], expect.objectContaining({
+                cwd: expect.any(String), encoding: 'utf8'
+            }));
+        } finally {
+            execFileSync.mockRestore();
+            if (previousRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousRenderCommit;
+            if (previousBuildCommit === undefined) delete process.env.HOTBANDO_SOURCE_COMMIT;
+            else process.env.HOTBANDO_SOURCE_COMMIT = previousBuildCommit;
+            if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
+            else process.env.GIT_COMMIT = previousGitCommit;
+        }
+    });
+
+    test('uses Render deployment SHA ahead of a stale generic GIT_COMMIT', () => {
+        const previousRenderCommit = process.env.RENDER_GIT_COMMIT;
+        const previousBuildCommit = process.env.HOTBANDO_SOURCE_COMMIT;
+        const previousGitCommit = process.env.GIT_COMMIT;
+        try {
+            process.env.RENDER_GIT_COMMIT = '8ba062f175f6769784d11cf041bef3840e581860';
+            process.env.HOTBANDO_SOURCE_COMMIT = '30f7822daf590f6afd172e0476d4c88872bc9df4';
+            process.env.GIT_COMMIT = '30f7822daf590f6afd172e0476d4c88872bc9df4';
+            expect(routerProvision.getProvisioningSourceCommit()).toBe('8ba062f175f6769784d11cf041bef3840e581860');
+        } finally {
+            if (previousRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousRenderCommit;
+            if (previousBuildCommit === undefined) delete process.env.HOTBANDO_SOURCE_COMMIT;
+            else process.env.HOTBANDO_SOURCE_COMMIT = previousBuildCommit;
+            if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
+            else process.env.GIT_COMMIT = previousGitCommit;
+        }
+    });
+
+    test('uses the Docker build source SHA when Render metadata is absent', () => {
+        const previousRenderCommit = process.env.RENDER_GIT_COMMIT;
+        const previousBuildCommit = process.env.HOTBANDO_SOURCE_COMMIT;
+        const previousGitCommit = process.env.GIT_COMMIT;
+        try {
+            delete process.env.RENDER_GIT_COMMIT;
+            process.env.HOTBANDO_SOURCE_COMMIT = '8ba062f175f6769784d11cf041bef3840e581860';
+            process.env.GIT_COMMIT = '30f7822daf590f6afd172e0476d4c88872bc9df4';
+            expect(routerProvision.getProvisioningSourceCommit()).toBe('8ba062f175f6769784d11cf041bef3840e581860');
+        } finally {
+            if (previousRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousRenderCommit;
+            if (previousBuildCommit === undefined) delete process.env.HOTBANDO_SOURCE_COMMIT;
+            else process.env.HOTBANDO_SOURCE_COMMIT = previousBuildCommit;
             if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
             else process.env.GIT_COMMIT = previousGitCommit;
         }
@@ -194,12 +261,14 @@ describe('independent RouterOS enrollment steps', () => {
 
     test('refuses to deliver a package when neither deployment nor Git provides a full commit', () => {
         const previousCommit = process.env.RENDER_GIT_COMMIT;
+        const previousBuildCommit = process.env.HOTBANDO_SOURCE_COMMIT;
         const previousGitCommit = process.env.GIT_COMMIT;
         const execFileSync = jest.spyOn(require('child_process'), 'execFileSync').mockImplementation(() => {
             throw new Error('Git metadata unavailable');
         });
         try {
             process.env.RENDER_GIT_COMMIT = 'short-sha';
+            delete process.env.HOTBANDO_SOURCE_COMMIT;
             delete process.env.GIT_COMMIT;
             expect(routerProvision.getProvisioningSourceCommit()).toBeNull();
             expect(() => routerProvision.generateProvisioningPackage('# config')).toThrow(/source commit is unavailable/);
@@ -207,6 +276,8 @@ describe('independent RouterOS enrollment steps', () => {
             execFileSync.mockRestore();
             if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
             else process.env.RENDER_GIT_COMMIT = previousCommit;
+            if (previousBuildCommit === undefined) delete process.env.HOTBANDO_SOURCE_COMMIT;
+            else process.env.HOTBANDO_SOURCE_COMMIT = previousBuildCommit;
             if (previousGitCommit === undefined) delete process.env.GIT_COMMIT;
             else process.env.GIT_COMMIT = previousGitCommit;
         }
@@ -805,5 +876,126 @@ describe('generateProvisionScript secret handling', () => {
             credentials: { heartbeatToken: 'h'.repeat(43) },
             wireguard: { routerPrivateKey: 'PRIV3', routerPublicKey: 'PUB3', serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK3' }
         })).toThrow(/control characters/);
+    });
+});
+
+describe('RB2011 blank-comment legacy poller upgrade', () => {
+    const routerID = 'HB-50497DCD791C7089FD6C7A6FA2AA965239E04DCF';
+    const pollToken = 'legacy-poll-token-test-only';
+    const heartbeatToken = 'heartbeat-token-test-only';
+    const script = routerProvision.generateProvisionScript({
+        router: { router_name: 'RB2011 test', model: 'RB2011UiAS-2HnD', ssid: 'Test-WiFi' },
+        routerID,
+        assignedIp: '10.60.0.2',
+        configRevision: 'revision-test-1',
+        credentials: { pollToken, heartbeatToken, configMacKey: 'c'.repeat(64) },
+        wireguard: {
+            routerPublicKey: 'ROUTER_PUBLIC_TEST', routerPrivateKey: 'ROUTER_PRIVATE_TEST',
+            serverPublicKey: 'SERVER_PUBLIC_TEST', presharedKey: 'PSK_TEST'
+        }
+    });
+
+    test('recognizes only the observed blank-comment, enabled, 2m poller bound to this router and protocol', () => {
+        expect(script).toContain(':if ([:len $hbExistingPoll] > 1) do={ :error "Multiple hotbando-poll schedulers exist" }');
+        expect(script).toContain(':if ($hbPollComment != "HotBando poll v3") do={');
+        expect(script).toContain(':if ($hbPollComment != "") do={ :error "Conflicting poll ownership comment" }');
+        expect(script).toContain(':if ($hbLegacyPollInterval != "2m" or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }');
+        expect(script).toMatch(new RegExp(`:local hbLegacyIdentity .*${routerID}`));
+        expect(script).toContain('https://example.test/api/zero-touch/provision/status');
+        expect(script).toContain('https://example.test/api/zero-touch/provision');
+        expect(script).toMatch(new RegExp(`:local hbLegacyPollCredential .*${pollToken}`));
+        for (const required of [
+            'check-certificate=yes', '# HOTBANDO-PROVISION-READY-V1',
+            '# HOTBANDO-PROVISION-V1', '/import file-name='
+        ]) expect(script).toContain(`[:find $hbLegacyPollEvent "${required}"]`);
+        expect(script).toContain('Legacy poll structure mismatch');
+    });
+
+    test.each([
+        ['wrong router identity', '[:find $hbLegacyPollEvent $hbLegacyIdentity]'],
+        ['missing status endpoint', '[:find $hbLegacyPollEvent $hbLegacyStatusEndpoint]'],
+        ['missing package endpoint', '[:find $hbLegacyPollEvent $hbLegacyProvisionEndpoint]'],
+        ['conflicting non-empty comment', ':if ($hbPollComment != "") do={ :error "Conflicting poll ownership comment" }'],
+        ['duplicate schedulers', ':error "Multiple hotbando-poll schedulers exist"']
+    ])('fails closed for %s', (_caseName, condition) => {
+        // The expected router identity, endpoints, empty-comment requirement,
+        // and uniqueness guard are mandatory runtime predicates in the script.
+        expect(script).toContain(condition);
+        expect(script).toContain('Legacy poll structure mismatch');
+    });
+
+    test('stages an exact disabled clone, verifies it, transfers polling, then retires the old scheduler', () => {
+        const marker = script.indexOf('/file add name="hotbando-config-applied.txt"');
+        const stage = script.indexOf('/system scheduler add name="hotbando-poll-next"');
+        const candidateCheck = script.indexOf('$hbCandidateEvent != $hbLegacyPollUpgradeEvent');
+        const authEvidence = script.indexOf(':set hbLegacyPollUpgradeEvent $hbLegacyPollEvent');
+        const disableLegacy = script.indexOf('/system scheduler set numbers=$hbLegacyPollUpgradeId name="hotbando-poll-legacy"');
+        const promote = script.indexOf('name="hotbando-poll" comment="HotBando poll v3" disabled=no');
+        const canonicalCheck = script.indexOf('Canonical poller verification failed');
+        const retire = script.indexOf('/system scheduler remove numbers=$hbLegacyPollUpgradeId');
+        const rollback = script.indexOf('name="hotbando-poll" comment="" disabled=no', promote);
+        expect(marker).toBeGreaterThan(-1);
+        expect(stage).toBeGreaterThan(-1);
+        expect(script).toContain('name="hotbando-poll-next" interval=2m start-time=startup disabled=yes');
+        expect(candidateCheck).toBeGreaterThan(stage);
+        expect(marker).toBeGreaterThan(authEvidence);
+        expect(disableLegacy).toBeGreaterThan(authEvidence);
+        expect(promote).toBeGreaterThan(disableLegacy);
+        expect(canonicalCheck).toBeGreaterThan(promote);
+        expect(retire).toBeGreaterThan(canonicalCheck);
+        expect(rollback).toBeGreaterThan(promote);
+        expect(script).toContain('Poller transfer failed; old poller restored: ');
+        expect(script).toContain('Poll candidate event mismatch');
+    });
+
+    test('candidate creation or validation failure occurs before any legacy scheduler mutation', () => {
+        const stage = script.indexOf('/system scheduler add name="hotbando-poll-next"');
+        const createdCheck = script.indexOf('Poll replacement was not created uniquely; old poller preserved');
+        const eventCheck = script.indexOf('Poll replacement validation failed; old poller preserved');
+        const firstLegacyMutation = script.indexOf('/system scheduler set numbers=$hbLegacyPollUpgradeId');
+        expect(stage).toBeGreaterThan(-1);
+        expect(createdCheck).toBeGreaterThan(stage);
+        expect(eventCheck).toBeGreaterThan(createdCheck);
+        expect(firstLegacyMutation).toBeGreaterThan(eventCheck);
+        expect(script).toContain('disabled=yes on-event=$hbLegacyPollUpgradeEvent');
+    });
+
+    test('re-execution accepts the canonical owned poller and does not stage another legacy replacement', () => {
+        const ownedPollLookup = ':local hbExistingPoll [/system scheduler find where name="hotbando-poll"]';
+        const commentBranch = ':if ($hbPollComment != "HotBando poll v3") do={';
+        const stage = ':if ([:len $hbLegacyPollUpgradeId] > 0) do={';
+        expect(script).toContain(ownedPollLookup);
+        expect(script).toContain(commentBranch);
+        expect(script).toContain(stage);
+        expect(script.indexOf(commentBranch)).toBeLessThan(script.indexOf(stage));
+        expect(script).toContain(':if ([:len [/file find where name="hotbando-config-applied.txt"]] = 0) do={ /file add');
+    });
+
+    test('installs and verifies the heartbeat scheduler before poller transfer without logging event credentials', () => {
+        const heartbeatAdd = script.indexOf('/system scheduler add name="hotbando-heartbeat"');
+        const heartbeatVerify = script.indexOf('HotBando heartbeat scheduler verification failed');
+        const pollStage = script.indexOf('/system scheduler add name="hotbando-poll-next"');
+        expect(heartbeatAdd).toBeGreaterThan(-1);
+        expect(heartbeatVerify).toBeGreaterThan(heartbeatAdd);
+        expect(pollStage).toBeGreaterThan(heartbeatVerify);
+        expect(script.indexOf('/file add name="hotbando-config-applied.txt"')).toBeGreaterThan(pollStage);
+        expect(script).not.toContain(':log info $hbInstalledHeartbeatEvent');
+        expect(script).not.toContain(':put $hbInstalledHeartbeatEvent');
+        expect(script).not.toContain(':log info $hbLegacyPollUpgradeEvent');
+        expect(script).not.toContain(':put $hbLegacyPollUpgradeEvent');
+    });
+
+    test('packages retain the 58 KB RouterOS inspection limit after adding the upgrade path', () => {
+        const previousCommit = process.env.RENDER_GIT_COMMIT;
+        process.env.RENDER_GIT_COMMIT = '8ba062f175f6769784d11cf041bef3840e581860';
+        try {
+            const pkg = routerProvision.createProvisioningPackage(script);
+            expect(pkg.payloadBytes).toBeLessThan(58000);
+            expect(pkg.body).toContain('Legacy poll structure mismatch');
+            expect(pkg.body).toContain('HotBando verified legacy poller upgraded; canonical poller active');
+        } finally {
+            if (previousCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+            else process.env.RENDER_GIT_COMMIT = previousCommit;
+        }
     });
 });

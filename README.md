@@ -682,10 +682,10 @@ FreeRADIUS, Redis, and automated backups.
 Quick start (on the VPS):
 
 ```bash
-git clone --branch master_02 --single-branch https://github.com/roberttaliguli-byte/hotbando.git && cd hotbando
+git clone --branch master_03 --single-branch https://github.com/roberttaliguli-byte/hotbando.git && cd hotbando
 cp .env.example .env   # set production values (see the guide)
 docker build -t hotbando-freeradius:latest freeradius/
-docker compose build app
+HOTBANDO_SOURCE_COMMIT="$(git rev-parse HEAD)" docker compose build app
 docker compose up -d
 curl -s http://localhost:3000/health
 ```

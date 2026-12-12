@@ -128,7 +128,7 @@ manually** (it has no `build:` section in `docker-compose.yml`):
 
 ```bash
 docker build -t hotbando-freeradius:latest freeradius/
-docker compose build app
+HOTBANDO_SOURCE_COMMIT="$(git rev-parse HEAD)" docker compose build app
 ```
 
 ## Step 5 — Start the stack
@@ -208,10 +208,10 @@ apply them in order, and verify the resulting schema. Do not replay migrations
 blindly against a live database.
 
 ```bash
-git fetch origin master_02
-git checkout master_02
-git pull --ff-only origin master_02
-docker compose build app freeradius
+git fetch origin master_03
+git checkout master_03
+git pull --ff-only origin master_03
+HOTBANDO_SOURCE_COMMIT="$(git rev-parse HEAD)" docker compose build app freeradius
 docker compose up -d --force-recreate app freeradius
 docker compose ps
 curl -fsS http://localhost:3000/health

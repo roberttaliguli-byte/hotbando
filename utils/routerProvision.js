@@ -1221,6 +1221,72 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
 }
 `;
 
+    const legacyPollPreflight = isRb2011LegacyWireless ? `
+:local hbExistingPoll [/system scheduler find where name="hotbando-poll"]
+:if ([:len $hbExistingPoll] > 1) do={ :error "Multiple hotbando-poll schedulers exist" }
+:local hbLegacyPollUpgradeId ""
+:local hbLegacyPollUpgradeEvent ""
+:local hbLegacyIdentity ":local hbRouterId \\\"${sanitize(routerID)}\\\""
+:local hbLegacyStatusEndpoint "${PUBLIC_BASE_URL}/api/zero-touch/provision/status"
+:local hbLegacyProvisionEndpoint "${PUBLIC_BASE_URL}/api/zero-touch/provision\\\""
+:local hbLegacyPollCredential ":local hbPollToken \\\"${sanitize(credentials.pollToken || '')}\\\""
+:local hbLegacyPollCandidate [/system scheduler find where name="hotbando-poll-next"]
+:if ([:len $hbLegacyPollCandidate] > 1) do={ :error "Duplicate poll upgrade candidates" }
+:if ([:len $hbLegacyPollCandidate] = 1 and [/system scheduler get $hbLegacyPollCandidate comment] != "HotBando poll upgrade candidate v1") do={ :error "Unowned hotbando-poll-next" }
+:if ([:len $hbExistingPoll] = 1) do={
+  :local hbPollComment [/system scheduler get $hbExistingPoll comment]
+  :if ($hbPollComment != "HotBando poll v3") do={
+    :local hbLegacyPollEvent [/system scheduler get $hbExistingPoll on-event]
+    :local hbLegacyPollInterval [/system scheduler get $hbExistingPoll interval]
+    :local hbLegacyPollDisabled [/system scheduler get $hbExistingPoll disabled]
+    :if ($hbPollComment != "") do={ :error "Conflicting poll ownership comment" }
+    :if ($hbLegacyPollInterval != "2m" or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }
+    :if (([:typeof [:find $hbLegacyPollEvent $hbLegacyIdentity]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyStatusEndpoint]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyProvisionEndpoint]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyPollCredential]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "check-certificate=yes"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "# HOTBANDO-PROVISION-READY-V1"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "# HOTBANDO-PROVISION-V1"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "/import file-name="]] = "nil")) do={ :error "Legacy poll structure mismatch" }
+    :if ([:len $hbLegacyPollCandidate] = 1 and [/system scheduler get $hbLegacyPollCandidate on-event] != $hbLegacyPollEvent) do={ :error "Poll candidate event mismatch" }
+    :set hbLegacyPollUpgradeId $hbExistingPoll
+    :set hbLegacyPollUpgradeEvent $hbLegacyPollEvent
+  }
+}
+` : `
+:local hbForeignPoll [/system scheduler find where name="hotbando-poll" and comment!="HotBando poll v3"]
+:if ([:len $hbForeignPoll] > 0) do={ :error "hotbando-poll exists without verified HotBando ownership" }
+`;
+
+    const legacyPollUpgrade = isRb2011LegacyWireless ? `
+:if ([:len $hbLegacyPollUpgradeId] > 0) do={
+  :local hbLegacyPollRetired [/system scheduler find where name="hotbando-poll-legacy"]
+  :if ([:len $hbLegacyPollRetired] > 0) do={ :error "Legacy rollback scheduler name is occupied" }
+  :local hbPollUpgradeCandidate [/system scheduler find where name="hotbando-poll-next"]
+  :if ([:len $hbPollUpgradeCandidate] = 0) do={
+    /system scheduler add name="hotbando-poll-next" interval=2m start-time=startup disabled=yes on-event=$hbLegacyPollUpgradeEvent comment="HotBando poll upgrade candidate v1"
+    :set hbPollUpgradeCandidate [/system scheduler find where name="hotbando-poll-next" and comment="HotBando poll upgrade candidate v1"]
+  }
+  :if ([:len $hbPollUpgradeCandidate] != 1) do={ :error "Poll replacement was not created uniquely; old poller preserved" }
+  :local hbCandidateEvent [/system scheduler get $hbPollUpgradeCandidate on-event]
+  :if (([/system scheduler get $hbPollUpgradeCandidate disabled] != true) or ($hbCandidateEvent != $hbLegacyPollUpgradeEvent)) do={ :error "Poll replacement validation failed; old poller preserved" }
+  /file add name="hotbando-config-applied.txt" contents="# HOTBANDO-CONFIG-APPLIED-V1"
+  :local hbPollUpgradeTransferError ""
+  :onerror hbPollUpgradeTransferError in={
+    /system scheduler set numbers=$hbLegacyPollUpgradeId name="hotbando-poll-legacy" comment="HotBando poll legacy rollback v1" disabled=yes
+    /system scheduler set numbers=$hbPollUpgradeCandidate name="hotbando-poll" comment="HotBando poll v3" disabled=no
+    :local hbCanonicalPoll [/system scheduler find where name="hotbando-poll"]
+    :if (([:len $hbCanonicalPoll] != 1) or ($hbCanonicalPoll != $hbPollUpgradeCandidate) or ([/system scheduler get $hbPollUpgradeCandidate comment] != "HotBando poll v3") or ([/system scheduler get $hbPollUpgradeCandidate disabled] != false) or ([/system scheduler get $hbPollUpgradeCandidate on-event] != $hbLegacyPollUpgradeEvent)) do={ :error "Canonical poller verification failed" }
+    /system scheduler remove numbers=$hbLegacyPollUpgradeId
+  } do={}
+  :if ([:len $hbPollUpgradeTransferError] > 0) do={
+    :local hbPollUpgradeRollbackError ""
+    :onerror hbPollUpgradeRollbackError in={
+      /system scheduler set numbers=$hbPollUpgradeCandidate name="hotbando-poll-next" comment="HotBando poll upgrade candidate v1" disabled=yes
+      /system scheduler set numbers=$hbLegacyPollUpgradeId name="hotbando-poll" comment="" disabled=no
+      /file remove [find name="hotbando-config-applied.txt"]
+    } do={}
+    :if ([:len $hbPollUpgradeRollbackError] = 0) do={ :error ("Poller transfer failed; old poller restored: " . $hbPollUpgradeTransferError) }
+    :error ("Poller transfer failed and rollback needs inspection; transfer=" . $hbPollUpgradeTransferError . " rollback=" . $hbPollUpgradeRollbackError)
+  }
+  :log info "HotBando verified legacy poller upgraded; canonical poller active"
+}
+` : '';
+
     return `
 # ============================================================================
 # HotBando Router Auto-Provisioning Script  (generated by server)
@@ -1418,10 +1484,7 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
 :if ([:len $hbForeignWatchdog] > 0) do={ :error "hotbando-watchdog exists without verified HotBando ownership" }
 :local hbForeignHeartbeat [/system scheduler find where name="hotbando-heartbeat" and comment!="HotBando heartbeat v3"]
 :if ([:len $hbForeignHeartbeat] > 0) do={ :error "hotbando-heartbeat exists without verified HotBando ownership" }
-:local hbForeignPoll [/system scheduler find where name="hotbando-poll" and comment!="HotBando poll v3"]
-:if ([:len $hbForeignPoll] > 0) do={ :error "hotbando-poll exists without verified HotBando ownership" }
-:local hbExistingPoll [/system scheduler find where name="hotbando-poll"]
-:if ([:len $hbExistingPoll] > 1) do={ :error "Multiple hotbando-poll schedulers exist" }
+${legacyPollPreflight}
 ${MIKROTIK_API_PASSWORD ? `:local hbApiGroupCheck [/user group find where name="hotbando-api"]
 :if ([:len $hbApiGroupCheck] > 1) do={ :error "Multiple hotbando-api groups exist" }
 :if ([:len $hbApiGroupCheck] = 1 and [/user group get $hbApiGroupCheck policy] != "read,api,rest-api") do={ :error "hotbando-api group has unexpected permissions; left unchanged" }
@@ -1797,16 +1860,19 @@ ${wifiBridgeMigration}
   :local hbHeartbeatRevision "${sanitize(expectedRevision)}"
   :do { /tool fetch url="${PUBLIC_BASE_URL}/api/zero-touch/heartbeat" http-method=post http-header-field="Content-Type:application/x-www-form-urlencoded" http-data=("credential=" . [:convert $hbHeartbeatCredential to=url] . "&router_id=" . $hbHeartbeatRouter . "&setup_complete=1&config_revision=" . [:convert $hbHeartbeatRevision to=url]) mode=https keep-result=no check-certificate=yes } on-error={}
 } comment="HotBando heartbeat v3"
+:local hbInstalledHeartbeat [/system scheduler find where name="hotbando-heartbeat"]
+:if ([:len $hbInstalledHeartbeat] != 1) do={ :error "HotBando heartbeat scheduler was not installed uniquely" }
+:local hbInstalledHeartbeatEvent [/system scheduler get $hbInstalledHeartbeat on-event]
+:if (([/system scheduler get $hbInstalledHeartbeat comment] != "HotBando heartbeat v3") or ([/system scheduler get $hbInstalledHeartbeat disabled] != false) or ([:typeof [:find $hbInstalledHeartbeatEvent "${sanitize(routerID)}"]] = "nil") or ([:typeof [:find $hbInstalledHeartbeatEvent "${sanitize(expectedRevision)}"]] = "nil") or ([:typeof [:find $hbInstalledHeartbeatEvent "${PUBLIC_BASE_URL}/api/zero-touch/heartbeat"]] = "nil") or ([:typeof [:find $hbInstalledHeartbeatEvent ":local hbHeartbeatCredential \\\"${sanitize(credentials.heartbeatToken)}\\\""]] = "nil") or ([:typeof [:find $hbInstalledHeartbeatEvent "check-certificate=yes"]] = "nil")) do={ :error "HotBando heartbeat scheduler verification failed" }
 :local hbHeartbeatRouter [:convert "${sanitize(routerID)}" to=url]
 :local hbHeartbeatCredential "${sanitize(credentials.heartbeatToken)}"
 :local hbHeartbeatRevision "${sanitize(expectedRevision)}"
 :do { /tool fetch url="${PUBLIC_BASE_URL}/api/zero-touch/heartbeat" http-method=post http-header-field="Content-Type:application/x-www-form-urlencoded" http-data=("credential=" . [:convert $hbHeartbeatCredential to=url] . "&router_id=" . $hbHeartbeatRouter . "&setup_complete=1&config_revision=" . [:convert $hbHeartbeatRevision to=url]) mode=https keep-result=no check-certificate=yes } on-error={ :put "Configuration commands completed; server will mark online after a fresh WireGuard handshake." }
 
-# This marker prevents repeated full-config imports while the server waits for
-# a verified WireGuard handshake. The poller removes itself only after the
-# server returns HOTBANDO-CONFIGURED-V1. If any required step above fails, this
-# marker is never written and the next poll retries the idempotent package.
-/file add name="hotbando-config-applied.txt" contents="# HOTBANDO-CONFIG-APPLIED-V1"
+${legacyPollUpgrade}
+
+# Mark completion only after a successful scheduler transfer.
+:if ([:len [/file find where name="hotbando-config-applied.txt"]] = 0) do={ /file add name="hotbando-config-applied.txt" contents="# HOTBANDO-CONFIG-APPLIED-V1" }
 
 :put "============================================="
 :put "HotBando configuration script reached its final step. Online status awaits server handshake verification."
@@ -1851,8 +1917,12 @@ function createProvisioningPackage(payload) {
 }
 
 function getProvisioningSourceCommit() {
-    const envCandidate = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').trim();
-    if (/^[a-f0-9]{40}$/i.test(envCandidate)) return envCandidate.toLowerCase();
+    // Platform/build metadata is authoritative. Generic GIT_COMMIT can be
+    // inherited from a stale host env file and must never identify new images.
+    for (const candidate of [process.env.RENDER_GIT_COMMIT, process.env.HOTBANDO_SOURCE_COMMIT]) {
+        const commit = String(candidate || '').trim();
+        if (/^[a-f0-9]{40}$/i.test(commit)) return commit.toLowerCase();
+    }
 
     // Render normally provides RENDER_GIT_COMMIT. In environments that omit
     // it, resolve the checked-out source revision without invoking a shell.

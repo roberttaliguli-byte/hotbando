@@ -18,6 +18,11 @@ RUN npm ci --only=production && npm cache clean --force
 FROM node:18-alpine
 WORKDIR /app
 
+# The image excludes .git metadata. Compose/deploy passes the source SHA at
+# build time so generated RouterOS packages identify this exact image source.
+ARG HOTBANDO_SOURCE_COMMIT
+ENV HOTBANDO_SOURCE_COMMIT=${HOTBANDO_SOURCE_COMMIT}
+
 # Create non-root user
 RUN addgroup -g 1001 -S hotbando && \
     adduser -S hotbando -u 1001 -G hotbando

@@ -1,6 +1,9 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        HOTBANDO_SOURCE_COMMIT: ${HOTBANDO_SOURCE_COMMIT:-}
     restart: unless-stopped
     init: true
     expose:
