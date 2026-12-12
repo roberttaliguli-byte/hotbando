@@ -34,7 +34,7 @@
           <p class="text-sm text-white/70">Log in below to monitor usage & connect</p>
         </div>
       </div>
-      <a href="http://10.5.50.1/status" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
+      <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
       <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
     </div>
 

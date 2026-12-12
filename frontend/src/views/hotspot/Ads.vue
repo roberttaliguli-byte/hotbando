@@ -90,8 +90,12 @@
       <p v-if="message" class="text-sm mt-3 mx-auto max-w-md p-3 rounded-xl" :class="messageError ? 'bg-red-500/10 text-red-400 border border-red-500/30' : 'bg-green-500/10 text-green-400 border border-green-500/30'">
         {{ message }}
       </p>
-      <div v-if="!messageError && message" class="mx-auto max-w-md mt-2">
-        <button class="ig-btn ig-btn-primary w-full text-sm py-2.5" @click="router.push('/hotspot/dashboard')">Rudi Dashboard</button>
+      <div v-if="!messageError && message" class="mx-auto max-w-md mt-2 flex gap-2">
+        <button v-if="pendingRouter" class="ig-btn ig-btn-primary flex-1 text-sm py-2.5" :disabled="connectingNow" @click="connectAfterAd">{{ connectingNow ? 'Inaunganisha…' : 'Unganisha Mtandao Sasa' }}</button>
+        <button class="ig-btn flex-1 text-sm py-2.5" :class="pendingRouter ? 'ig-btn-outline' : 'ig-btn-primary'" @click="router.push('/hotspot/dashboard')">Rudi Dashboard</button>
+      </div>
+      <div v-else-if="readyToClaim && !completing" class="mx-auto max-w-md mt-2">
+        <button class="ig-btn ig-btn-primary w-full text-sm py-2.5" @click="completeAd">Pokea +{{ rewardMB }} MB Sasa</button>
       </div>
 
       <!-- Recommended videos -->
@@ -183,6 +187,10 @@ const timerText = ref('')
 const maxWatchedSeconds = ref(0)
 const metadataDuration = ref(0)
 const completing = ref(false)
+const pendingRouter = ref(false)
+const connectingNow = ref(false)
+const adStartToken = ref('')
+const adStartedAtMs = ref(0)
 const isMuted = ref(false)
 const isPaused = ref(false)
 let imageTimer = null
@@ -195,6 +203,10 @@ const effectiveDisplayDuration = computed(() => {
   return metadataDuration.value || declared || 0
 })
 const watchedDisplaySeconds = computed(() => Math.min(effectiveDisplayDuration.value || maxWatchedSeconds.value, Math.floor(maxWatchedSeconds.value)))
+const readyToClaim = computed(() => {
+  if (!selectedAd.value || !selectedAd.value.video_url || effectiveDisplayDuration.value <= 0) return false
+  return maxWatchedSeconds.value >= effectiveDisplayDuration.value && !message.value
+})
 
 const recommendedAds = computed(() =>
   adsList.value.filter(ad => !selectedAd.value || ad.id !== selectedAd.value.id)
@@ -268,9 +280,12 @@ async function playAd(ad) {
   if (adsRemaining.value <= 0) return
   message.value = ''
   messageError.value = false
+  pendingRouter.value = false
   maxWatchedSeconds.value = 0
   metadataDuration.value = 0
   completing.value = false
+  adStartToken.value = ''
+  adStartedAtMs.value = Date.now()
   isMuted.value = false
   isPaused.value = false
   try {
@@ -282,6 +297,8 @@ async function playAd(ad) {
       messageError.value = true
       return
     }
+    adStartToken.value = r.start_token || r.ad.start_token || ''
+    adStartedAtMs.value = Date.now()
     selectedAd.value = r.ad
   } catch (e) {
     message.value = e.response?.data?.error || 'Imeshindikana kuanzisha tangazo.'
@@ -346,12 +363,35 @@ function onTimeUpdate() {
   }
 }
 
+async function connectAfterAd() {
+  if (connectingNow.value) return
+  connectingNow.value = true
+  try {
+    const r = await hotspotPost('/connect', {}, { timeout: 10000 })
+    if (r.success) {
+      pendingRouter.value = false
+      messageError.value = false
+      message.value = r.message || 'Umeunganishwa kwenye mtandao!'
+      await store.refreshUser().catch(() => null)
+    } else {
+      messageError.value = true
+      message.value = r.message || 'Imeshindikana kuunganisha router. Jaribu tena.'
+    }
+  } catch (e) {
+    messageError.value = true
+    message.value = e.response?.data?.error || 'Imeshindikana kuunganisha router.'
+  } finally {
+    connectingNow.value = false
+  }
+}
+
 function backToList(clearMessage = false) {
   if (imageTimer) clearTimeout(imageTimer)
   imageTimer = null
   selectedAd.value = null
   maxWatchedSeconds.value = 0
   metadataDuration.value = 0
+  pendingRouter.value = false
   if (clearMessage) {
     message.value = ''
     messageError.value = false
@@ -367,28 +407,36 @@ async function completeAd() {
     ? Math.max(current, maxWatchedSeconds.value, metadataDuration.value || 0)
     : (selectedAd.value.duration || 0)
   const adId = selectedAd.value.id
+  const token = adStartToken.value || undefined
   try {
-    const r = await hotspotPost('/complete-ad', { ad_id: adId, watched_duration: Math.round(watched) })
+    const r = await hotspotPost('/complete-ad', {
+      ad_id: adId,
+      watched_duration: Math.round(watched),
+      completion_token: token
+    })
     if (r.success) {
       adsWatchedToday.value = r.adsWatchedToday || 0
       adsRemaining.value = r.adsRemaining || 0
-      // fetchList() clears the message, so set the reward text after it.
+      const routerPending = !!r.pendingRouter
+      // fetchList() clears the message, so set the reward text and pendingRouter after it.
       await fetchList()
+      pendingRouter.value = routerPending
       await store.refreshUser().catch(() => null)
       message.value = r.message || `Umepata ${r.addedMB || 0} MB!`
       messageError.value = false
       if (imageTimer) clearTimeout(imageTimer)
-      // Keep the result on screen long enough to read the reward or router notice.
-      setTimeout(() => backToList(false), r.pendingRouter ? 4000 : 2200)
+      if (!routerPending) {
+        setTimeout(() => backToList(false), 2600)
+      }
     } else {
+      pendingRouter.value = false
       message.value = r.message || 'Imeshindikana kukamilisha tangazo.'
       messageError.value = true
-      setTimeout(() => backToList(false), 1800)
     }
   } catch (e) {
+    pendingRouter.value = false
     message.value = e.response?.data?.error || 'Imeshindikana kukamilisha tangazo.'
     messageError.value = true
-    setTimeout(() => backToList(false), 1800)
   } finally {
     completing.value = false
   }

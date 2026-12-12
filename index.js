@@ -595,8 +595,9 @@ const { ensureWiFiAuth } = require('./middleware/captivePortalEnforcer');
 app.use('/', captivePortalRoutes);
 
 // All portal paths → Vue SPA (AFTER all API routes)
-// Check authentication before serving dashboard
-app.get('/hotspot/dashboard', ensureWiFiAuth, serveSPA);
+// Let the Vue router initialize session & verify router/MAC query params before
+// enforcing client-side login redirects, so RouterOS status.html/alogin.html
+// parameters (?router_id&mac&ip) are never stripped by an HTTP 302 redirect.
 app.get(['/hotspot', '/hotspot/*'], serveSPA);
 app.get(['/admin', '/admin/*'], serveSPA);
 app.get(['/franchise', '/franchise/*'], serveSPA);

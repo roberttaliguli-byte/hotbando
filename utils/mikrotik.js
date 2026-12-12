@@ -148,11 +148,13 @@ class MikrotikService {
             const isNumericId = /^\d+$/.test(String(routerID));
             const [routers] = await db.execute(
                 isNumericId
-                    ? 'SELECT status FROM mikrotiks WHERE id = ?'
-                    : 'SELECT status FROM mikrotiks WHERE router_id = ?',
+                    ? 'SELECT status, setup_status FROM mikrotiks WHERE id = ?'
+                    : 'SELECT status, setup_status FROM mikrotiks WHERE router_id = ?',
                 [isNumericId ? parseInt(routerID) : routerID]
             );
-            if (routers.length > 0 && routers[0].status === 'offline') {
+            const isMarkedOffline = routers.length > 0 && routers[0].status === 'offline';
+            const isConfiguredRouter = routers.length > 0 && routers[0].setup_status === 'configured';
+            if (isMarkedOffline && !isConfiguredRouter) {
                 throw new Error('Router is offline');
             }
             // Check if we have an existing connection
@@ -198,12 +200,17 @@ class MikrotikService {
             const dbValue = isNumericId ? parseInt(routerID) : routerID;
 
             // Try passwords: DB password first, then 'admin' (provisioning default),
-            // then MIKROTIK_API_PASSWORD, then empty (default RouterOS)
+            // then MIKROTIK_API_PASSWORD, then empty (default RouterOS). If the
+            // router is currently marked offline in WG metadata, do one fast probe
+            // with the stored DB password rather than blocking for 20s.
             const apiPassword = process.env.MIKROTIK_API_PASSWORD || 'HotBandoApi2024!Secure';
             const passwordsToTry = [routerPassword];
-            if (routerPassword !== 'admin') passwordsToTry.push('admin');
-            if (routerPassword !== apiPassword) passwordsToTry.push(apiPassword);
-            if (routerPassword !== '') passwordsToTry.push('');
+            if (!isMarkedOffline) {
+                if (routerPassword !== 'admin') passwordsToTry.push('admin');
+                if (routerPassword !== apiPassword) passwordsToTry.push(apiPassword);
+                if (routerPassword !== '') passwordsToTry.push('');
+            }
+            const connectTimeoutMs = isMarkedOffline ? 2500 : 5000;
 
             let lastError = null;
             for (const pwd of passwordsToTry) {
@@ -219,7 +226,7 @@ class MikrotikService {
 
                     await Promise.race([
                         conn.connect(),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('connect-timeout')), 5000))
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('connect-timeout')), connectTimeoutMs))
                     ]);
                     this._patchConnectionWrites(conn);
                     if (typeof conn.on === 'function' && !conn.__hbLifecycleHooked) {
@@ -360,6 +367,38 @@ class MikrotikService {
     }
 
     /**
+     * Resolve RouterOS Universal Client NAT address pairs (`address` and
+     * `to-address`) for a verified MAC on `/ip/hotspot/host`, so active-session
+     * lookups and disconnects stay accurate when HotSpot translates client IPs.
+     */
+    async resolveClientHostAliases(routerID, mac, clientIP = null) {
+        if (!routerID || !mac) return [];
+        const cleanMac = String(mac).trim().toUpperCase().replace(/-/g, ':');
+        const normalizedTargetIp = clientIP
+            ? String(clientIP).trim().replace(/^::ffff:/i, '').toLowerCase()
+            : null;
+        try {
+            const conn = await this.getRouterConnection(routerID);
+            const hosts = await conn.write('/ip/hotspot/host/print', [`?mac-address=${cleanMac}`]);
+            if (!Array.isArray(hosts)) return [];
+            const aliases = new Set();
+            if (normalizedTargetIp) aliases.add(normalizedTargetIp);
+            for (const h of hosts) {
+                if (!h || h['!empty']) continue;
+                const addr = String(h.address || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+                const toAddr = String(h['to-address'] || '').trim().replace(/^::ffff:/i, '').toLowerCase();
+                if (!normalizedTargetIp || addr === normalizedTargetIp || toAddr === normalizedTargetIp) {
+                    if (addr) aliases.add(addr);
+                    if (toAddr) aliases.add(toAddr);
+                }
+            }
+            return Array.from(aliases);
+        } catch (_) {
+            return clientIP ? [String(clientIP).trim().replace(/^::ffff:/i, '').toLowerCase()] : [];
+        }
+    }
+
+    /**
      * Make sure the HotBando hotspot profile accepts MAC login. Existing
      * routers were provisioned with login-by=http-pap,http-chap only, which
      * means a MAC user added by the portal is never auto-authenticated.
@@ -433,15 +472,18 @@ class MikrotikService {
             // rather than auto-connecting on raw Wi-Fi association.
             try {
                 const db = require('../config/database');
-                await db.execute(
+                const [grantRes] = await db.execute(
                     `UPDATE users
-                     SET portal_connect_until = DATE_ADD(NOW(), INTERVAL 90 SECOND),
+                     SET portal_connect_until = DATE_ADD(NOW(), INTERVAL 180 SECOND),
                          portal_connect_router_id = ?
                      WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ?
                        AND role = 'customer'
                        AND is_active = 1`,
                     [String(routerID), normalizedHexMac]
                 );
+                if (grantRes && typeof grantRes.affectedRows === 'number' && grantRes.affectedRows === 0) {
+                    console.warn(`Portal connect grant matched 0 customer rows for MAC ${cleanMac} on ${routerID}`);
+                }
             } catch (grantErr) {
                 console.warn(`Could not persist portal connect grant for ${cleanMac}:`, grantErr.message);
             }

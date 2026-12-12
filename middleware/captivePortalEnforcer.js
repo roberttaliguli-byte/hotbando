@@ -63,8 +63,10 @@ const ensureWiFiAuth = (req, res, next) => {
     });
   }
 
-  // Regular browser request: redirect to login
-  return res.redirect('/hotspot/login');
+  // Regular browser request: redirect to login while preserving captive-portal query params
+  const qsIndex = typeof req.originalUrl === 'string' ? req.originalUrl.indexOf('?') : -1;
+  const qs = qsIndex !== -1 ? req.originalUrl.slice(qsIndex) : '';
+  return res.redirect(`/hotspot/login${qs}`);
 };
 
 /**

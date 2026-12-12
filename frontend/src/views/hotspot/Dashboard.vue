@@ -101,6 +101,7 @@
           {{ connected ? 'Disconnect' : 'Connect' }}
         </button>
       </div>
+      <p v-if="alertMsg" class="text-xs mt-2 rounded-lg px-2.5 py-1.5" :class="alertType === 'danger' ? 'bg-red-500/10 text-red-400' : alertType === 'warn' ? 'bg-yellow-500/10 text-yellow-300' : 'bg-white/5 text-white/75'">{{ alertMsg }}</p>
       <p v-if="connMsg" class="text-xs mt-2" :class="connError ? 'text-red-400' : 'text-green-400'">{{ connMsg }}</p>
       <p class="text-[11px] text-white/40 mt-2">Ukiwa umeunganishwa, fungua <a href="http://10.5.50.1/status" class="text-[#FF7A30] underline">http://10.5.50.1</a> muda wowote kuangalia salio na muda wako.</p>
     </div>
@@ -209,7 +210,7 @@ function sendNotification(title, body) {
   }
 }
 
-async function loadData({ background = false, retryOnTransient = true } = {}) {
+async function loadData({ background = false, retriesRemaining = 2 } = {}) {
   if (loadPromise) return loadPromise
   const isInitialBlockingLoad = !hasLoaded.value && !background
   if (isInitialBlockingLoad) {
@@ -252,11 +253,12 @@ async function loadData({ background = false, retryOnTransient = true } = {}) {
       if (hasLoaded.value || background) return
 
       const status = e.response?.status
-      const isTransient = !e.response || e.code === 'ECONNABORTED' || status === 502 || status === 503 || status === 504
-      if (isTransient && retryOnTransient) {
-        await new Promise((resolve) => setTimeout(resolve, 600))
+      const isTransient = !e.response || e.code === 'ECONNABORTED' || status === 403 || status === 502 || status === 503 || status === 504
+      if (isTransient && retriesRemaining > 0) {
+        const delayMs = retriesRemaining === 2 ? 500 : 1000
+        await new Promise((resolve) => setTimeout(resolve, delayMs))
         loadPromise = null
-        return loadData({ background: false, retryOnTransient: false })
+        return loadData({ background: false, retriesRemaining: retriesRemaining - 1 })
       }
 
       if (status === 403) {
@@ -273,11 +275,15 @@ async function loadData({ background = false, retryOnTransient = true } = {}) {
         loadError.value = `Imeshindikana kupakia taarifa (${status || 'unknown'}). Tafadhali jaribu tena.`
       }
     } finally {
-      if (isInitialBlockingLoad) loading.value = false
+      if (isInitialBlockingLoad && !loadPromise) loading.value = false
       loadPromise = null
     }
   })()
-  return loadPromise
+  try {
+    return await loadPromise
+  } finally {
+    if (!hasLoaded.value && !background) loading.value = false
+  }
 }
 
 function syncAppBadge() {
@@ -364,14 +370,12 @@ onMounted(async () => {
   }, 1000)
   pollTimer = setInterval(() => {
     if (hasLoaded.value) loadData({ background: true })
-  }, 30000)
-  document.addEventListener('visibilitychange', handleVisibilityChange)
+  }, 45000)
 })
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (countdownTimer) clearInterval(countdownTimer)
-  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
 async function toggleConnection() {

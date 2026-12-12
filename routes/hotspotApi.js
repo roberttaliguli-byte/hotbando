@@ -5,7 +5,7 @@ const db = require('../config/database');
 const hotspotController = require('../controllers/hotspotController');
 const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
-const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp } = require('../utils/portalRouterIdentity');
+const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
 const { fulfillOrder } = require('../services/paymentFulfillment');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
@@ -72,6 +72,7 @@ router.get('/session', async (req, res) => {
             : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null);
         let observedMac = null;
         let matchedHotspotIp = null;
+        let hotspotClientAliases = [];
         if (registeredRouter) {
             try {
                 observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, req.ip);
@@ -79,6 +80,13 @@ router.get('/session', async (req, res) => {
                     isRouterObservedPublicIp(registeredRouter.router_id, req.ip)) {
                     observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, queryHotspotIp);
                     if (observedMac) matchedHotspotIp = queryHotspotIp;
+                }
+                if (observedMac && typeof mikrotikService.resolveClientHostAliases === 'function') {
+                    const effectiveIp = matchedHotspotIp || normalizeClientIP(req.ip);
+                    const aliases = await mikrotikService.resolveClientHostAliases(registeredRouter.router_id, observedMac, effectiveIp).catch(() => []);
+                    if (Array.isArray(aliases) && aliases.length > 0) {
+                        hotspotClientAliases = aliases;
+                    }
                 }
             } catch (_) {
                 observedMac = null;
@@ -95,6 +103,12 @@ router.get('/session', async (req, res) => {
             : (req.session.location || 'Tanzania');
 
         const identityVerified = !!(registeredRouter && mac);
+        const observedHintRouterId = !identityVerified
+            ? (registeredRouter && isRouterObservedPublicIp(registeredRouter.router_id, req.ip)
+                ? registeredRouter.router_id
+                : findRouterByObservedPublicIp(req.ip))
+            : null;
+        const portalRedirectHint = observedHintRouterId ? 'http://10.5.50.1/status' : null;
         req.session.mac = identityVerified ? mac : null;
         req.session.routerID = registeredRouter ? registeredRouter.router_id : null;
         req.session.ssidshow = ssidshow || req.session.ssidshow;
@@ -105,6 +119,7 @@ router.get('/session', async (req, res) => {
         req.session.clientIP = req.ip;
         req.session.portalClientIP = identityVerified ? normalizeClientIP(req.ip) : null;
         req.session.hotspotClientIP = identityVerified ? (matchedHotspotIp || normalizeClientIP(req.ip)) : null;
+        req.session.hotspotClientAliases = identityVerified ? hotspotClientAliases : [];
         req.session.portalIdentityVerified = identityVerified;
         req.session.userAgent = req.headers['user-agent'];
 
@@ -115,6 +130,7 @@ router.get('/session', async (req, res) => {
             location: req.session.location || '',
             onWifi: req.session.onWifi,
             registeredRouter,
+            portalRedirectHint,
             identityStatus: identityVerified ? 'verified' : (registeredRouter ? 'unavailable' : 'unverified'),
             user: publicSessionUser(req.session.hotbando_user)
         });
@@ -162,6 +178,8 @@ async function requireWifi(req, res, next) {
         req.session.onWifi = false;
         req.session.portalIdentityVerified = false;
         req.session.portalClientIP = null;
+        req.session.hotspotClientIP = null;
+        req.session.hotspotClientAliases = [];
         req.session.routerID = null;
         req.session.mac = null;
         console.log(`[WiFi] ✗ User ${req.session.hotbando_user?.id || 'unknown'} not on WiFi`);

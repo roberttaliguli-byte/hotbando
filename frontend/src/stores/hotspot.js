@@ -9,6 +9,7 @@ export const useHotspotStore = defineStore('hotspot', {
     ssidshow: '',
     location: '',
     onWifi: false,
+    portalRedirectHint: '',
     user: null,
     initPromise: null,
     initParamsKey: ''
@@ -19,7 +20,9 @@ export const useHotspotStore = defineStore('hotspot', {
   actions: {
     async init(params = {}) {
       const explicitRouterID = params.routerID || params.routerid || params.router_id || ''
-      const paramsKey = String(explicitRouterID)
+      const explicitMac = params.mac || ''
+      const explicitIp = params.ip || ''
+      const paramsKey = `${explicitRouterID}|${explicitMac}|${explicitIp}`
       if (this.initialized && (!explicitRouterID || this.initParamsKey === paramsKey)) return
       if (this.initPromise && this.initParamsKey === paramsKey) return this.initPromise
       this.initParamsKey = paramsKey
@@ -34,11 +37,24 @@ export const useHotspotStore = defineStore('hotspot', {
         this.ssidshow = r.ssidshow || ''
         this.location = r.location || ''
         this.onWifi = !!r.onWifi
+        this.portalRedirectHint = r.portalRedirectHint || ''
         this.user = r.user || null
       } catch (e) {
         console.error('Session init failed', e)
       } finally {
         this.initialized = true
+      }
+    },
+    tryGatewayRebound() {
+      if (this.onWifi || !this.portalRedirectHint) return false
+      try {
+        if (typeof window === 'undefined' || !window.sessionStorage) return false
+        if (window.sessionStorage.getItem('hb_gateway_rebound_attempted')) return false
+        window.sessionStorage.setItem('hb_gateway_rebound_attempted', '1')
+        window.location.href = this.portalRedirectHint
+        return true
+      } catch (_) {
+        return false
       }
     },
     async refreshUser() {
@@ -62,6 +78,7 @@ export const useHotspotStore = defineStore('hotspot', {
       this.ssidshow = ''
       this.location = ''
       this.onWifi = false
+      this.portalRedirectHint = ''
     }
   }
 })

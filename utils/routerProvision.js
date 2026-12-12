@@ -1704,17 +1704,11 @@ ${wifiPackageSetup}
 }
 :log info "HB_PROVISION_REMOVE dns-static HotBando-captive"
 /ip dns static remove [find comment="HotBando captive"]
-/ip dns static add name="connectivitycheck.gstatic.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="connectivitycheck.android.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="captive.apple.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="msftconnecttest.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="www.msftconnecttest.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="msftncsi.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="www.msftncsi.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="detectportal.firefox.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="nmcheck.gnome.org" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="connect.rom.miui.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
-/ip dns static add name="connectivitycheck.platform.hicloud.com" address=${HOTSPOT_IP} ttl=1m comment="HotBando captive"
+# Do NOT statically hijack OS captive-portal check hosts (connectivitycheck.gstatic.com,
+# captive.apple.com, msftconnecttest.com, detectportal.firefox.com, ...). When
+# unauthorized, RouterOS hs-unauth NAT intercepts HTTP port 80 and serves login.html;
+# once authorized, real DNS resolution lets all OSes confirm internet immediately
+# instead of sticking on "Connected without internet".
 
 /ip firewall nat remove [find comment="HotBando masquerade"]
 /ip firewall nat add chain=srcnat src-address=${hotspotCidr} action=masquerade comment="HotBando masquerade"

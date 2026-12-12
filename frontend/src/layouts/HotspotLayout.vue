@@ -51,42 +51,21 @@ const isPublic = computed(() => publicRoutes.includes(route.name))
 let visibilityTimer = null
 
 // A captive portal reports navigator.onLine === false until the device is
-// authorised, and pagehide fires on every normal navigation/reload. Neither is
-// a reason to destroy the server session: doing that made the portal bounce
-// between login and dashboard and logged customers out right after paying.
-async function refreshSessionQuietly() {
-  if (!store.isLoggedIn) return
-  try {
-    await store.refreshUser()
-  } catch (e) {
-    // Keep the current session; the next request will retry.
-  }
-}
-
-function onVisibilityChange() {
-  if (document.visibilityState !== 'visible' || !store.isLoggedIn) return
-  if (route.name === 'hotspot-dashboard') return
-  if (visibilityTimer) clearTimeout(visibilityTimer)
-  visibilityTimer = setTimeout(refreshSessionQuietly, 800)
-}
-
+// authorised, and pagehide fires on every normal navigation/reload. Keep the
+// session stable without triggering disruptive background reload bursts.
 onMounted(async () => {
   await store.init(route.query)
-  if (store.isLoggedIn && publicRoutes.includes(route.name)) {
+  if (!store.onWifi && store.portalRedirectHint) {
+    if (store.tryGatewayRebound()) return
+  }
+  if (store.isLoggedIn && store.onWifi && publicRoutes.includes(route.name)) {
     router.replace('/hotspot/dashboard')
   } else if (!store.isLoggedIn && route.name && authRoutes.includes(route.name)) {
-    router.replace('/hotspot/login')
+    router.replace({ path: '/hotspot/login', query: route.query })
   }
-
-  window.addEventListener('online', refreshSessionQuietly)
-  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
-onUnmounted(() => {
-  window.removeEventListener('online', refreshSessionQuietly)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-  if (visibilityTimer) clearTimeout(visibilityTimer)
-})
+onUnmounted(() => {})
 
 async function logout() {
   try {

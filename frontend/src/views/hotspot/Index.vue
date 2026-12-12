@@ -47,7 +47,7 @@
               <p class="text-sm text-white/70">Log in or register, then buy a package or watch ads for free data</p>
             </div>
           </div>
-          <a href="http://10.5.50.1/status" class="mt-4 w-full bg-[#FF7A30] hover:bg-[#ea6a24] text-white font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-[#FF7A30]/20 flex items-center justify-center gap-2 text-sm">
+          <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="mt-4 w-full bg-[#FF7A30] hover:bg-[#ea6a24] text-white font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-[#FF7A30]/20 flex items-center justify-center gap-2 text-sm">
             <i class="fas fa-arrow-up-right-from-square"></i> Already on WiFi? Open Portal / Dashboard
           </a>
         </div>

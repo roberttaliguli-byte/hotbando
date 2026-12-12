@@ -1,5 +1,6 @@
 // controllers/hotspotController.js - SASHA URIASISHI KAMILI
 const db = require('../config/database');
+const crypto = require('crypto');
 const mikrotikService = require('../utils/mikrotik');
 const bcrypt = require('bcryptjs');
 const { extendUserPackage } = require('../utils/packageEntitlement');
@@ -60,6 +61,44 @@ function getCurrentPortalTarget(req) {
     if (!identity) return null;
     const mac = normalizeMAC(identity.mac);
     return mac ? { ...identity, mac } : null;
+}
+
+function getCandidateHotspotIPs(req, primaryIP) {
+    const ips = new Set();
+    const normPrimary = normalizeClientIP(primaryIP);
+    if (normPrimary) ips.add(normPrimary);
+    const aliases = Array.isArray(req?.session?.hotspotClientAliases)
+        ? req.session.hotspotClientAliases
+        : [];
+    for (const alias of aliases) {
+        const norm = normalizeClientIP(alias);
+        if (norm) ips.add(norm);
+    }
+    return ips;
+}
+
+async function bindCustomerPortalDevice(executor, userId, mac, routerID, { markFreeUsed = false } = {}) {
+    if (!executor || !userId || !mac || !routerID) return;
+    const cleanMac = normalizeMAC(mac);
+    if (!cleanMac) return;
+    const cleanHex = cleanMac.replace(/[^0-9A-F]/gi, '').toLowerCase();
+    await executor.execute(
+        `UPDATE users
+         SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
+         WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ? AND id <> ?`,
+        [cleanHex, userId]
+    );
+    if (markFreeUsed) {
+        await executor.execute(
+            'UPDATE users SET mac_address = ?, last_router_id = ?, last_free_used = COALESCE(last_free_used, NOW()), updated_at = NOW() WHERE id = ?',
+            [cleanMac, routerID, userId]
+        );
+    } else {
+        await executor.execute(
+            'UPDATE users SET mac_address = ?, last_router_id = ?, updated_at = NOW() WHERE id = ?',
+            [cleanMac, routerID, userId]
+        );
+    }
 }
 
 // Get real client MAC address from various sources.
@@ -499,17 +538,7 @@ const hotspotController = {
             // MAC authentication and future reconnects can find this customer
             // even when the RouterOS API is temporarily unreachable.
             try {
-                const cleanHex = mac.replace(/[^0-9A-F]/gi, '').toLowerCase();
-                await db.execute(
-                    `UPDATE users
-                     SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
-                     WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ? AND id <> ?`,
-                    [cleanHex, user.id]
-                );
-                await db.execute(
-                    'UPDATE users SET mac_address = ?, last_router_id = ?, last_free_used = ?, updated_at = NOW() WHERE id = ?',
-                    [mac, routerID, now, user.id]
-                );
+                await bindCustomerPortalDevice(db, user.id, mac, routerID, { markFreeUsed: true });
                 req.session.mac = mac;
                 req.session.routerID = routerID;
                 req.session.hotbando_user.mac_address = mac;
@@ -646,11 +675,13 @@ const hotspotController = {
             const rewardMB = Math.round(rewardBytes / (1024 * 1024));
             const { effectiveDuration } = resolveEffectiveAdDuration(ad);
             
+            const startToken = crypto.randomUUID();
             // Server-side start tracking: record when this ad was served.
             // completeAd will verify enough wall-clock time has passed.
             req.session.ad_start = {
                 ad_id: ad.id,
-                started_at: Date.now()
+                started_at: Date.now(),
+                token: startToken
             };
             
             res.json({ 
@@ -658,6 +689,7 @@ const hotspotController = {
                 adsWatchedToday: todayViews[0].count,
                 adsRemaining: Math.max(0, dailyAdLimit - todayViews[0].count),
                 resetIn: secondsUntilMidnight(),
+                start_token: startToken,
                 ad: {
                     id: ad.id,
                     title: ad.title,
@@ -667,7 +699,8 @@ const hotspotController = {
                     duration: effectiveDuration,
                     reward_mb: rewardMB,
                     reward_bytes: rewardBytes,
-                    is_video: !!ad.video_url
+                    is_video: !!ad.video_url,
+                    start_token: startToken
                 }
             });
             
@@ -758,6 +791,25 @@ const hotspotController = {
                 });
             }
             
+            const completionToken = req.body?.completion_token ? String(req.body.completion_token) : null;
+            const priorCompleted = req.session.lastCompletedAd;
+            if (!req.session.ad_start && completionToken && priorCompleted &&
+                priorCompleted.token === completionToken &&
+                Number(priorCompleted.ad_id) === Number(ad_id)) {
+                return res.json({
+                    success: true,
+                    alreadyCompleted: true,
+                    duplicate: true,
+                    addedMB: 0,
+                    totalMB: priorCompleted.totalMB,
+                    routerConnected: priorCompleted.routerConnected,
+                    pendingRouter: priorCompleted.pendingRouter,
+                    adsWatchedToday: priorCompleted.adsWatchedToday,
+                    adsRemaining: priorCompleted.adsRemaining,
+                    message: priorCompleted.message
+                });
+            }
+
             const [views] = await db.execute(
                 'SELECT COUNT(*) as count FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
                 [user.id]
@@ -835,11 +887,13 @@ const hotspotController = {
                     message: `Subiri angalau ${minRequiredDuration} sekundi (kimepita ${elapsedSeconds}) kisha maliza tangazo.`
                 });
             }
+            const activeStartToken = adStart.token || null;
             // Clear the start before opening the serialized DB transaction so
             // sequential replays fail immediately and concurrent requests are
             // serialized by the FOR UPDATE lock on the customer row.
             delete req.session.ad_start;
 
+            const portalTarget = getCurrentPortalTarget(req);
             let viewsCountBefore = 0;
             let newFreeBytes = Number(user.free_bytes || 0);
             let lockedUsageUntil = user.usage_until || null;
@@ -904,6 +958,10 @@ const hotspotController = {
                     [rewardBytes, rewardBytes, user.id]
                 );
 
+                if (portalTarget && portalTarget.mac && portalTarget.routerID) {
+                    await bindCustomerPortalDevice(conn, user.id, portalTarget.mac, portalTarget.routerID, { markFreeUsed: true });
+                }
+
                 await conn.execute(
                     'UPDATE ads SET views_count = views_count + 1 WHERE id = ?',
                     [ad.id]
@@ -919,6 +977,10 @@ const hotspotController = {
 
             // Update session data from committed DB balance
             req.session.hotbando_user.free_bytes = newFreeBytes;
+            if (portalTarget && portalTarget.mac && portalTarget.routerID) {
+                req.session.hotbando_user.mac_address = portalTarget.mac;
+                req.session.hotbando_user.last_router_id = portalTarget.routerID;
+            }
 
             // Campaign-backed ad: log the lead and charge the advertiser once per user.
             if (ad.campaign_id) {
@@ -939,7 +1001,7 @@ const hotspotController = {
             // shows the extra MBs but RouterOS keeps the old byte cap.
             let routerConnected = false;
             try {
-                const target = getCurrentPortalTarget(req);
+                const target = portalTarget;
                 const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
                 if (target && routerID) {
                     const usageUntil = lockedUsageUntil ? new Date(lockedUsageUntil) : null;
@@ -956,6 +1018,22 @@ const hotspotController = {
             const rewardMB = Math.round(rewardBytes / (1024 * 1024));
             const newTotalMB = Math.round(newFreeBytes / (1024 * 1024));
             const pendingRouter = !routerConnected;
+            const resultMessage = pendingRouter
+                ? `Umepata ${rewardMB}MB ya data bure kutoka kwa ${ad.title}. MB imeongezwa kwenye akaunti yako; itatumika mara router itakapounganishwa.`
+                : `Umepata ${rewardMB}MB ya data bure kutoka kwa ${ad.title}!`;
+
+            if (activeStartToken) {
+                req.session.lastCompletedAd = {
+                    token: activeStartToken,
+                    ad_id: ad.id,
+                    totalMB: newTotalMB,
+                    routerConnected,
+                    pendingRouter,
+                    adsWatchedToday: viewsCountBefore + 1,
+                    adsRemaining: Math.max(0, dailyAdLimit - (viewsCountBefore + 1)),
+                    message: resultMessage
+                };
+            }
 
             res.json({ 
                 success: true, 
@@ -965,9 +1043,7 @@ const hotspotController = {
                 pendingRouter,
                 adsWatchedToday: viewsCountBefore + 1,
                 adsRemaining: Math.max(0, dailyAdLimit - (viewsCountBefore + 1)),
-                message: pendingRouter
-                    ? `Umepata ${rewardMB}MB ya data bure kutoka kwa ${ad.title}. MB imeongezwa kwenye akaunti yako; itatumika mara router itakapounganishwa.`
-                    : `Umepata ${rewardMB}MB ya data bure kutoka kwa ${ad.title}!`
+                message: resultMessage
             });
             
         } catch (error) {
@@ -1563,17 +1639,14 @@ const hotspotController = {
             let routerConnected = false;
             if (mac && routerID) {
                 try {
-                    const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
-                    routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
-                    console.log(`🔗 Auto-connected ${user.name} after voucher redemption`);
-                    await db.execute(
-                        'UPDATE users SET mac_address = ?, last_router_id = ?, updated_at = NOW() WHERE id = ?',
-                        [mac, routerID, user.id]
-                    );
+                    await bindCustomerPortalDevice(db, user.id, mac, routerID);
                     req.session.mac = mac;
                     req.session.routerID = routerID;
                     req.session.hotbando_user.mac_address = mac;
                     req.session.hotbando_user.last_router_id = routerID;
+                    const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
+                    routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
+                    console.log(`🔗 Auto-connected ${user.name} after voucher redemption`);
                 } catch (routerErr) {
                     console.warn('⚠️ Auto-connect after voucher failed (non-critical):', routerErr.message);
                 }
@@ -1688,16 +1761,13 @@ const hotspotController = {
             let routerConnected = false;
             if (mac && routerID) {
                 try {
-                    const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
-                    routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
-                    await db.execute(
-                        'UPDATE users SET mac_address = ?, last_router_id = ?, updated_at = NOW() WHERE id = ?',
-                        [mac, routerID, user.id]
-                    );
+                    await bindCustomerPortalDevice(db, user.id, mac, routerID);
                     req.session.mac = mac;
                     req.session.routerID = routerID;
                     req.session.hotbando_user.mac_address = mac;
                     req.session.hotbando_user.last_router_id = routerID;
+                    const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
+                    routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
                 } catch (routerErr) {
                     console.warn('⚠️ Auto-connect after package purchase failed:', routerErr.message);
                 }
@@ -1843,10 +1913,26 @@ const hotspotController = {
             if (!Array.isArray(sessions) || sessions.some(session =>
                 !session || typeof session !== 'object' || !session['mac-address'] || !session.address
             )) throw new Error('RouterOS returned malformed active session data');
-            const isConnectedToRouter = sessions.some(session =>
-                normalizeMAC(session['mac-address']) === mac &&
-                normalizeClientIP(session.address) === clientIP
-            );
+            const candidateIps = getCandidateHotspotIPs(req, clientIP);
+            const macSessions = sessions.filter(session => normalizeMAC(session['mac-address']) === mac);
+            let isConnectedToRouter = macSessions.some(session => candidateIps.has(normalizeClientIP(session.address)));
+            if (!isConnectedToRouter && macSessions.length > 0) {
+                try {
+                    const hosts = await conn.write('/ip/hotspot/host/print', [`?mac-address=${mac}`]);
+                    if (Array.isArray(hosts)) {
+                        for (const h of hosts) {
+                            const hAddr = normalizeClientIP(h?.address);
+                            const hTo = normalizeClientIP(h?.['to-address']);
+                            if (candidateIps.has(hAddr) || candidateIps.has(hTo)) {
+                                if (hAddr) candidateIps.add(hAddr);
+                                if (hTo) candidateIps.add(hTo);
+                            }
+                        }
+                        if (req.session) req.session.hotspotClientAliases = Array.from(candidateIps);
+                        isConnectedToRouter = macSessions.some(session => candidateIps.has(normalizeClientIP(session.address)));
+                    }
+                } catch (_) { /* keep conservative candidateIps match */ }
+            }
             return res.json({
                 success: true,
                 connectionStatus: isConnectedToRouter ? 'active_session' : 'disconnected',
@@ -1883,7 +1969,15 @@ const hotspotController = {
                 return res.status(503).json({ success: false, connectionStatus: 'unknown', message: 'Current device connection cannot be verified.' });
             }
 
-            const removed = await mikrotikService.removeUserFromRouter(mac, routerID, routerClientIP);
+            const candidateIps = getCandidateHotspotIPs(req, routerClientIP);
+            let removed = await mikrotikService.removeUserFromRouter(mac, routerID, routerClientIP);
+            if (removed === true && candidateIps.size > 1) {
+                for (const aliasIp of candidateIps) {
+                    if (aliasIp === normalizeClientIP(routerClientIP)) continue;
+                    const aliasRemoved = await mikrotikService.removeUserFromRouter(mac, routerID, aliasIp);
+                    if (aliasRemoved !== true) removed = false;
+                }
+            }
             if (removed === true) {
                 console.log(`🔗 User ${user.name} verified disconnected from router`);
                 return res.json({ success: true, connectionStatus: 'disconnected', message: 'Umeondolewa kwenye mtandao.' });
@@ -1895,7 +1989,7 @@ const hotspotController = {
                 const sessions = await mikrotikService.getActiveSessions(routerID);
                 const stillActive = sessions.some(session =>
                     normalizeMAC(session['mac-address']) === mac &&
-                    normalizeClientIP(session.address) === normalizeClientIP(routerClientIP)
+                    candidateIps.has(normalizeClientIP(session.address))
                 );
                 if (stillActive) {
                     return res.status(409).json({ success: false, connectionStatus: 'active_session', isConnectedToRouter: true, message: 'Router bado inathibitisha kipindi hiki.' });

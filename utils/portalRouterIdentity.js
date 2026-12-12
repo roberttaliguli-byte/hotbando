@@ -81,6 +81,22 @@ function isRouterObservedPublicIp(routerID, ip, { now = Date.now(), maxAgeMs = R
     return entry.ip === cleanIp;
 }
 
+function findRouterByObservedPublicIp(ip, { now = Date.now(), maxAgeMs = ROUTER_PUBLIC_IP_TTL_MS } = {}) {
+    const cleanIp = normalizePortalClientIp(ip);
+    if (!cleanIp) return null;
+    let matchedRouterId = null;
+    for (const [routerID, entry] of observedRouterPublicIps.entries()) {
+        if (now - entry.observedAt > maxAgeMs) {
+            observedRouterPublicIps.delete(routerID);
+            continue;
+        }
+        if (entry.ip === cleanIp) {
+            matchedRouterId = routerID;
+        }
+    }
+    return matchedRouterId;
+}
+
 function clearObservedRouterPublicIps() {
     observedRouterPublicIps.clear();
 }
@@ -90,5 +106,6 @@ module.exports = {
     assessPortalRouter,
     recordRouterObservedPublicIp,
     isRouterObservedPublicIp,
+    findRouterByObservedPublicIp,
     clearObservedRouterPublicIps
 };
