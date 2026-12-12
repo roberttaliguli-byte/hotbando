@@ -127,8 +127,12 @@ describe('HotBando MikroTik A-Z provisioning, portal NAT, ad rewards & expiry en
             process.env.MIKROTIK_API_PASSWORD = 'ApiPassWord12345!';
             process.env.HOTSPOT_ADMIN_PASSWORD = 'AdminPassWord12345!';
             try {
+                let isolatedProvision;
+                jest.isolateModules(() => {
+                    isolatedProvision = require('../utils/routerProvision');
+                });
                 for (const model of ['RB2011UiAS-2HnD', 'hAP ax2']) {
-                    const modelScript = routerProvision.generateProvisionScript({
+                    const modelScript = isolatedProvision.generateProvisionScript({
                         router: { router_name: model, model, ssid: 'HotBando WiFi' },
                         routerID: 'HB-50497DCD791C7089FD6C7A6FA2AA965239E04DCF',
                         assignedIp: '10.60.0.12',
@@ -140,8 +144,9 @@ describe('HotBando MikroTik A-Z provisioning, portal NAT, ad rewards & expiry en
                             presharedKey: Buffer.alloc(32, 14).toString('base64')
                         }
                     });
-                    const pkg = routerProvision.createProvisioningPackage(modelScript);
+                    const pkg = isolatedProvision.createProvisioningPackage(modelScript);
                     expect(pkg.payloadBytes).toBeLessThan(58000);
+                    expect(modelScript).toContain('[:typeof $hbAGP] = "array"');
                 }
             } finally {
                 if (prevCommit === undefined) delete process.env.GIT_COMMIT; else process.env.GIT_COMMIT = prevCommit;

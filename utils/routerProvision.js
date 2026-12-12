@@ -1485,7 +1485,10 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
 ${legacyPollPreflight}
 ${MIKROTIK_API_PASSWORD ? `:local hbAGC [/user group find where name="hotbando-api"]
 :if ([:len $hbAGC] > 1) do={ :error "Dup hotbando-api group" }
-:if ([:len $hbAGC] = 1 and [/user group get $hbAGC policy] != "read,api,rest-api") do={ :error "hotbando-api group policy mismatch" }
+:if ([:len $hbAGC] = 1) do={
+  :local hbAGP [/user group get $hbAGC policy]
+  :if (!(($hbAGP = "read,api,rest-api") or (([:typeof $hbAGP] = "array") and ([:len $hbAGP] = 3) and ([:typeof [:find $hbAGP "read"]] != "nil") and ([:typeof [:find $hbAGP "api"]] != "nil") and ([:typeof [:find $hbAGP "rest-api"]] != "nil")))) do={ :error "hotbando-api group policy mismatch" }
+}
 :local hbAUC [/user find where name="hotbando-api"]
 :if ([:len $hbAUC] > 1) do={ :error "Dup hotbando-api user" }
 :if ([:len $hbAUC] = 1 and [/user get $hbAUC comment] != "HotBando API (least privilege)") do={ :error "hotbando-api user unowned" }` : ``}
@@ -1670,8 +1673,8 @@ ${wifiPackageSetup}
   /ip dhcp-server network add address=${hotspotCidr} gateway=${HOTSPOT_IP} dns-server=${HOTSPOT_IP} comment="HotBando DHCP network"
 } else={
   :if ([:len $hbDhcpNetwork] > 1) do={ :error "Multiple DHCP networks match the HotBando subnet" }
-  :if ([/ip dhcp-server network get $hbDhcpNetwork gateway] != "${HOTSPOT_IP}") do={ :error "Existing DHCP network gateway conflicts with HotBando; left unchanged" }
-  :if ([/ip dhcp-server network get $hbDhcpNetwork dns-server] != "${HOTSPOT_IP}") do={ :error "Existing DHCP network DNS conflicts with HotBando; left unchanged" }
+  :if ([:tostr [/ip dhcp-server network get $hbDhcpNetwork gateway]] != "${HOTSPOT_IP}") do={ :error "Existing DHCP network gateway conflicts with HotBando; left unchanged" }
+  :if ([:tostr [/ip dhcp-server network get $hbDhcpNetwork dns-server]] != "${HOTSPOT_IP}") do={ :error "Existing DHCP network DNS conflicts with HotBando; left unchanged" }
 }
 # ^ hand out the router itself as DNS so the captive-portal names below resolve
 
