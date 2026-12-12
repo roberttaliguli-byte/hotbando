@@ -10,32 +10,47 @@
       </svg>
     </div>
 
-    <!-- NOT on WiFi — show captive portal instruction -->
+    <!-- NOT on WiFi — show captive portal instruction or router retry -->
     <div v-if="store.initialized && !store.onWifi" class="bg-[#111118] rounded-2xl shadow-2xl p-8 w-full max-w-md relative text-center">
       <img src="/logo.png" class="h-16 mx-auto mb-4" alt="HotBando">
-      <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
-        <i class="fas fa-wifi text-2xl text-[#FF7A30]"></i>
-      </div>
-      <h2 class="text-lg font-bold text-white mb-2">Connect to HotBando WiFi</h2>
-      <p class="text-sm text-white/60 mb-6">
-        To log in and access free internet, you must be connected to a HotBando WiFi network.
-      </p>
-      <div class="bg-[#0a0a0f] rounded-xl p-4 text-left space-y-3">
-        <div class="flex items-start gap-3">
-          <span class="text-[#FF7A30] font-bold text-sm">1.</span>
-          <p class="text-sm text-white/70">Go to WiFi settings and connect to <b class="text-white">HotBando WiFi</b></p>
+      <template v-if="store.identityStatus === 'unavailable'">
+        <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
+          <i class="fas fa-sync text-2xl text-[#FF7A30]" :class="{ 'fa-spin': retrying }"></i>
         </div>
-        <div class="flex items-start gap-3">
-          <span class="text-[#FF7A30] font-bold text-sm">2.</span>
-          <p class="text-sm text-white/70">Tap the button below or visit <b class="text-white">http://10.5.50.1</b> to load your router portal</p>
+        <h2 class="text-lg font-bold text-white mb-2">Tunahakiki Muunganisho wa WiFi</h2>
+        <p class="text-sm text-white/60 mb-6">
+          Router bado inathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena.
+        </p>
+        <button type="button" @click="retryRouterCheck" :disabled="retrying" class="ig-btn ig-btn-primary w-full py-2.5 disabled:opacity-60">
+          {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena / Retry' }}
+        </button>
+        <a href="http://10.5.50.1/status" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Fungua Portal (10.5.50.1)</a>
+      </template>
+      <template v-else>
+        <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
+          <i class="fas fa-wifi text-2xl text-[#FF7A30]"></i>
         </div>
-        <div class="flex items-start gap-3">
-          <span class="text-[#FF7A30] font-bold text-sm">3.</span>
-          <p class="text-sm text-white/70">Log in below to monitor usage & connect</p>
+        <h2 class="text-lg font-bold text-white mb-2">Connect to HotBando WiFi</h2>
+        <p class="text-sm text-white/60 mb-6">
+          To log in and access free internet, you must be connected to a HotBando WiFi network.
+        </p>
+        <div class="bg-[#0a0a0f] rounded-xl p-4 text-left space-y-3">
+          <div class="flex items-start gap-3">
+            <span class="text-[#FF7A30] font-bold text-sm">1.</span>
+            <p class="text-sm text-white/70">Go to WiFi settings and connect to <b class="text-white">HotBando WiFi</b></p>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="text-[#FF7A30] font-bold text-sm">2.</span>
+            <p class="text-sm text-white/70">Tap the button below or visit <b class="text-white">http://10.5.50.1</b> to load your router portal</p>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="text-[#FF7A30] font-bold text-sm">3.</span>
+            <p class="text-sm text-white/70">Log in below to monitor usage & connect</p>
+          </div>
         </div>
-      </div>
-      <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
-      <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
+        <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
+        <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
+      </template>
     </div>
 
     <!-- ON WiFi — show login form -->
@@ -67,6 +82,20 @@ const phoneFull = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
+const retrying = ref(false)
+
+async function retryRouterCheck() {
+  if (retrying.value) return
+  retrying.value = true
+  try {
+    await store.retrySession(route.query)
+    if (store.isLoggedIn && store.onWifi) {
+      router.replace('/hotspot/dashboard')
+    }
+  } finally {
+    retrying.value = false
+  }
+}
 
 function normalizePhone(p) {
   if (!p) return p

@@ -164,11 +164,11 @@ class MikrotikService {
                     this.connections.delete(routerID);
                     try { existingConn.close(); } catch (_) {}
                 } else {
-                    // Test if connection is still alive (with timeout)
+                    // Test if connection is still alive (fail fast on dead WG sockets)
                     try {
                         await Promise.race([
                             existingConn.write('/system/identity/print'),
-                            new Promise((_, reject) => setTimeout(() => reject(new Error('Connection test timeout')), 5000))
+                            new Promise((_, reject) => setTimeout(() => reject(new Error('Connection test timeout')), 1500))
                         ]);
                         return existingConn;
                     } catch (e) {
@@ -211,58 +211,84 @@ class MikrotikService {
                 if (routerPassword !== '') passwordsToTry.push('');
             }
             const connectTimeoutMs = isMarkedOffline ? 2500 : 5000;
+            const isTransientConnectError = (err) => {
+                const msg = String(err?.message || '').toLowerCase();
+                return msg.includes('connect-timeout') || msg.includes('timeout') ||
+                    msg.includes('econnreset') || msg.includes('epipe') || msg.includes('etimedout');
+            };
 
             let lastError = null;
-            for (const pwd of passwordsToTry) {
-                try {
-                    // Create new connection (works via WireGuard if host is WG IP)
-                    const conn = new RouterOSAPI({
-                        host: router.host,
-                        user: router.user,
-                        password: pwd,
-                        port: router.port || 8728,
-                        timeout: router.timeout || 10
-                    });
+            for (let idx = 0; idx < passwordsToTry.length; idx++) {
+                const pwd = passwordsToTry[idx];
+                const maxAttempts = idx === 0 ? 2 : 1;
+                for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                    let conn = null;
+                    try {
+                        // Create new connection (works via WireGuard if host is WG IP)
+                        conn = new RouterOSAPI({
+                            host: router.host,
+                            user: router.user,
+                            password: pwd,
+                            port: router.port || 8728,
+                            timeout: router.timeout || 10
+                        });
 
-                    await Promise.race([
-                        conn.connect(),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('connect-timeout')), connectTimeoutMs))
-                    ]);
-                    this._patchConnectionWrites(conn);
-                    if (typeof conn.on === 'function' && !conn.__hbLifecycleHooked) {
-                        const dropConnection = () => {
-                            if (this.connections.get(routerID) === conn) {
-                                this.connections.delete(routerID);
-                            }
-                        };
-                        conn.on('error', dropConnection);
-                        conn.on('close', dropConnection);
-                        conn.__hbLifecycleHooked = true;
-                    }
-                    this.connections.set(routerID, conn);
+                        let connectTimer = null;
+                        try {
+                            await Promise.race([
+                                conn.connect(),
+                                new Promise((_, reject) => {
+                                    connectTimer = setTimeout(() => reject(new Error('connect-timeout')), connectTimeoutMs);
+                                    if (typeof connectTimer.unref === 'function') connectTimer.unref();
+                                })
+                            ]);
+                        } finally {
+                            if (connectTimer) clearTimeout(connectTimer);
+                        }
+                        this._patchConnectionWrites(conn);
+                        if (typeof conn.on === 'function' && !conn.__hbLifecycleHooked) {
+                            const dropConnection = () => {
+                                if (this.connections.get(routerID) === conn) {
+                                    this.connections.delete(routerID);
+                                }
+                            };
+                            conn.on('error', dropConnection);
+                            conn.on('close', dropConnection);
+                            conn.__hbLifecycleHooked = true;
+                        }
+                        this.connections.set(routerID, conn);
 
-                    // If a different password worked, update DB to match
-                    if (pwd !== routerPassword) {
-                        const { encrypt } = require('./encryption');
+                        // If a different password worked, update DB to match
+                        if (pwd !== routerPassword) {
+                            const { encrypt } = require('./encryption');
+                            await db.execute(
+                                `UPDATE mikrotiks SET password = ? WHERE ${dbWhere}`,
+                                [encrypt(pwd), dbValue]
+                            );
+                            console.log(`⚠️ Updated router ${router.router_name} password to match router`);
+                        }
+
+                        // API reachability is a separate signal from WireGuard
+                        // operational status. Only fresh router-specific WG
+                        // handshake evidence can set the stored status to online.
                         await db.execute(
-                            `UPDATE mikrotiks SET password = ? WHERE ${dbWhere}`,
-                            [encrypt(pwd), dbValue]
+                            `UPDATE mikrotiks SET last_seen = NOW() WHERE ${dbWhere}`,
+                            [dbValue]
                         );
-                        console.log(`⚠️ Updated router ${router.router_name} password to match router`);
+
+                        console.log(`✅ Connected to router ${router.router_name} (${router.host})`);
+                        return conn;
+                    } catch (err) {
+                        lastError = err;
+                        if (conn && typeof conn.close === 'function') {
+                            try { conn.close(); } catch (_) {}
+                        }
+                        if (attempt < maxAttempts && isTransientConnectError(err)) {
+                            await new Promise((resolve) => setTimeout(resolve, 200));
+                            continue;
+                        }
+                        break;
                     }
-
-                    // API reachability is a separate signal from WireGuard
-                    // operational status. Only fresh router-specific WG
-                    // handshake evidence can set the stored status to online.
-                    await db.execute(
-                        `UPDATE mikrotiks SET last_seen = NOW() WHERE ${dbWhere}`,
-                        [dbValue]
-                    );
-
-                    console.log(`✅ Connected to router ${router.router_name} (${router.host})`);
-                    return conn;
-                } catch (err) {
-                    lastError = err;
                 }
             }
 

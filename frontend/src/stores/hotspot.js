@@ -9,6 +9,7 @@ export const useHotspotStore = defineStore('hotspot', {
     ssidshow: '',
     location: '',
     onWifi: false,
+    identityStatus: '',
     portalRedirectHint: '',
     user: null,
     initPromise: null,
@@ -29,6 +30,11 @@ export const useHotspotStore = defineStore('hotspot', {
       this.initPromise = this.loadSession(params)
       try { await this.initPromise } finally { this.initPromise = null }
     },
+    async retrySession(params = {}) {
+      this.initialized = false
+      this.initParamsKey = ''
+      return this.init(params)
+    },
     async loadSession(params) {
       try {
         const r = await hotspotGet('/session', { params })
@@ -37,8 +43,12 @@ export const useHotspotStore = defineStore('hotspot', {
         this.ssidshow = r.ssidshow || ''
         this.location = r.location || ''
         this.onWifi = !!r.onWifi
+        this.identityStatus = r.identityStatus || ''
         this.portalRedirectHint = r.portalRedirectHint || ''
         this.user = r.user || null
+        if (this.onWifi && typeof window !== 'undefined' && window.sessionStorage) {
+          try { window.sessionStorage.removeItem('hb_gateway_rebound_attempted') } catch (_) {}
+        }
       } catch (e) {
         console.error('Session init failed', e)
       } finally {

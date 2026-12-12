@@ -103,7 +103,8 @@ router.get('/session', async (req, res) => {
             : (req.session.location || 'Tanzania');
 
         const identityVerified = !!(registeredRouter && mac);
-        const observedHintRouterId = !identityVerified
+        const alreadyCameFromRouter = !!(registeredRouter && reportedMac && queryHotspotIp);
+        const observedHintRouterId = (!identityVerified && !alreadyCameFromRouter)
             ? (registeredRouter && isRouterObservedPublicIp(registeredRouter.router_id, req.ip)
                 ? registeredRouter.router_id
                 : findRouterByObservedPublicIp(req.ip))

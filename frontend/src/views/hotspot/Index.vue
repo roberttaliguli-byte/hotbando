@@ -23,9 +23,25 @@
       <h1 class="ig-wordmark text-4xl mb-1">HotBando</h1>
       <p class="text-white/50 mb-6">Free WiFi for Everyone</p>
 
-      <!-- NOT on WiFi — show connection instruction -->
+      <!-- NOT on WiFi OR temporary router verification timeout -->
       <div v-if="store.initialized && !store.onWifi" class="space-y-4">
-        <div class="rounded-2xl shadow-2xl p-6 text-center" style="background: #111118; border: 1px solid #1e1e2a">
+        <div v-if="store.identityStatus === 'unavailable'" class="rounded-2xl shadow-2xl p-6 text-center" style="background: #111118; border: 1px solid #1e1e2a">
+          <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-sync text-2xl text-[#FF7A30]" :class="{ 'fa-spin': retrying }"></i>
+          </div>
+          <h2 class="text-lg font-bold text-white mb-2">Tunahakiki Muunganisho wa WiFi</h2>
+          <p class="text-sm text-white/60 mb-4">
+            Router bado inathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena kwa haraka.
+          </p>
+          <button type="button" @click="retryRouterCheck" :disabled="retrying" class="w-full bg-[#FF7A30] hover:bg-[#ea6a24] text-white font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-[#FF7A30]/20 flex items-center justify-center gap-2 text-sm disabled:opacity-60">
+            <i class="fas fa-rotate-right"></i> {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena / Retry' }}
+          </button>
+          <a href="http://10.5.50.1/status" class="mt-2 w-full bg-[#1a1a24] hover:bg-[#232332] text-white/80 font-medium py-2.5 px-4 rounded-xl border border-[#2a2a3a] flex items-center justify-center gap-2 text-sm">
+            Fungua Portal (10.5.50.1)
+          </a>
+        </div>
+
+        <div v-else class="rounded-2xl shadow-2xl p-6 text-center" style="background: #111118; border: 1px solid #1e1e2a">
           <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
             <i class="fas fa-wifi text-2xl text-[#FF7A30]"></i>
           </div>
@@ -83,9 +99,27 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
 import InstallApp from '../../components/InstallApp.vue'
 
+const route = useRoute()
+const router = useRouter()
 const store = useHotspotStore()
+const retrying = ref(false)
+
+async function retryRouterCheck() {
+  if (retrying.value) return
+  retrying.value = true
+  try {
+    await store.retrySession(route.query)
+    if (store.onWifi && store.isLoggedIn) {
+      router.replace('/hotspot/dashboard')
+    }
+  } finally {
+    retrying.value = false
+  }
+}
 // HotspotLayout initializes the session (including the captive-portal query).
 </script>

@@ -1,0 +1,199 @@
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const request = require('supertest');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+describe('PWA Dashboard shortcut & Service Worker configuration', () => {
+    const frontendManifestPath = path.join(REPO_ROOT, 'frontend/public/manifest.json');
+    const publicManifestPath = path.join(REPO_ROOT, 'public/manifest.json');
+    const frontendSwPath = path.join(REPO_ROOT, 'frontend/public/sw.js');
+    const publicSwPath = path.join(REPO_ROOT, 'public/sw.js');
+
+    test('frontend and public manifest.json stay in sync and launch directly to /hotspot/dashboard with shortcuts', () => {
+        const frontendManifest = JSON.parse(fs.readFileSync(frontendManifestPath, 'utf8'));
+        const publicManifest = JSON.parse(fs.readFileSync(publicManifestPath, 'utf8'));
+
+        expect(frontendManifest).toEqual(publicManifest);
+        expect(frontendManifest.id).toBe('/hotspot/dashboard');
+        expect(frontendManifest.start_url).toBe('/hotspot/dashboard');
+        expect(frontendManifest.scope).toBe('/');
+        expect(frontendManifest.display).toBe('standalone');
+
+        const shortcutUrls = (frontendManifest.shortcuts || []).map((s) => s.url);
+        expect(shortcutUrls).toEqual(
+            expect.arrayContaining(['/hotspot/dashboard', '/hotspot/subscribe', '/hotspot/ads'])
+        );
+
+        for (const icon of frontendManifest.icons || []) {
+            const rel = icon.src.replace(/^\/+/, '');
+            expect(fs.existsSync(path.join(REPO_ROOT, 'frontend/public', rel))).toBe(true);
+            expect(fs.existsSync(path.join(REPO_ROOT, 'public', rel))).toBe(true);
+        }
+    });
+
+    test('frontend and public sw.js stay in sync, bypass captive/API/cross-origin fetches, and open dashboard on click', () => {
+        const frontendSw = fs.readFileSync(frontendSwPath, 'utf8');
+        const publicSw = fs.readFileSync(publicSwPath, 'utf8');
+
+        expect(frontendSw).toBe(publicSw);
+        expect(frontendSw).toContain('/api/');
+        expect(frontendSw).toContain('/captive/');
+        expect(frontendSw).toContain('/generate_204');
+        expect(frontendSw).toContain('/ncsi.txt');
+        expect(frontendSw).toContain('/hotspotdetect.html');
+        expect(frontendSw).toContain('url.origin !== self.location.origin');
+        expect(frontendSw).toContain('/hotspot/dashboard');
+    });
+
+    test('InstallApp.vue avoids nagging WebView auto-popups and uses HTTPS dashboard URLs instead of plain HTTP', () => {
+        const source = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/components/InstallApp.vue'), 'utf8');
+        expect(source).toContain('isEmbeddedWebView');
+        expect(source).toContain('showPopup && canInstall && !isEmbeddedWebView');
+        expect(source).toContain('/hotspot/dashboard');
+        expect(source).not.toContain("'http://10.5.50.1'");
+    });
+
+    test('router guard rebounds on missing Wi-Fi params before bouncing away from dashboard', () => {
+        const routerSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
+        expect(routerSrc).toContain('hotspot.tryGatewayRebound()');
+    });
+});
+
+describe('Captive portal session resilience & RouterOS connection retry', () => {
+    beforeEach(() => {
+        jest.resetModules();
+    });
+
+    test('/api/hotspot/session verifies NAT hotspot IP fallback cleanly and avoids portalRedirectHint loop on unavailable router', async () => {
+        const mockResolveClientMAC = jest.fn()
+            .mockResolvedValueOnce(null)               // call 1a: WAN NAT IP has no LAN lease
+            .mockResolvedValueOnce('4E:7E:8C:EA:3C:FB') // call 1b: queryHotspotIp fallback succeeds
+            .mockResolvedValueOnce(null)               // call 2a: transient null
+            .mockResolvedValueOnce(null);              // call 2b: transient null -> identityStatus unavailable
+
+        jest.doMock('../config/database', () => ({
+            execute: jest.fn(async (_sql, params) => [[{
+                router_id: params?.[0],
+                router_name: 'MikroTik',
+                status: 'online',
+                is_active: 1,
+                ssid: 'HotBando',
+                latitude: null,
+                longitude: null,
+                location: 'Dar'
+            }]])
+        }));
+        jest.doMock('../utils/mikrotik', () => ({
+            resolveClientMAC: mockResolveClientMAC,
+            resolveClientHostAliases: jest.fn(async () => ['10.5.50.104'])
+        }));
+        jest.doMock('../utils/portalRouterIdentity', () => ({
+            collectRouterCandidates: jest.fn(({ query }) => (query?.router_id ? [query.router_id] : [])),
+            assessPortalRouter: jest.fn(() => ({ onWifi: true })),
+            isRouterObservedPublicIp: jest.fn(() => true),
+            findRouterByObservedPublicIp: jest.fn(() => 'HB-RB2011')
+        }));
+        jest.doMock('../services/paymentFulfillment', () => ({ fulfillOrder: jest.fn() }));
+        jest.doMock('../middleware/security', () => ({ authRateLimit: (_req, _res, next) => next() }));
+        jest.doMock('../controllers/hotspotController', () => ({
+            helpers: {
+                getRealClientMAC: (req) => req.query.mac || null,
+                getRealSSID: () => 'HotBando',
+                formatRemainingTime: () => ''
+            },
+            loginUser: (_req, _res) => {},
+            register: (_req, _res) => {},
+            connect: (_req, _res) => {},
+            disconnect: (_req, _res) => {},
+            voucher: (_req, _res) => {},
+            getAd: (_req, _res) => {},
+            getAdsList: (_req, _res) => {},
+            completeAd: (_req, _res) => {},
+            getDeviceStatus: (_req, _res) => {}
+        }));
+
+        const hotspotApi = require('../routes/hotspotApi');
+        const app = express();
+        app.set('trust proxy', 1);
+        app.use((req, _res, next) => { req.session = {}; next(); });
+        app.use('/api/hotspot', hotspotApi);
+
+        const okRes = await request(app)
+            .get('/api/hotspot/session?router_id=HB-RB2011&mac=4E:7E:8C:EA:3C:FB&ip=10.5.50.104')
+            .set('x-forwarded-for', '197.186.17.220');
+
+        expect(okRes.status).toBe(200);
+        expect(okRes.body).toMatchObject({
+            onWifi: true,
+            mac: '4E:7E:8C:EA:3C:FB',
+            identityStatus: 'verified',
+            portalRedirectHint: null
+        });
+        expect(mockResolveClientMAC).toHaveBeenCalledTimes(2);
+        expect(mockResolveClientMAC).toHaveBeenNthCalledWith(1, 'HB-RB2011', '197.186.17.220');
+        expect(mockResolveClientMAC).toHaveBeenNthCalledWith(2, 'HB-RB2011', '10.5.50.104');
+
+        const unavailableRes = await request(app)
+            .get('/api/hotspot/session?router_id=HB-RB2011&mac=4E:7E:8C:EA:3C:FB&ip=10.5.50.104')
+            .set('x-forwarded-for', '197.186.17.220');
+
+        expect(unavailableRes.status).toBe(200);
+        expect(unavailableRes.body).toMatchObject({
+            onWifi: false,
+            identityStatus: 'unavailable',
+            portalRedirectHint: null
+        });
+    });
+
+    test('MikrotikService.getRouterConnection retries once on transient connect-timeout over WireGuard', async () => {
+        jest.dontMock('../utils/mikrotik');
+        jest.dontMock('node-routeros');
+        jest.dontMock('../config/database');
+        let attempts = 0;
+        const mockClose = jest.fn();
+        jest.doMock('node-routeros', () => ({
+            RouterOSAPI: jest.fn().mockImplementation(() => ({
+                connected: true,
+                close: mockClose,
+                on: jest.fn(),
+                write: jest.fn(async () => []),
+                connect: jest.fn(async () => {
+                    attempts += 1;
+                    if (attempts === 1) {
+                        throw new Error('connect-timeout');
+                    }
+                    return true;
+                })
+            }))
+        }));
+        jest.doMock('../config/database', () => ({
+            execute: jest.fn(async (sql) => {
+                if (sql.includes('SELECT status, setup_status')) {
+                    return [[{ status: 'online', setup_status: 'configured' }]];
+                }
+                if (sql.includes('SELECT * FROM mikrotiks')) {
+                    return [[{
+                        id: 1,
+                        router_id: 'HB-RB2011',
+                        router_name: 'MikroTik',
+                        host: '10.60.0.2',
+                        user: 'hotbando-api',
+                        password: 'secret-password',
+                        port: 8728,
+                        status: 'online',
+                        setup_status: 'configured'
+                    }]];
+                }
+                return [{ affectedRows: 1 }];
+            })
+        }));
+
+        const mik = require('../utils/mikrotik');
+        const conn = await mik.getRouterConnection('HB-RB2011');
+        expect(conn).toBeTruthy();
+        expect(attempts).toBe(2);
+        expect(mockClose).toHaveBeenCalledTimes(1);
+    });
+});

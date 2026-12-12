@@ -48,15 +48,26 @@ const publicRoutes = ['hotspot-index', 'hotspot-login', 'hotspot-signup']
 const authRoutes = ['hotspot-dashboard', 'hotspot-subscribe', 'hotspot-ads']
 const isPublic = computed(() => publicRoutes.includes(route.name))
 
-let visibilityTimer = null
+let retryTimer = null
+let unmounted = false
 
 // A captive portal reports navigator.onLine === false until the device is
 // authorised, and pagehide fires on every normal navigation/reload. Keep the
 // session stable without triggering disruptive background reload bursts.
 onMounted(async () => {
   await store.init(route.query)
+  if (unmounted) return
   if (!store.onWifi && store.portalRedirectHint) {
     if (store.tryGatewayRebound()) return
+  }
+  if (!store.onWifi && store.identityStatus === 'unavailable') {
+    retryTimer = setTimeout(async () => {
+      if (unmounted || store.onWifi) return
+      await store.retrySession(route.query)
+      if (!unmounted && store.isLoggedIn && store.onWifi && publicRoutes.includes(route.name)) {
+        router.replace('/hotspot/dashboard')
+      }
+    }, 1200)
   }
   if (store.isLoggedIn && store.onWifi && publicRoutes.includes(route.name)) {
     router.replace('/hotspot/dashboard')
@@ -65,7 +76,10 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => {})
+onUnmounted(() => {
+  unmounted = true
+  if (retryTimer) clearTimeout(retryTimer)
+})
 
 async function logout() {
   try {

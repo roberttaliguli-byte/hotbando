@@ -176,13 +176,29 @@ app.use('/api/', async (req, res, next) => {
     return next();
 });
 
+function resolveSessionCookieDomain(req) {
+    const explicit = String(process.env.SESSION_COOKIE_DOMAIN || '').trim();
+    if (explicit) return explicit;
+    const host = String(req.hostname || '').trim().toLowerCase();
+    if (host === 'hotbandowifi.online' || host === 'www.hotbandowifi.online') {
+        return '.hotbandowifi.online';
+    }
+    return undefined;
+}
+
 app.use((req, res, next) => {
     if (PROBE_PATHS.has(req.path)) {
         req.session = req.session || {};
         return next();
     }
     return sessionMiddleware(req, res, (err) => {
-        if (!err) return next();
+        if (!err) {
+            const cookieDomain = resolveSessionCookieDomain(req);
+            if (cookieDomain && req.session && req.session.cookie) {
+                req.session.cookie.domain = cookieDomain;
+            }
+            return next();
+        }
         if (res.headersSent) return next(err);
         if (typeof db.isRetryableDbError === 'function' && (db.isRetryableDbError(err) || err.code === 'POOL_CLOSED')) {
             return res.status(503).json({

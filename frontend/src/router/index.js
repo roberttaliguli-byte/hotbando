@@ -190,6 +190,9 @@ router.beforeEach(async (to) => {
   if (hotspotGuestRoutes.includes(to.name)) {
     const hotspot = useHotspotStore()
     await hotspot.init(to.query)
+    if (!hotspot.onWifi && hotspot.portalRedirectHint && hotspot.tryGatewayRebound()) {
+      return false
+    }
     if (hotspot.isLoggedIn) {
       return hotspot.onWifi ? '/hotspot/dashboard' : { path: '/hotspot', query: to.query }
     }
@@ -201,6 +204,9 @@ router.beforeEach(async (to) => {
   if (hotspotAuthRoutes.includes(to.name)) {
     const hotspot = useHotspotStore()
     await hotspot.init(to.query)
+    if (!hotspot.onWifi && hotspot.portalRedirectHint && hotspot.tryGatewayRebound()) {
+      return false
+    }
     if (!hotspot.isLoggedIn) return { path: '/hotspot/login', query: to.query }
     if (!hotspot.onWifi) return { path: '/hotspot', query: to.query }
     return  // allow

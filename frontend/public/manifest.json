@@ -1,8 +1,9 @@
 {
+    "id": "/hotspot/dashboard",
     "name": "HotBando - Intaneti Bure",
     "short_name": "HotBando",
     "description": "Pata intaneti bure kwa kutazama matangazo au nunua kifurushi cha mtandao wa haraka",
-    "start_url": "/hotspot",
+    "start_url": "/hotspot/dashboard",
     "scope": "/",
     "display": "standalone",
     "orientation": "portrait",
@@ -27,6 +28,29 @@
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Dashboard",
+            "short_name": "Dashboard",
+            "description": "Fungua dashboard ya matumizi ya HotBando",
+            "url": "/hotspot/dashboard",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Buy Package",
+            "short_name": "Packages",
+            "description": "Nunua kifurushi au weka vocha",
+            "url": "/hotspot/subscribe",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Watch Ads",
+            "short_name": "Watch Ads",
+            "description": "Tazama matangazo upate data bure",
+            "url": "/hotspot/ads",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         }
     ]
 }
