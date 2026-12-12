@@ -158,17 +158,22 @@ class MikrotikService {
             // Check if we have an existing connection
             if (this.connections.has(routerID)) {
                 const existingConn = this.connections.get(routerID);
-                // Test if connection is still alive (with timeout)
-                try {
-                    await Promise.race([
-                        existingConn.write('/system/identity/print'),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('Connection test timeout')), 5000))
-                    ]);
-                    return existingConn;
-                } catch (e) {
-                    // Connection is dead, remove it
+                if (existingConn && existingConn.connected === false) {
                     this.connections.delete(routerID);
-                    try { existingConn.close(); } catch (e2) {}
+                    try { existingConn.close(); } catch (_) {}
+                } else {
+                    // Test if connection is still alive (with timeout)
+                    try {
+                        await Promise.race([
+                            existingConn.write('/system/identity/print'),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error('Connection test timeout')), 5000))
+                        ]);
+                        return existingConn;
+                    } catch (e) {
+                        // Connection is dead, remove it
+                        this.connections.delete(routerID);
+                        try { existingConn.close(); } catch (e2) {}
+                    }
                 }
             }
 
@@ -217,6 +222,16 @@ class MikrotikService {
                         new Promise((_, reject) => setTimeout(() => reject(new Error('connect-timeout')), 5000))
                     ]);
                     this._patchConnectionWrites(conn);
+                    if (typeof conn.on === 'function' && !conn.__hbLifecycleHooked) {
+                        const dropConnection = () => {
+                            if (this.connections.get(routerID) === conn) {
+                                this.connections.delete(routerID);
+                            }
+                        };
+                        conn.on('error', dropConnection);
+                        conn.on('close', dropConnection);
+                        conn.__hbLifecycleHooked = true;
+                    }
                     this.connections.set(routerID, conn);
 
                     // If a different password worked, update DB to match
@@ -317,18 +332,25 @@ class MikrotikService {
                 ['/ip/dhcp-server/lease/print', `?address=${address}`],
                 ['/ip/hotspot/active/print', `?address=${address}`],
                 ['/ip/hotspot/host/print', `?address=${address}`],
+                ['/ip/hotspot/host/print', `?to-address=${address}`],
                 ['/ip/arp/print', `?address=${address}`]
             ];
-            for (const [path, query] of lookups) {
-                try {
-                    const rows = await conn.write(path, [query]);
-                    if (rows.length > 0 && rows[0]['mac-address']) {
+            const settled = await Promise.allSettled(
+                lookups.map(([path, query]) => conn.write(path, [query]))
+            );
+            for (const entry of settled) {
+                if (entry.status === 'fulfilled') {
+                    const rows = entry.value;
+                    if (Array.isArray(rows) && rows.length > 0 && rows[0]['mac-address']) {
                         return String(rows[0]['mac-address']).toUpperCase().replace(/-/g, ':');
                     }
-                } catch (error) {
-                    if (error instanceof RouterOSOperationError && error.code !== 'HB-MIKROTIK-WRITE-FAILED') throw error;
+                }
+            }
+            for (const entry of settled) {
+                if (entry.status === 'rejected') {
+                    const error = entry.reason;
                     if (error instanceof RouterOSOperationError && error.code === 'HB-MIKROTIK-WRITE-TIMEOUT') throw error;
-                    /* unsupported/empty table: try next lookup */
+                    if (error instanceof RouterOSOperationError && error.code !== 'HB-MIKROTIK-WRITE-FAILED') throw error;
                 }
             }
         } catch (error) {
@@ -1339,23 +1361,27 @@ class MikrotikService {
         try {
             const conn = await this.getRouterConnection(routerID);
 
-            // Fetch all data in parallel
+            // Fetch core telemetry (identity + resource must respond) alongside
+            // active HotSpot sessions and interface inventory.
             const [
                 identityResult,
                 resourceResult,
                 sessionsResult,
                 interfacesResult
             ] = await Promise.all([
-                conn.write('/system/identity/print').catch(() => [{}]),
-                conn.write('/system/resource/print').catch(() => [{}]),
+                conn.write('/system/identity/print'),
+                conn.write('/system/resource/print'),
                 conn.write('/ip/hotspot/active/print').catch(() => []),
                 conn.write('/interface/print').catch(() => [])
             ]);
 
-            const identity = identityResult[0] || {};
-            const resource = resourceResult[0] || {};
-            const sessions = sessionsResult || [];
-            const interfaces = interfacesResult || [];
+            const identity = Array.isArray(identityResult) ? (identityResult[0] || {}) : {};
+            const resource = Array.isArray(resourceResult) ? (resourceResult[0] || {}) : {};
+            if (!identity.name && !resource.version && !resource.uptime) {
+                throw new RouterOSOperationError('HB-MIKROTIK-MALFORMED-RESPONSE', '/system/resource/print');
+            }
+            const sessions = Array.isArray(sessionsResult) ? sessionsResult : [];
+            const interfaces = Array.isArray(interfacesResult) ? interfacesResult : [];
 
             // Calculate memory usage percentage
             const totalMem = parseInt(resource['total-memory']) || 1;
@@ -1368,12 +1394,13 @@ class MikrotikService {
                     routerID,
                     identity: identity.name || 'Unknown',
                     isOnline: true,
+                    managementReachable: true,
                     uptime: resource.uptime || '0s',
                     version: resource.version || 'Unknown',
                     cpu: parseInt(resource['cpu-load']) || 0,
                     memory: memoryUsage,
                     activeUsers: sessions.length,
-                    interfaces: interfaces.filter(i => !i.disabled).length,
+                    interfaces: interfaces.filter(i => i.disabled !== 'true' && i.disabled !== true).length,
                     totalInterfaces: interfaces.length,
                     platform: resource.platform || 'Unknown',
                     boardName: resource['board-name'] || 'Unknown',
@@ -1382,13 +1409,21 @@ class MikrotikService {
             };
         } catch (error) {
             console.error(`❌ Get full status error:`, error.message);
+            const { classifyRouterStatusError } = require('./routerStatusError');
+            const classified = classifyRouterStatusError(error);
             return {
                 success: false,
+                category: classified.category,
+                code: classified.code,
+                message: classified.message,
                 status: {
                     routerID,
                     identity: 'Unknown',
                     isOnline: false,
-                    error: error.message,
+                    managementReachable: false,
+                    errorCategory: classified.category,
+                    code: classified.code,
+                    error: classified.message,
                     lastChecked: new Date().toISOString()
                 }
             };

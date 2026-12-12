@@ -784,6 +784,8 @@ class WireGuardService {
                 peerApplied,
                 peerState,
                 status: peerIsOnline ? 'online' : 'offline',
+                handshakeEpochSeconds: handshake > 0 ? handshake : null,
+                lastHandshakeAt: handshake > 0 ? new Date(handshake * 1000).toISOString() : null,
                 handshakeAgeSeconds: handshake > 0 ? Math.max(0, Math.floor((Date.now() / 1000) - handshake)) : null,
                 lastSeen: handshake > 0
                     ? new Date(handshake * 1000).toISOString()

@@ -1402,28 +1402,54 @@ async getAdViewsForAnalytics(req, res) {
   async getAllRoutersStatus(req, res) {
     try {
       const [routers] = await db.execute(`
-        SELECT m.router_id, m.router_name, m.setup_status, m.wireguard_configured,
+        SELECT m.router_id, m.router_name, m.status, m.setup_status, m.setup_completed_at,
+               m.wireguard_configured, m.last_seen, m.last_heartbeat_at, m.last_poll_at,
                (SELECT COUNT(*) FROM users u WHERE u.last_router_id = m.router_id AND u.role = 'customer') AS total_users,
                (SELECT COUNT(*) FROM users u WHERE u.last_router_id = m.router_id
                  AND u.usage_until > NOW() AND u.role = 'customer') AS active_users
         FROM mikrotiks m
       `);
       const wireguardService = require('../utils/wireguard');
+      const { isFreshHeartbeat, deriveOperationalState } = require('../utils/routerLifecycle');
       const wgResult = await wireguardService.getWireGuardPeers();
       const wgPeers = new Map((wgResult.peers || []).map(peer => [String(peer.routerId), peer]));
       const routers_status = routers.map(router => {
+        const peerInfo = wgPeers.get(String(router.router_id));
         const tunnelOnline = wgResult.success === true
-          && wgPeers.get(String(router.router_id))?.status === 'online';
+          && peerInfo?.status === 'online';
+        const wireGuardStatus = wgResult.success === true
+          ? (peerInfo?.status === 'online' ? 'online' : 'offline')
+          : 'unknown';
+        const heartbeatTimestamp = router.last_heartbeat_at || router.last_seen || null;
+        const internetOnline = isFreshHeartbeat(heartbeatTimestamp);
+        const internetStatus = internetOnline ? 'online' : 'offline';
+        const handshakeEpochSeconds = wgResult.success === true
+          ? (peerInfo?.handshakeEpochSeconds ?? null)
+          : null;
+        const operationalState = deriveOperationalState({
+          status: router.status,
+          setup_status: router.setup_status,
+          last_seen: heartbeatTimestamp,
+          handshakeEpochSeconds,
+          vpnRunning: wgResult.success === true
+        });
         return {
           routerId: router.router_id,
           routerName: router.router_name,
           isOnline: tunnelOnline,
-          apiReachable: false, // This endpoint reports WireGuard state, not an API probe.
+          internetStatus,
+          wireGuardStatus,
+          operationalState,
+          apiReachable: false, // This endpoint reports WireGuard & DB state, not an API probe.
           totalUsers: Number(router.total_users) || 0,
           activeUsers: null,
           cpu: null,
           memory: null,
-          uptime: tunnelOnline ? 'WireGuard connected' : 'N/A'
+          uptime: tunnelOnline ? 'WireGuard connected' : 'N/A',
+          lastHandshakeAt: wgResult.success === true ? (peerInfo?.lastHandshakeAt || null) : null,
+          lastHeartbeatAt: router.last_heartbeat_at || null,
+          lastPollAt: router.last_poll_at || null,
+          lastConfigurationVerifiedAt: router.setup_completed_at || null
         };
       });
       return res.json({
@@ -1447,8 +1473,18 @@ async getAdViewsForAnalytics(req, res) {
   async getRouterLiveStatus(req, res) {
     try {
       const { routerID } = req.params;
-      const status = await mikrotikService.getFullRouterStatus(routerID);
-      return res.json({ success: true, status: status.status || status });
+      const result = await mikrotikService.getFullRouterStatus(routerID);
+      const status = result?.status || result || {};
+      if (result?.success === false || status.managementReachable !== true) {
+        return res.status(503).json({
+          success: false,
+          category: result?.category || status.errorCategory || 'router_unavailable',
+          code: result?.code || status.code || 'ROUTER_API_UNAVAILABLE',
+          message: result?.message || status.error || 'RouterOS management API is unavailable.',
+          status
+        });
+      }
+      return res.json({ success: true, status });
     } catch (error) {
       console.error('Hitilafu katika kupata status ya router:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kupata status', error: error.message });
