@@ -115,13 +115,13 @@
             <div>
               <label class="input-label">Select Packages &amp; Quantities</label>
               <div class="space-y-2">
-                <div v-for="pkg in activePackages" :key="pkg.id" class="flex items-center gap-3 p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
-                  <div class="flex-1 min-w-0">
+                <div v-for="pkg in activePackages" :key="pkg.id" class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
+                  <div class="flex-1 min-w-[140px]">
                     <div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full" :style="{ background: pkgColor(pkg.id) }"></div><span class="text-sm font-medium text-white">{{ pkg.name }}</span><span class="text-xs" style="color: #6b7280">TSh {{ formatMoney(pkg.price) }}</span></div>
                     <p class="text-xs mt-0.5" style="color: #4b5563">{{ formatDuration(pkg.duration_hours) }}</p>
                   </div>
-                  <input v-model.number="genForm.vouchers[pkg.id]" type="number" min="0" max="5000" class="form-input text-center" style="width: 80px" placeholder="0">
-                  <div class="text-right" style="width: 80px"><p class="text-xs text-white font-medium">TSh {{ formatMoney((genForm.vouchers[pkg.id] || 0) * pkg.price) }}</p></div>
+                  <input v-model.number="genForm.vouchers[pkg.id]" type="number" min="0" max="5000" class="form-input text-center" style="width: 72px" placeholder="0">
+                  <div class="text-right min-w-[76px]"><p class="text-xs text-white font-medium">TSh {{ formatMoney((genForm.vouchers[pkg.id] || 0) * pkg.price) }}</p></div>
                 </div>
               </div>
             </div>

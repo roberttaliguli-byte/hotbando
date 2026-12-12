@@ -567,3 +567,287 @@ select.form-input option {
   padding: 9px 20px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
 }
 .pay-voucher-hint { font-size: 11px; color: #FF7A30; margin-top: 10px; line-height: 1.4; }
+
+/* ===== Compact Responsive Admin Design System (.admin-ui) ===== */
+.admin-ui {
+  --bg-page: #09090e;
+  --bg-card: #12121b;
+  --bg-card-hover: #171724;
+  --bg-input: #0e0e16;
+  --border: #242436;
+  --text-secondary: #b4b8c5;
+  --text-muted: #94a3b8;
+  font-size: 13px;
+}
+
+.admin-ui main::-webkit-scrollbar,
+.admin-ui .overflow-x-auto::-webkit-scrollbar,
+.admin-ui .rs-scroll::-webkit-scrollbar,
+.admin-ui .rr-scroll::-webkit-scrollbar,
+.admin-ui .ob-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.admin-ui main::-webkit-scrollbar-thumb,
+.admin-ui .overflow-x-auto::-webkit-scrollbar-thumb,
+.admin-ui .rs-scroll::-webkit-scrollbar-thumb,
+.admin-ui .rr-scroll::-webkit-scrollbar-thumb,
+.admin-ui .ob-scroll::-webkit-scrollbar-thumb {
+  background: #2b2b3f;
+  border-radius: 9999px;
+}
+
+/* Crisp readable container borders & subtle surface contrast */
+.admin-ui .card,
+.admin-ui .stat-card,
+.admin-ui .section-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.admin-ui .stat-card {
+  padding: 0.8125rem 0.9375rem;
+}
+.admin-ui .stat-card:hover {
+  transform: none;
+  border-color: #32324a;
+}
+.admin-ui .stat-card .stat-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+.admin-ui .stat-card .stat-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.01em;
+  color: #9ca3af;
+}
+.admin-ui .stat-card .stat-value {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  margin-top: 0.125rem;
+}
+.admin-ui .stat-card .text-2xl,
+.admin-ui .stat-card .text-xl {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.admin-ui .section-card .section-header {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6875rem 0.9375rem;
+  background: rgba(255, 255, 255, 0.015);
+}
+.admin-ui .section-card .section-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.admin-ui .section-card .section-body {
+  padding: 0.8125rem 0.9375rem;
+}
+.admin-ui .section-card > .flex.flex-wrap {
+  padding: 0.75rem 0.9375rem;
+}
+.admin-ui [style*="background: #0d0d14"],
+.admin-ui [style*="background:#0d0d14"],
+.admin-ui [style*="background: #0a0a0f"],
+.admin-ui [style*="background: #0a0a12"],
+.admin-ui [style*="background:#0a0a12"] {
+  border: 1px solid rgba(42, 42, 62, 0.72);
+}
+
+/* Segmented tab strips across all admin tabs */
+.admin-ui .section-card[style*="padding: 4px"] {
+  padding: 3px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.admin-ui .section-card[style*="padding: 4px"]::-webkit-scrollbar {
+  display: none;
+}
+.admin-ui .section-card[style*="padding: 4px"] > .flex {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.admin-ui .section-card[style*="padding: 4px"] button {
+  padding: 0.4375rem 0.75rem !important;
+  font-size: 0.75rem !important;
+  border-radius: 0.5625rem !important;
+  white-space: nowrap;
+}
+
+/* Compact controls & badges */
+.admin-ui .btn {
+  padding: 0.4375rem 0.75rem;
+  font-size: 0.75rem;
+  border-radius: 0.5625rem;
+}
+.admin-ui .btn-sm {
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.6875rem;
+  border-radius: 0.5rem;
+}
+.admin-ui .form-input,
+.admin-ui .input-field {
+  padding: 0.4375rem 0.75rem;
+  font-size: 0.75rem;
+  border-radius: 0.5625rem;
+}
+.admin-ui select.form-input {
+  padding-right: 1.875rem;
+  background-position: right 0.5rem center;
+  background-size: 0.875rem;
+}
+.admin-ui .badge {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.625rem;
+}
+
+/* Unified compact table density */
+.admin-ui .re-table thead th,
+.admin-ui table thead th {
+  padding: 0.5rem 0.6875rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9ca3af;
+  background: #0c0c13;
+  white-space: nowrap;
+}
+.admin-ui .re-table tbody td,
+.admin-ui table tbody td {
+  padding: 0.5rem 0.6875rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+/* Vertical rhythm */
+.admin-ui .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem;
+}
+
+/* Tablet & Mobile breakpoints (<= 1024px) */
+@media (max-width: 1024px) {
+  .admin-ui .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.75rem;
+  }
+  .admin-ui .gap-6 { gap: 0.75rem; }
+  .admin-ui .gap-4 { gap: 0.625rem; }
+
+  .admin-ui h1 { font-size: 1.0625rem; line-height: 1.25; }
+  .admin-ui h2 { font-size: 0.9375rem; line-height: 1.3; }
+  .admin-ui h3 { font-size: 0.8125rem; line-height: 1.3; }
+  .admin-ui .text-2xl { font-size: 1.125rem; line-height: 1.25; }
+  .admin-ui .text-xl { font-size: 1rem; line-height: 1.3; }
+  .admin-ui .text-lg { font-size: 0.9375rem; line-height: 1.35; }
+  .admin-ui .text-sm { font-size: 0.75rem; line-height: 1.4; }
+
+  .admin-ui .stat-card {
+    padding: 0.625rem 0.75rem;
+  }
+  .admin-ui .stat-card .stat-icon {
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.75rem;
+    border-radius: 0.5rem;
+  }
+  .admin-ui .stat-card .stat-label {
+    font-size: 0.625rem;
+  }
+  .admin-ui .stat-card .stat-value,
+  .admin-ui .stat-card .text-2xl,
+  .admin-ui .stat-card .text-xl,
+  .admin-ui .stat-card .text-lg {
+    font-size: 0.9375rem;
+    line-height: 1.2;
+  }
+
+  .admin-ui .section-card .section-header {
+    padding: 0.5625rem 0.75rem;
+  }
+  .admin-ui .section-card .section-title {
+    font-size: 0.75rem;
+  }
+  .admin-ui .section-card .section-body {
+    padding: 0.6875rem 0.75rem;
+  }
+  .admin-ui .section-card > .flex.flex-wrap {
+    padding: 0.625rem 0.75rem;
+    gap: 0.5rem;
+  }
+  .admin-ui .section-card.p-4,
+  .admin-ui .section-card.p-5,
+  .admin-ui .section-card.p-6,
+  .admin-ui .section-card > .p-5,
+  .admin-ui .card {
+    padding: 0.75rem;
+  }
+  .admin-ui [style*="height: 650px"] {
+    height: 390px !important;
+  }
+
+  .admin-ui .re-table thead th,
+  .admin-ui table thead th {
+    padding: 0.4375rem 0.5rem;
+    font-size: 0.625rem;
+  }
+  .admin-ui .re-table tbody td,
+  .admin-ui table tbody td {
+    padding: 0.4375rem 0.5rem;
+    font-size: 0.6875rem;
+  }
+
+  /* Ensure multi-stat rows stay 2-up on tablets & phones instead of huge single-column stacks */
+  .admin-ui .grid.grid-cols-1.sm\:grid-cols-2,
+  .admin-ui .grid.grid-cols-1.sm\:grid-cols-3,
+  .admin-ui .grid.grid-cols-1.md\:grid-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Compact modals on tablet/mobile */
+  .admin-ui .fixed.inset-0 > div {
+    padding: 1rem !important;
+    border-radius: 0.875rem !important;
+    max-height: 92dvh;
+  }
+}
+
+/* Narrow Mobile (<= 640px) */
+@media (max-width: 640px) {
+  .admin-ui [style*="height: 650px"] {
+    height: 310px !important;
+  }
+  .admin-ui .section-header .flex.gap-2,
+  .admin-ui .section-header .flex.flex-wrap,
+  .admin-ui .section-card > .flex.flex-wrap {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .admin-ui .section-header .form-input,
+  .admin-ui .section-header select.form-input,
+  .admin-ui .section-card > .flex.flex-wrap .form-input,
+  .admin-ui .section-card > .flex.flex-wrap select.form-input {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 130px;
+  }
+  .admin-ui .section-card[style*="padding: 4px"] button {
+    flex: 0 0 auto !important;
+    padding: 0.375rem 0.625rem !important;
+    font-size: 0.6875rem !important;
+  }
+  .admin-ui .overflow-x-auto {
+    margin-left: -0.25rem;
+    margin-right: -0.25rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+}

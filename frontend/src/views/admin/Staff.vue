@@ -70,7 +70,7 @@
       <div class="section-card">
         <div class="section-header">
           <h3 class="section-title"><i class="fas fa-users" style="color: #FF7A30"></i> Staff Directory</h3>
-          <div class="flex gap-2">
+          <div class="flex gap-2 flex-wrap">
             <input v-model="staffSearch" @input="debouncedLoadStaff" placeholder="Search staff..." class="form-input" style="max-width: 200px">
             <select v-model="staffDeptFilter" @change="loadStaff()" class="form-input" style="max-width: 160px">
               <option value="">All Departments</option>
@@ -142,7 +142,7 @@
       <div class="section-card">
         <div class="section-header">
           <h3 class="section-title"><i class="fas fa-fingerprint" style="color: #FF7A30"></i> Attendance Log</h3>
-          <div class="flex gap-2">
+          <div class="flex gap-2 flex-wrap">
             <input v-model="attDateFrom" type="date" class="form-input" style="max-width: 170px" placeholder="From">
             <input v-model="attDateTo" type="date" class="form-input" style="max-width: 170px" placeholder="To">
             <select v-model="attBranchFilter" @change="loadAttendance()" class="form-input" style="max-width: 160px">

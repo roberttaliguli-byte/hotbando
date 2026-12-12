@@ -1,26 +1,26 @@
 <template>
   <div class="space-y-4">
     <!-- Tabs -->
-    <div class="flex items-center justify-between flex-wrap gap-3">
-      <div class="flex gap-2">
-        <button @click="tab = 'regions'" class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors" :class="tab === 'regions' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
+    <div class="flex items-center justify-between flex-wrap gap-2.5">
+      <div class="flex gap-1.5 overflow-x-auto max-w-full">
+        <button @click="tab = 'regions'" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap" :class="tab === 'regions' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
           <i class="fas fa-globe mr-1"></i> Regions
         </button>
-        <button @click="tab = 'districts'" class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors" :class="tab === 'districts' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
+        <button @click="tab = 'districts'" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap" :class="tab === 'districts' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
           <i class="fas fa-map-marked-alt mr-1"></i> Districts
         </button>
-        <button @click="tab = 'branches'" class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors" :class="tab === 'branches' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
+        <button @click="tab = 'branches'" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap" :class="tab === 'branches' ? 'bg-[#FF7A30] text-white' : 'text-[#9ca3af] hover:text-white'" style="background: var(--bg-card); border: 1px solid var(--border)">
           <i class="fas fa-building mr-1"></i> Branches
         </button>
       </div>
-      <div class="flex gap-2 items-center">
-        <input v-model="search" class="form-input text-sm py-1.5" placeholder="Search..." style="width: 180px">
-        <select v-model="statusFilter" class="form-input text-sm py-1.5" style="width: 130px">
+      <div class="flex gap-2 items-center flex-wrap w-full sm:w-auto">
+        <input v-model="search" class="form-input flex-1 sm:w-44 min-w-0" placeholder="Search...">
+        <select v-model="statusFilter" class="form-input w-28 sm:w-32">
           <option value="">All Status</option>
           <option value="1">Active</option>
           <option value="0">Inactive</option>
         </select>
-        <button @click="openCreate" class="btn btn-primary btn-sm"><i class="fas fa-plus mr-1"></i> Add {{ tabSingular }}</button>
+        <button @click="openCreate" class="btn btn-primary btn-sm whitespace-nowrap"><i class="fas fa-plus mr-1"></i> Add {{ tabSingular }}</button>
       </div>
     </div>
 
@@ -65,22 +65,24 @@
     <!-- Districts Tab -->
     <div v-else-if="tab === 'districts'">
       <div class="section-card overflow-hidden">
-        <table class="re-table">
-          <thead><tr><th>Name</th><th>Code</th><th>Region</th><th>Description</th><th>Branches</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr v-for="d in paginatedDistricts" :key="d.id" class="cursor-pointer" @click="openEdit(d)">
-              <td class="font-medium text-white">{{ d.name }}</td>
-              <td class="text-[#d1d5db]">{{ d.code || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ d.region_name || '—' }}</td>
-              <td class="text-[#d1d5db] max-w-[200px] truncate">{{ d.description || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ d.branch_count || 0 }}</td>
-              <td><span class="badge" :class="d.is_active ? 'badge-green' : 'badge-gray'">{{ d.is_active ? 'Active' : 'Inactive' }}</span></td>
-            </tr>
-            <tr v-if="!paginatedDistricts.length">
-              <td colspan="6" class="text-center py-8" style="color: #6b7280">No districts found.</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="re-table">
+            <thead><tr><th>Name</th><th>Code</th><th>Region</th><th>Description</th><th>Branches</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr v-for="d in paginatedDistricts" :key="d.id" class="cursor-pointer" @click="openEdit(d)">
+                <td class="font-medium text-white">{{ d.name }}</td>
+                <td class="text-[#d1d5db]">{{ d.code || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ d.region_name || '—' }}</td>
+                <td class="text-[#d1d5db] max-w-[200px] truncate">{{ d.description || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ d.branch_count || 0 }}</td>
+                <td><span class="badge" :class="d.is_active ? 'badge-green' : 'badge-gray'">{{ d.is_active ? 'Active' : 'Inactive' }}</span></td>
+              </tr>
+              <tr v-if="!paginatedDistricts.length">
+                <td colspan="6" class="text-center py-8" style="color: #6b7280">No districts found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <div v-if="totalPagesDistricts > 1" class="flex items-center justify-between mt-4">
         <p class="text-xs" style="color: #6b7280">Showing {{ (currentPage - 1) * perPage + 1 }}-{{ Math.min(currentPage * perPage, filteredDistricts.length) }} of {{ filteredDistricts.length }}</p>
@@ -95,25 +97,27 @@
     <!-- Branches Tab -->
     <div v-else-if="tab === 'branches'">
       <div class="section-card overflow-hidden">
-        <table class="re-table">
-          <thead><tr><th>Name</th><th>Code</th><th>District</th><th>Region</th><th>City</th><th>Manager</th><th>Staff</th><th>Routers</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr v-for="b in paginatedBranches" :key="b.id" class="cursor-pointer" @click="openEdit(b)">
-              <td class="font-medium text-white">{{ b.name }}</td>
-              <td class="text-[#d1d5db]">{{ b.code || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ b.district_name || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ b.region_name || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ b.city || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ b.manager_name || '—' }}</td>
-              <td class="text-[#d1d5db]">{{ b.staff_count ?? 0 }}</td>
-              <td class="text-[#d1d5db]">{{ b.router_count ?? 0 }}</td>
-              <td><span class="badge" :class="b.is_active ? 'badge-green' : 'badge-gray'">{{ b.is_active ? 'Active' : 'Inactive' }}</span></td>
-            </tr>
-            <tr v-if="!paginatedBranches.length">
-              <td colspan="9" class="text-center py-8" style="color: #6b7280">No branches found.</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="re-table">
+            <thead><tr><th>Name</th><th>Code</th><th>District</th><th>Region</th><th>City</th><th>Manager</th><th>Staff</th><th>Routers</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr v-for="b in paginatedBranches" :key="b.id" class="cursor-pointer" @click="openEdit(b)">
+                <td class="font-medium text-white">{{ b.name }}</td>
+                <td class="text-[#d1d5db]">{{ b.code || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ b.district_name || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ b.region_name || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ b.city || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ b.manager_name || '—' }}</td>
+                <td class="text-[#d1d5db]">{{ b.staff_count ?? 0 }}</td>
+                <td class="text-[#d1d5db]">{{ b.router_count ?? 0 }}</td>
+                <td><span class="badge" :class="b.is_active ? 'badge-green' : 'badge-gray'">{{ b.is_active ? 'Active' : 'Inactive' }}</span></td>
+              </tr>
+              <tr v-if="!paginatedBranches.length">
+                <td colspan="9" class="text-center py-8" style="color: #6b7280">No branches found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <div v-if="totalPagesBranches > 1" class="flex items-center justify-between mt-4">
         <p class="text-xs" style="color: #6b7280">Showing {{ (branchPage - 1) * perPage + 1 }}-{{ Math.min(branchPage * perPage, branchesTotal) }} of {{ branchesTotal }}</p>

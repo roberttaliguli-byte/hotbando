@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-screen overflow-hidden" style="background: #0a0a0f">
+  <div class="flex h-screen overflow-hidden" :class="{ 'admin-ui': compactAdmin }" style="background: #0a0a0f">
     <!-- Mobile overlay -->
     <div
       v-if="sidebarOpen"
@@ -9,59 +9,63 @@
 
     <!-- Sidebar -->
     <aside
-      class="fixed top-0 left-0 z-50 h-full w-[272px] flex flex-col transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-      style="background: linear-gradient(180deg, #111118 0%, #0d0d14 100%)"
+      class="fixed top-0 left-0 z-50 h-full flex flex-col transition-transform duration-300 lg:translate-x-0"
+      :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full', compactAdmin ? 'w-[244px] sm:w-[252px]' : 'w-[272px]']"
+      style="background: linear-gradient(180deg, #111118 0%, #0d0d14 100%); border-right: 1px solid #1c1c28"
     >
       <!-- Logo -->
-      <div class="flex items-center gap-3 px-5 py-5 border-b border-white/5">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-base font-bold" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
-          <i class="fas fa-wifi text-sm"></i>
+      <div class="flex items-center gap-2.5 border-b border-white/5" :class="compactAdmin ? 'px-4 py-3.5' : 'px-5 py-5'">
+        <div class="rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0" :class="compactAdmin ? 'w-8 h-8 text-sm' : 'w-9 h-9 text-base'" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
+          <i class="fas fa-wifi text-xs"></i>
         </div>
-        <div>
-          <p class="text-white font-bold text-sm tracking-wide">HOTBANDO</p>
-          <p class="text-orange-300/60 text-[11px]">{{ title }}</p>
+        <div class="min-w-0">
+          <p class="text-white font-bold tracking-wide truncate" :class="compactAdmin ? 'text-xs' : 'text-sm'">HOTBANDO</p>
+          <p class="text-orange-300/70 text-[10px] truncate">{{ title }}</p>
         </div>
-        <button @click="sidebarOpen = false" class="ml-auto lg:hidden text-white/50 hover:text-white">
-          <i class="fas fa-times text-lg"></i>
+        <button @click="sidebarOpen = false" class="ml-auto lg:hidden text-white/50 hover:text-white p-1">
+          <i class="fas fa-times text-base"></i>
         </button>
       </div>
 
       <!-- Nav -->
-      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav class="flex-1 overflow-y-auto px-2.5 space-y-0.5" :class="compactAdmin ? 'py-2' : 'px-3 py-4 space-y-1'">
         <template v-for="group in navGroups" :key="group.label">
-          <p class="text-[11px] font-bold uppercase tracking-wider text-orange-400/70 px-3 pt-4 pb-2">{{ group.label }}</p>
+          <p class="font-bold uppercase tracking-wider text-orange-400/75 px-2.5" :class="compactAdmin ? 'text-[10px] pt-2.5 pb-1' : 'text-[11px] pt-4 pb-2'">{{ group.label }}</p>
           <router-link
             v-for="item in group.items"
             :key="item.path"
             :to="item.path"
-            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-150"
-            :class="isActive(item.path)
-              ? 'text-white'
-              : 'text-white/50 hover:text-white hover:bg-white/5'"
-            :style="isActive(item.path) ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); box-shadow: 0 2px 12px rgba(255,122,48,0.3)' : ''"
+            class="flex items-center rounded-lg transition-all duration-150"
+            :class="[
+              compactAdmin ? 'gap-2.5 px-2.5 py-1.5 text-xs' : 'gap-3 px-3 py-2.5 rounded-xl text-sm',
+              isActive(item.path)
+                ? 'text-white font-medium'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
+            ]"
+            :style="isActive(item.path) ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); box-shadow: 0 2px 10px rgba(255,122,48,0.28)' : ''"
             @click="sidebarOpen = false"
           >
-            <i :class="item.icon" class="w-5 text-center text-sm"></i>
-            <span>{{ item.label }}</span>
+            <i :class="item.icon" class="w-4 text-center text-xs"></i>
+            <span class="truncate">{{ item.label }}</span>
           </router-link>
         </template>
       </nav>
 
       <!-- User bottom -->
-      <div class="border-t border-white/5 p-4">
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
+      <div class="border-t border-white/5" :class="compactAdmin ? 'p-3' : 'p-4'">
+        <div class="flex items-center gap-2.5 mb-2">
+          <div class="rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" :class="compactAdmin ? 'w-8 h-8 text-xs' : 'w-9 h-9 text-sm'" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
             {{ userInitials }}
           </div>
           <div class="min-w-0">
-            <p class="text-white text-sm font-medium truncate">{{ user?.name || 'User' }}</p>
-            <p class="text-orange-300/50 text-[11px] truncate">{{ user?.role || '' }}</p>
+            <p class="text-white font-medium truncate" :class="compactAdmin ? 'text-xs' : 'text-sm'">{{ user?.name || 'User' }}</p>
+            <p class="text-orange-300/60 text-[10px] truncate">{{ user?.role || '' }}</p>
           </div>
         </div>
         <button
           @click="handleLogout"
-          class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-white/40 hover:text-red-400 hover:bg-white/5 text-sm transition-colors"
+          class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-white/50 hover:text-red-400 hover:bg-white/5 transition-colors"
+          :class="compactAdmin ? 'text-xs' : 'text-sm py-2 rounded-xl'"
         >
           <i class="fas fa-sign-out-alt"></i>
           <span>Logout</span>
@@ -70,15 +74,16 @@
     </aside>
 
     <!-- Main content -->
-    <div class="flex-1 flex flex-col min-w-0 lg:ml-[272px]">
+    <div class="flex-1 flex flex-col min-w-0" :class="compactAdmin ? 'lg:ml-[252px]' : 'lg:ml-[272px]'">
       <!-- Top header -->
-      <header class="h-14 flex items-center justify-between px-4 lg:px-6 flex-shrink-0 sticky top-0 z-30" style="background: #111118; border-bottom: 1px solid #1e1e2a">
-        <!-- Left: hamburger + date/time -->
-        <div class="flex items-center gap-3">
-          <button @click="sidebarOpen = true" class="lg:hidden text-white/60 hover:text-white">
-            <i class="fas fa-bars text-lg"></i>
+      <header class="flex items-center justify-between px-3 sm:px-4 lg:px-5 flex-shrink-0 sticky top-0 z-30" :class="compactAdmin ? 'h-12' : 'h-14'" style="background: #111118; border-bottom: 1px solid #1e1e2a">
+        <!-- Left: hamburger + compact title/date -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button @click="sidebarOpen = true" class="lg:hidden text-white/70 hover:text-white p-1.5 -ml-1 rounded-lg hover:bg-white/5 flex-shrink-0" aria-label="Menu">
+            <i class="fas fa-bars text-base"></i>
           </button>
-          <div class="hidden sm:flex items-center gap-2 text-sm text-white/50">
+          <span v-if="compactAdmin && subtitle" class="lg:hidden text-xs sm:text-sm font-semibold text-white truncate">{{ subtitle }}</span>
+          <div class="hidden sm:flex items-center gap-2 text-xs text-white/55">
             <i class="far fa-calendar-alt text-orange-400"></i>
             <span>{{ currentDate }}</span>
             <span class="text-white/20">|</span>
@@ -88,31 +93,31 @@
         </div>
 
         <!-- Right: notifications + user -->
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 flex-shrink-0">
           <!-- Notification bell -->
           <div class="relative">
             <button
               @click="showNotifications = !showNotifications"
-              class="relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
-              :class="showNotifications ? 'bg-orange-500/10 text-orange-400' : 'text-white/50 hover:text-white hover:bg-white/5'"
+              class="relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+              :class="showNotifications ? 'bg-orange-500/10 text-orange-400' : 'text-white/55 hover:text-white hover:bg-white/5'"
             >
-              <i class="fas fa-bell text-sm"></i>
+              <i class="fas fa-bell text-xs"></i>
               <span v-if="unreadCount > 0" class="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] rounded-full flex items-center justify-center font-bold">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
             </button>
             <!-- Notification dropdown -->
-            <div v-if="showNotifications" class="absolute right-0 mt-2 w-80 rounded-xl shadow-2xl z-50" style="background: #16161f; border: 1px solid #1e1e2a" @click.self="showNotifications = false">
-              <div class="p-3 border-b font-semibold text-sm text-white" style="border-color: #1e1e2a">Notifications</div>
-              <div class="max-h-80 overflow-y-auto">
-                <div v-for="n in notifications" :key="n.id" class="px-3 py-2.5 border-b cursor-pointer transition-colors" :style="{ borderColor: '#1e1e2a', background: !n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent' }" @mouseover="$event.currentTarget.style.background='rgba(255,255,255,0.03)'" @mouseleave="$event.currentTarget.style.background=!n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent'">
+            <div v-if="showNotifications" class="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl shadow-2xl z-50" style="background: #16161f; border: 1px solid #1e1e2a" @click.self="showNotifications = false">
+              <div class="p-2.5 border-b font-semibold text-xs text-white" style="border-color: #1e1e2a">Notifications</div>
+              <div class="max-h-72 overflow-y-auto">
+                <div v-for="n in notifications" :key="n.id" class="px-3 py-2 border-b cursor-pointer transition-colors" :style="{ borderColor: '#1e1e2a', background: !n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent' }" @mouseover="$event.currentTarget.style.background='rgba(255,255,255,0.03)'" @mouseleave="$event.currentTarget.style.background=!n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent'">
                   <div class="flex items-start gap-2">
-                    <i class="fas fa-circle mt-1.5 text-[8px]" :class="n.notification_type === 'success' ? 'text-green-500' : n.notification_type === 'error' ? 'text-red-500' : 'text-blue-500'"></i>
+                    <i class="fas fa-circle mt-1.5 text-[7px]" :class="n.notification_type === 'success' ? 'text-green-500' : n.notification_type === 'error' ? 'text-red-500' : 'text-blue-500'"></i>
                     <div class="flex-1 min-w-0">
-                      <p class="text-sm font-medium text-white truncate">{{ n.title }}</p>
-                      <p class="text-xs text-white/40 line-clamp-2">{{ n.message }}</p>
+                      <p class="text-xs font-medium text-white truncate">{{ n.title }}</p>
+                      <p class="text-[11px] text-white/50 line-clamp-2">{{ n.message }}</p>
                     </div>
                   </div>
                 </div>
-                <div v-if="!notifications || !notifications.length" class="p-6 text-center text-sm text-white/30">No notifications</div>
+                <div v-if="!notifications || !notifications.length" class="p-5 text-center text-xs text-white/40">No notifications</div>
               </div>
             </div>
           </div>
@@ -121,20 +126,20 @@
           <div class="relative">
             <button
               @click="showUserMenu = !showUserMenu"
-              class="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/5 transition-colors"
+              class="flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-white/5 transition-colors"
             >
-              <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
+              <div class="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold" style="background: linear-gradient(135deg, #FF7A30, #ea6a24)">
                 {{ userInitials }}
               </div>
-              <span class="hidden sm:block text-sm font-medium text-white/70">{{ user?.name || 'User' }}</span>
-              <i class="fas fa-chevron-down text-[10px] text-white/30"></i>
+              <span class="hidden sm:block text-xs font-medium text-white/75 max-w-[120px] truncate">{{ user?.name || 'User' }}</span>
+              <i class="fas fa-chevron-down text-[9px] text-white/35"></i>
             </button>
-            <div v-if="showUserMenu" class="absolute right-0 mt-2 w-56 rounded-xl shadow-2xl z-50 py-1" style="background: #16161f; border: 1px solid #1e1e2a">
-              <div class="px-4 py-3 border-b" style="border-color: #1e1e2a">
-                <p class="text-sm font-semibold text-white">{{ user?.name || 'User' }}</p>
-                <p class="text-xs text-white/40">{{ user?.email || '' }}</p>
+            <div v-if="showUserMenu" class="absolute right-0 mt-2 w-48 rounded-xl shadow-2xl z-50 py-1" style="background: #16161f; border: 1px solid #1e1e2a">
+              <div class="px-3.5 py-2.5 border-b" style="border-color: #1e1e2a">
+                <p class="text-xs font-semibold text-white truncate">{{ user?.name || 'User' }}</p>
+                <p class="text-[11px] text-white/45 truncate">{{ user?.email || '' }}</p>
               </div>
-              <button @click="handleLogout" class="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-400 hover:bg-white/5 transition-colors">
+              <button @click="handleLogout" class="w-full flex items-center gap-2 px-3.5 py-2 text-xs text-red-400 hover:bg-white/5 transition-colors">
                 <i class="fas fa-sign-out-alt"></i>
                 Logout
               </button>
@@ -144,11 +149,11 @@
       </header>
 
       <!-- Page content -->
-      <main class="flex-1 overflow-y-auto">
-        <div class="px-4 lg:px-6 py-6 animate-pageEnter">
-          <!-- Page header -->
-          <div v-if="subtitle" class="mb-6">
-            <h1 class="text-xl font-bold text-white">{{ subtitle }}</h1>
+      <main class="flex-1 overflow-y-auto overflow-x-hidden">
+        <div :class="compactAdmin ? 'px-2.5 sm:px-4 lg:px-5 py-3 sm:py-4' : 'px-4 lg:px-6 py-6'" class="animate-pageEnter">
+          <!-- Page header (desktop or non-compact) -->
+          <div v-if="subtitle" :class="compactAdmin ? 'hidden lg:block mb-3' : 'mb-6'">
+            <h1 :class="compactAdmin ? 'text-base font-bold text-white' : 'text-xl font-bold text-white'">{{ subtitle }}</h1>
           </div>
           <slot />
         </div>
@@ -168,7 +173,8 @@ const props = defineProps({
   user: { type: Object, default: () => ({}) },
   onLogout: { type: Function, default: () => {} },
   notifications: { type: Array, default: () => [] },
-  unreadCount: { type: Number, default: 0 }
+  unreadCount: { type: Number, default: 0 },
+  compactAdmin: { type: Boolean, default: false }
 })
 
 const route = useRoute()

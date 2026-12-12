@@ -104,17 +104,21 @@
             <p v-for="f in showR.d.financings" :key="f.id" class="rs-mut">
               {{ f.partner_name || 'Partner' }}: TSh {{ f.principal.toLocaleString() }}, left TSh {{ f.balance.toLocaleString() }} ({{ f.repayment_percent }}% of reseller share) &middot; {{ f.status }}
             </p>
-            <table v-if="showR.d.repayments.length" class="rs-tbl">
-              <thead><tr><th>Date</th><th>Repaid</th><th>Left</th></tr></thead>
-              <tbody><tr v-for="x in showR.d.repayments" :key="x.order_reference"><td>{{ fmt(x.created_at) }}</td><td>{{ tsh(x.amount) }}</td><td>{{ tsh(x.balance_after) }}</td></tr></tbody>
-            </table>
+            <div v-if="showR.d.repayments.length" class="overflow-x-auto">
+              <table class="rs-tbl">
+                <thead><tr><th>Date</th><th>Repaid</th><th>Left</th></tr></thead>
+                <tbody><tr v-for="x in showR.d.repayments" :key="x.order_reference"><td>{{ fmt(x.created_at) }}</td><td>{{ tsh(x.amount) }}</td><td>{{ tsh(x.balance_after) }}</td></tr></tbody>
+              </table>
+            </div>
           </div>
           <div class="rs-box">
             <b>Latest sales</b>
-            <table v-if="showR.d.sales.length" class="rs-tbl">
-              <thead><tr><th>Date</th><th>Router</th><th>Gross</th><th>HQ</th><th>Loan</th><th>Reseller</th></tr></thead>
-              <tbody><tr v-for="s in showR.d.sales" :key="s.order_reference"><td>{{ fmt(s.created_at) }}</td><td>{{ s.router_id }}</td><td>{{ tsh(s.gross_amount) }}</td><td>{{ tsh(s.hq_amount) }}</td><td>{{ tsh(s.repayment_amount) }}</td><td>{{ tsh(s.reseller_amount) }}</td></tr></tbody>
-            </table>
+            <div v-if="showR.d.sales.length" class="overflow-x-auto">
+              <table class="rs-tbl">
+                <thead><tr><th>Date</th><th>Router</th><th>Gross</th><th>HQ</th><th>Loan</th><th>Reseller</th></tr></thead>
+                <tbody><tr v-for="s in showR.d.sales" :key="s.order_reference"><td>{{ fmt(s.created_at) }}</td><td>{{ s.router_id }}</td><td>{{ tsh(s.gross_amount) }}</td><td>{{ tsh(s.hq_amount) }}</td><td>{{ tsh(s.repayment_amount) }}</td><td>{{ tsh(s.reseller_amount) }}</td></tr></tbody>
+              </table>
+            </div>
             <p v-else class="rs-mut">No sales yet</p>
           </div>
           <div v-if="showR.d.withdrawals.length" class="rs-box">
@@ -308,33 +312,33 @@ onMounted(load)
 </script>
 
 <style scoped>
-.rs-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
-.rs-title { font-size: 1.25rem; font-weight: 700; color: #fff; }
-.rs-sub { color: #6b7280; font-size: 0.85rem; margin-top: 4px; max-width: 640px; }
-.rs-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.rs-between { justify-content: space-between; margin-bottom: 12px; }
-.rs-msg { padding: 12px; border-radius: 12px; font-size: 0.85rem; }
+.rs-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.rs-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
+.rs-sub { color: #9ca3af; font-size: 0.78rem; margin-top: 2px; max-width: 640px; }
+.rs-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.rs-between { justify-content: space-between; margin-bottom: 10px; }
+.rs-msg { padding: 10px 12px; border-radius: 10px; font-size: 0.78rem; }
 .rs-ok { background: #0f2a1c; color: #34d399; }
 .rs-err { background: #2a1015; color: #f87171; }
-.rs-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
-.rs-card { background: #111118; border: 1px solid #1e1e2a; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
-.rs-card span { color: #6b7280; font-size: 0.75rem; }
-.rs-card b { color: #FF7A30; font-size: 1.1rem; }
-.rs-chip { background: #0d0d14; border: 1px solid #1e1e2a; color: #9ca3af; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; cursor: pointer; }
+.rs-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+.rs-card { background: #12121b; border: 1px solid #242436; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.rs-card span { color: #9ca3af; font-size: 0.6875rem; }
+.rs-card b { color: #FF7A30; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.rs-chip { background: #0d0d14; border: 1px solid #242436; color: #9ca3af; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; cursor: pointer; }
 .rs-chip.on { border-color: #FF7A30; color: #FF7A30; }
-.rs-inp { background: #0a0a0f; border: 1px solid #1e1e2a; color: #fff; padding: 8px 10px; border-radius: 10px; font-size: 0.85rem; width: 100%; }
-.rs-search { max-width: 280px; }
-.rs-scroll { overflow-x: auto; }
-.rs-tbl { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #e5e7eb; margin: 8px 0; }
-.rs-tbl th { text-align: left; color: #6b7280; font-weight: 500; padding: 8px; border-bottom: 1px solid #1e1e2a; white-space: nowrap; }
-.rs-tbl td { padding: 8px; border-bottom: 1px solid #14141c; vertical-align: top; }
-.rs-mut { color: #6b7280; font-size: 0.78rem; margin: 3px 0; }
-.rs-warn { color: #f59e0b; font-size: 0.8rem; }
-.rs-badge { background: #1a1a24; color: #FF7A30; border-radius: 999px; padding: 2px 10px; font-size: 0.75rem; }
+.rs-inp { background: #0a0a0f; border: 1px solid #242436; color: #fff; padding: 7px 10px; border-radius: 9px; font-size: 0.78rem; width: 100%; }
+.rs-search { max-width: 260px; }
+.rs-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.rs-tbl { width: 100%; border-collapse: collapse; font-size: 0.75rem; color: #e5e7eb; margin: 6px 0; }
+.rs-tbl th { text-align: left; color: #9ca3af; font-weight: 600; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 6px 8px; border-bottom: 1px solid #242436; white-space: nowrap; background: #0c0c13; }
+.rs-tbl td { padding: 7px 8px; border-bottom: 1px solid #171722; vertical-align: middle; }
+.rs-mut { color: #94a3b8; font-size: 0.7rem; margin: 2px 0; }
+.rs-warn { color: #f59e0b; font-size: 0.72rem; }
+.rs-badge { background: #1a1a24; color: #FF7A30; border-radius: 999px; padding: 2px 8px; font-size: 0.6875rem; }
 .rs-b-ok { background: #0f2a1c; color: #34d399; }
 .rs-b-bad { background: #2a1015; color: #f87171; }
-.rs-btn { background: #FF7A30; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
-.rs-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
+.rs-btn { background: #FF7A30; color: #fff; border: 0; padding: 5px 10px; border-radius: 8px; font-weight: 600; font-size: 0.72rem; cursor: pointer; }
+.rs-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 5px 10px; border-radius: 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
 .rs-btn-s:hover:not(:disabled) { filter: brightness(1.3); transform: translateY(-1px); }
 .rs-btn-s:disabled { opacity: 0.5; cursor: default; }
 .rs-c-blue { background: rgba(59, 130, 246, 0.14); color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); }

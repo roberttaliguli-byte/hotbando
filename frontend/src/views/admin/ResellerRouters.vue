@@ -82,43 +82,49 @@
         </div>
 
         <h4 class="rr-h4">By router</h4>
-        <table class="rr-tbl">
-          <thead><tr><th>Router</th><th>Reseller</th><th>HQ %</th><th>Sales</th><th>Gross</th><th>HQ</th><th>Reseller</th></tr></thead>
-          <tbody>
-            <tr v-for="r in sales.byRouter" :key="r.router_id">
-              <td><b>{{ r.display_name || r.router_name || r.router_id }}</b><div class="rr-mut">{{ r.router_id }}</div></td>
-              <td>{{ r.reseller_name || 'HQ' }}</td>
-              <td>{{ r.hq_percent }}%</td>
-              <td>{{ r.sales }}</td>
-              <td>{{ tsh(r.gross) }}</td>
-              <td>{{ tsh(r.hq) }}</td>
-              <td>{{ tsh(r.reseller) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="rr-tbl">
+            <thead><tr><th>Router</th><th>Reseller</th><th>HQ %</th><th>Sales</th><th>Gross</th><th>HQ</th><th>Reseller</th></tr></thead>
+            <tbody>
+              <tr v-for="r in sales.byRouter" :key="r.router_id">
+                <td><b>{{ r.display_name || r.router_name || r.router_id }}</b><div class="rr-mut">{{ r.router_id }}</div></td>
+                <td>{{ r.reseller_name || 'HQ' }}</td>
+                <td>{{ r.hq_percent }}%</td>
+                <td>{{ r.sales }}</td>
+                <td>{{ tsh(r.gross) }}</td>
+                <td>{{ tsh(r.hq) }}</td>
+                <td>{{ tsh(r.reseller) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
         <h4 class="rr-h4">By reseller</h4>
-        <table class="rr-tbl">
-          <thead><tr><th>Reseller</th><th>Sales</th><th>Gross</th><th>Earned</th><th>Balance (withdrawable)</th></tr></thead>
-          <tbody>
-            <tr v-for="r in sales.byReseller" :key="r.reseller_user_id">
-              <td>{{ r.name }}</td><td>{{ r.sales }}</td><td>{{ tsh(r.gross) }}</td><td>{{ tsh(r.reseller) }}</td><td>{{ tsh(r.balance) }}</td>
-            </tr>
-            <tr v-if="!sales.byReseller.length"><td colspan="5" class="rr-mut">No reseller sales yet</td></tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="rr-tbl">
+            <thead><tr><th>Reseller</th><th>Sales</th><th>Gross</th><th>Earned</th><th>Balance (withdrawable)</th></tr></thead>
+            <tbody>
+              <tr v-for="r in sales.byReseller" :key="r.reseller_user_id">
+                <td>{{ r.name }}</td><td>{{ r.sales }}</td><td>{{ tsh(r.gross) }}</td><td>{{ tsh(r.reseller) }}</td><td>{{ tsh(r.balance) }}</td>
+              </tr>
+              <tr v-if="!sales.byReseller.length"><td colspan="5" class="rr-mut">No reseller sales yet</td></tr>
+            </tbody>
+          </table>
+        </div>
 
         <h4 class="rr-h4">Latest sales</h4>
-        <table class="rr-tbl">
-          <thead><tr><th>When</th><th>Order</th><th>Router</th><th>Gross</th><th>HQ</th><th>Reseller</th></tr></thead>
-          <tbody>
-            <tr v-for="r in sales.recent" :key="r.order_reference">
-              <td>{{ new Date(r.created_at).toLocaleString() }}</td><td>{{ r.order_reference }}</td><td>{{ r.router_id }}</td>
-              <td>{{ tsh(r.gross_amount) }}</td><td>{{ tsh(r.hq_amount) }}</td><td>{{ tsh(r.reseller_amount) }}</td>
-            </tr>
-            <tr v-if="!sales.recent.length"><td colspan="6" class="rr-mut">No sales yet</td></tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="rr-tbl">
+            <thead><tr><th>When</th><th>Order</th><th>Router</th><th>Gross</th><th>HQ</th><th>Reseller</th></tr></thead>
+            <tbody>
+              <tr v-for="r in sales.recent" :key="r.order_reference">
+                <td>{{ new Date(r.created_at).toLocaleString() }}</td><td>{{ r.order_reference }}</td><td>{{ r.router_id }}</td>
+                <td>{{ tsh(r.gross_amount) }}</td><td>{{ tsh(r.hq_amount) }}</td><td>{{ tsh(r.reseller_amount) }}</td>
+              </tr>
+              <tr v-if="!sales.recent.length"><td colspan="6" class="rr-mut">No sales yet</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -219,17 +225,17 @@ onMounted(load)
 </script>
 
 <style scoped>
-.rr-title { font-size: 1.25rem; font-weight: 700; color: #fff; }
-.rr-sub { color: #6b7280; font-size: 0.85rem; margin-top: 4px; }
-.rr-msg { padding: 12px; border-radius: 12px; font-size: 0.85rem; }
+.rr-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
+.rr-sub { color: #9ca3af; font-size: 0.78rem; margin-top: 2px; }
+.rr-msg { padding: 10px 12px; border-radius: 10px; font-size: 0.78rem; }
 .rr-ok { background: #0f2a1c; color: #34d399; }
 .rr-err { background: #2a1015; color: #f87171; }
-.rr-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: center; }
-.rr-inp { background: #0d0d14; border: 1px solid #1e1e2a; color: #fff; padding: 9px 12px; border-radius: 10px; width: 100%; font-size: 0.85rem; }
-.rr-sm { width: 150px; }
-.rr-btn { background: #FF7A30; color: #fff; border: 0; padding: 9px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+.rr-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: center; }
+.rr-inp { background: #0d0d14; border: 1px solid #242436; color: #fff; padding: 7px 10px; border-radius: 9px; width: 100%; font-size: 0.78rem; }
+.rr-sm { width: 135px; }
+.rr-btn { background: #FF7A30; color: #fff; border: 0; padding: 7px 12px; border-radius: 9px; font-weight: 600; font-size: 0.78rem; cursor: pointer; }
 .rr-btn:disabled { opacity: 0.5; cursor: default; }
-.rr-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
+.rr-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 5px 10px; border-radius: 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
 .rr-btn-s:hover:not(:disabled) { filter: brightness(1.3); transform: translateY(-1px); }
 .rr-btn-s:disabled { opacity: 0.5; cursor: default; }
 .rr-c-blue { background: rgba(59, 130, 246, 0.14); color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); }
@@ -244,16 +250,16 @@ onMounted(load)
 .rr-btn-d { color: #f87171; }
 .rr-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rr-chk { color: #9ca3af; font-size: 0.8rem; display: flex; gap: 6px; align-items: center; }
-.rr-scroll { overflow-x: auto; }
-.rr-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; color: #e5e7eb; margin-bottom: 16px; }
-.rr-tbl th { text-align: left; color: #6b7280; font-weight: 500; padding: 8px; border-bottom: 1px solid #1e1e2a; white-space: nowrap; }
-.rr-tbl td { padding: 8px; border-bottom: 1px solid #14141c; vertical-align: top; }
-.rr-mut { color: #6b7280; font-size: 0.75rem; }
-.rr-panel { background: #0d0d14; border: 1px solid #1e1e2a; border-radius: 12px; padding: 16px; margin-top: 8px; color: #e5e7eb; }
-.rr-panel h4 { margin-bottom: 12px; font-weight: 600; }
-.rr-h4 { color: #fff; font-weight: 600; margin: 8px 0; }
-.rr-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 16px; }
-.rr-card { background: #0d0d14; border: 1px solid #1e1e2a; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
-.rr-card span { color: #6b7280; font-size: 0.75rem; }
-.rr-card b { color: #FF7A30; font-size: 1.1rem; }
+.rr-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.rr-tbl { width: 100%; border-collapse: collapse; font-size: 0.75rem; color: #e5e7eb; margin-bottom: 12px; }
+.rr-tbl th { text-align: left; color: #9ca3af; font-weight: 600; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 6px 8px; border-bottom: 1px solid #242436; white-space: nowrap; background: #0c0c13; }
+.rr-tbl td { padding: 7px 8px; border-bottom: 1px solid #171722; vertical-align: middle; }
+.rr-mut { color: #94a3b8; font-size: 0.7rem; }
+.rr-panel { background: #0d0d14; border: 1px solid #242436; border-radius: 12px; padding: 12px; margin-top: 8px; color: #e5e7eb; }
+.rr-panel h4 { margin-bottom: 10px; font-weight: 600; font-size: 0.85rem; }
+.rr-h4 { color: #fff; font-weight: 600; margin: 6px 0; font-size: 0.85rem; }
+.rr-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); margin-bottom: 12px; }
+.rr-card { background: #0d0d14; border: 1px solid #242436; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.rr-card span { color: #9ca3af; font-size: 0.6875rem; }
+.rr-card b { color: #FF7A30; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 </style>

@@ -29,7 +29,7 @@ router.get('/customers', async (req, res) => {
     if (date_to) { where += ' AND u.created_at <= ?'; params.push(date_to + ' 23:59:59'); }
     if (package_id) { where += ' AND u.package = ?'; params.push(package_id); }
 
-    const allowedSorts = ['created_at', 'name', 'moneyspent', 'package'];
+    const allowedSorts = ['created_at', 'name', 'moneyspent', 'package', 'usage_until'];
     const sortCol = allowedSorts.includes(sort) ? sort : 'created_at';
     const sortOrder = order.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
@@ -38,7 +38,7 @@ router.get('/customers', async (req, res) => {
 
     const [customers] = await db.execute(
       `SELECT u.id, u.name, u.phone_number, u.email, u.is_active, u.role, u.created_at, u.last_login,
-              u.package, u.moneyspent, u.usage_until,
+              u.package, u.moneyspent, u.usage_until, u.usage_until AS expires_at,
               (SELECT COUNT(*) FROM clickpesa_transactions ct WHERE ct.user_id = u.id AND ct.status IN ('SUCCESS','SETTLED')) as payment_count,
               (SELECT COALESCE(SUM(ct.amount),0) FROM clickpesa_transactions ct WHERE ct.user_id = u.id AND ct.status IN ('SUCCESS','SETTLED')) as total_payments,
               (SELECT COUNT(*) FROM vouchers v WHERE v.used_by = u.id) as vouchers_redeemed,
@@ -109,7 +109,8 @@ router.get('/customers/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const [users] = await db.execute(
-      `SELECT u.*, COALESCE(ct_agg.total_spent,0) as total_spent, COALESCE(ct_agg.payment_count,0) as payment_count,
+      `SELECT u.*, u.usage_until AS expires_at,
+              COALESCE(ct_agg.total_spent,0) as total_spent, COALESCE(ct_agg.payment_count,0) as payment_count,
               COALESCE(v_agg.vouchers_used,0) as vouchers_used, COALESCE(v_agg.total_data_mb,0) as total_data_mb
        FROM users u
        LEFT JOIN (SELECT user_id, SUM(amount) as total_spent, COUNT(*) as payment_count

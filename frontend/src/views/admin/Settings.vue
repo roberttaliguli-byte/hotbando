@@ -7,12 +7,12 @@
       </div>
       <div class="section-body">
         <div class="space-y-1">
-          <div v-for="s in settings" :key="s.id" class="flex items-center justify-between py-2.5" style="border-bottom: 1px solid rgba(30,30,42,0.5)">
-            <div>
-              <p class="text-sm font-medium text-white">{{ s.setting_key }}</p>
-              <p class="text-xs" style="color: #6b7280">{{ s.setting_value }}</p>
+          <div v-for="s in settings" :key="s.id" class="flex items-center justify-between gap-3 py-2.5" style="border-bottom: 1px solid rgba(30,30,42,0.5)">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-white truncate">{{ s.setting_key }}</p>
+              <p class="text-xs break-all" style="color: #6b7280">{{ s.setting_value }}</p>
             </div>
-            <button @click="editSetting(s)" class="text-sm transition-colors" style="color: #FF7A30"><i class="fas fa-pen text-xs mr-1"></i>Edit</button>
+            <button @click="editSetting(s)" class="btn btn-secondary btn-xs shrink-0" style="color: #FF7A30"><i class="fas fa-pen text-[10px] mr-1"></i>Edit</button>
           </div>
           <p v-if="!settings.length" class="text-center py-6 text-sm" style="color: #6b7280">No settings configured.</p>
         </div>
@@ -25,33 +25,35 @@
         <h3 class="section-title"><i class="fas fa-box" style="color: #FF7A30"></i> Packages</h3>
       </div>
       <div class="section-body">
-        <table class="re-table">
-          <thead>
-            <tr><th>Name</th><th>Duration</th><th>Price (TSh)</th><th>Status</th><th></th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in packages" :key="p.id">
-              <td class="font-medium text-white">{{ p.name }}</td>
-              <td>{{ p.duration_hours }}h</td>
-              <td v-if="editingPkg && editingPkg.id === p.id">
-                <div class="flex gap-2 items-center">
-                  <input v-model.number="editingPkg.price" type="number" class="input w-24 text-sm" />
-                  <input v-model.number="editingPkg.duration_hours" type="number" class="input w-20 text-sm" />
-                  <button @click="savePackage" class="btn btn-primary btn-xs"><i class="fas fa-check"></i></button>
-                  <button @click="editingPkg = null" class="btn btn-ghost btn-xs"><i class="fas fa-times"></i></button>
-                </div>
-              </td>
-              <td v-else>TSh {{ Number(p.price).toLocaleString() }}</td>
-              <td>
-                <span class="badge" :class="p.is_active ? 'badge-green' : 'badge-red'">{{ p.is_active ? 'Active' : 'Inactive' }}</span>
-              </td>
-              <td v-if="!editingPkg || editingPkg.id !== p.id">
-                <button @click="startEditPackage(p)" class="btn btn-ghost btn-xs" title="Edit price/duration"><i class="fas fa-pen"></i></button>
-              </td>
-            </tr>
-            <tr v-if="!packages.length"><td colspan="5" class="text-center py-6 text-sm" style="color: #6b7280">No packages configured.</td></tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="re-table">
+            <thead>
+              <tr><th>Name</th><th>Duration</th><th>Price (TSh)</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in packages" :key="p.id">
+                <td class="font-medium text-white">{{ p.name }}</td>
+                <td>{{ p.duration_hours }}h</td>
+                <td v-if="editingPkg && editingPkg.id === p.id">
+                  <div class="flex gap-2 items-center">
+                    <input v-model.number="editingPkg.price" type="number" class="input w-24 text-sm" />
+                    <input v-model.number="editingPkg.duration_hours" type="number" class="input w-20 text-sm" />
+                    <button @click="savePackage" class="btn btn-primary btn-xs"><i class="fas fa-check"></i></button>
+                    <button @click="editingPkg = null" class="btn btn-ghost btn-xs"><i class="fas fa-times"></i></button>
+                  </div>
+                </td>
+                <td v-else>TSh {{ Number(p.price).toLocaleString() }}</td>
+                <td>
+                  <span class="badge" :class="p.is_active ? 'badge-green' : 'badge-red'">{{ p.is_active ? 'Active' : 'Inactive' }}</span>
+                </td>
+                <td v-if="!editingPkg || editingPkg.id !== p.id">
+                  <button @click="startEditPackage(p)" class="btn btn-ghost btn-xs" title="Edit price/duration"><i class="fas fa-pen"></i></button>
+                </td>
+              </tr>
+              <tr v-if="!packages.length"><td colspan="5" class="text-center py-6 text-sm" style="color: #6b7280">No packages configured.</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 

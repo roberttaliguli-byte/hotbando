@@ -16,25 +16,27 @@
     </div>
 
     <div class="section-card overflow-hidden">
-      <div class="px-5 py-4 border-b border-[#1e1e2a] flex items-center justify-between">
-        <h3 class="text-white font-semibold"><i class="fas fa-history text-[#FF7A30] mr-2"></i>Transaction History</h3>
+      <div class="section-header">
+        <h3 class="section-title"><i class="fas fa-history text-[#FF7A30]"></i> Transaction History</h3>
         <button @click="showDeposit = true" class="btn btn-primary btn-sm"><i class="fas fa-plus mr-1"></i> Manual Deposit</button>
       </div>
-      <div class="p-5">
-        <table class="re-table">
-          <thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
-          <tbody>
-            <tr v-for="tx in paginatedTransactions" :key="tx.id">
-              <td><span class="badge" :class="tx.transaction_type === 'deposit' ? 'badge-green' : 'badge-yellow'">{{ tx.transaction_type }}</span></td>
-              <td class="font-medium text-white">TSh {{ tx.amount.toLocaleString() }}</td>
-              <td><span class="badge" :class="tx.status === 'completed' ? 'badge-green' : tx.status === 'pending' ? 'badge-yellow' : 'badge-red'">{{ tx.status }}</span></td>
-              <td class="text-[#6b7280] text-xs">{{ new Date(tx.created_at).toLocaleDateString() }}</td>
-            </tr>
-            <tr v-if="paginatedTransactions.length === 0">
-              <td colspan="4" class="text-center text-[#6b7280] py-8">No transactions found.</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="section-body">
+        <div class="overflow-x-auto">
+          <table class="re-table">
+            <thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+              <tr v-for="tx in paginatedTransactions" :key="tx.id">
+                <td><span class="badge" :class="tx.transaction_type === 'deposit' ? 'badge-green' : 'badge-yellow'">{{ tx.transaction_type }}</span></td>
+                <td class="font-medium text-white">TSh {{ tx.amount.toLocaleString() }}</td>
+                <td><span class="badge" :class="tx.status === 'completed' ? 'badge-green' : tx.status === 'pending' ? 'badge-yellow' : 'badge-red'">{{ tx.status }}</span></td>
+                <td class="text-[#6b7280] text-xs">{{ new Date(tx.created_at).toLocaleDateString() }}</td>
+              </tr>
+              <tr v-if="paginatedTransactions.length === 0">
+                <td colspan="4" class="text-center text-[#6b7280] py-8">No transactions found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-if="totalTxPages > 1" class="flex items-center justify-between mt-4 pt-4 border-t border-[#1e1e2a]">
           <p class="text-xs text-[#6b7280]">Showing {{ (txPage - 1) * txPerPage + 1 }}-{{ Math.min(txPage * txPerPage, transactions.length) }} of {{ transactions.length }}</p>
           <div class="flex gap-1">
@@ -47,7 +49,7 @@
     </div>
 
     <div v-if="showDeposit" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" @click.self="showDeposit = false">
-      <div class="section-card w-full max-w-md">
+      <div class="section-card w-full max-w-md p-5">
         <h3 class="text-lg font-bold text-white mb-4">Manual Deposit</h3>
         <form @submit.prevent="submitDeposit" class="space-y-3">
           <div>

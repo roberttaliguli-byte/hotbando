@@ -5,6 +5,7 @@
     :navItems="navItems"
     :user="auth.user"
     :onLogout="logout"
+    compactAdmin
   >
     <router-view />
   </DashboardLayout>

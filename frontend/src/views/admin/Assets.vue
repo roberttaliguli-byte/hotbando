@@ -461,22 +461,22 @@
               <button @click="addLineItem" class="btn btn-secondary btn-sm" type="button"><i class="fas fa-plus mr-1"></i> Add Item</button>
             </div>
             <div class="space-y-2">
-              <div v-for="(item, idx) in poForm.items" :key="idx" class="flex gap-2 items-end p-3 rounded-xl" style="background: #0d0d14">
-                <div class="flex-1">
+              <div v-for="(item, idx) in poForm.items" :key="idx" class="flex flex-wrap sm:flex-nowrap gap-2 items-end p-2.5 rounded-xl" style="background: #0d0d14">
+                <div class="flex-1 min-w-[140px]">
                   <label v-if="idx === 0" class="form-label text-xs">Item Name</label>
                   <input v-model="item.item_name" type="text" class="form-input" placeholder="Item name">
                 </div>
-                <div style="width: 80px">
+                <div style="width: 72px">
                   <label v-if="idx === 0" class="form-label text-xs">Qty</label>
                   <input v-model.number="item.quantity" type="number" min="1" class="form-input">
                 </div>
-                <div style="width: 130px">
+                <div class="min-w-[96px] flex-1 sm:flex-none" style="max-width: 120px">
                   <label v-if="idx === 0" class="form-label text-xs">Unit Price</label>
                   <input v-model.number="item.unit_price" type="number" class="form-input" placeholder="0">
                 </div>
-                <div style="width: 130px">
+                <div class="min-w-[96px] flex-1 sm:flex-none" style="max-width: 120px">
                   <label v-if="idx === 0" class="form-label text-xs">Total</label>
-                  <p class="form-input text-sm font-medium text-white" style="background: #0a0a12; border: 1px solid #1e1e2a">
+                  <p class="form-input text-xs font-medium text-white" style="background: #0a0a12; border: 1px solid #1e1e2a">
                     TSh {{ ((item.quantity || 0) * (item.unit_price || 0)).toLocaleString() }}
                   </p>
                 </div>

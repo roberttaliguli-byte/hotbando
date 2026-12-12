@@ -19,20 +19,22 @@
             {{ s || 'all' }} <span v-if="s">({{ counts[s] || 0 }})</span>
           </button>
         </div>
-        <table class="ob-tbl">
-          <thead><tr><th>Ref</th><th>Applicant</th><th>Area</th><th>Plan</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="a in apps" :key="a.id">
-              <td>{{ a.application_ref }}<div class="ob-mut">{{ fmt(a.created_at) }}</div></td>
-              <td><b>{{ a.business_name || a.name }}</b><div class="ob-mut">{{ a.name }} &middot; {{ a.phone }}</div></td>
-              <td>{{ a.district }}, {{ a.region }}<div class="ob-mut">{{ a.landmark }}</div></td>
-              <td>{{ a.plan_name || '-' }}</td>
-              <td><span class="ob-badge">{{ a.status }}</span></td>
-              <td><button class="ob-btn-s ob-c-blue" @click="openApp(a)">Open</button></td>
-            </tr>
-            <tr v-if="!apps.length"><td colspan="6" class="ob-mut">No applications</td></tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="ob-tbl">
+            <thead><tr><th>Ref</th><th>Applicant</th><th>Area</th><th>Plan</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="a in apps" :key="a.id">
+                <td>{{ a.application_ref }}<div class="ob-mut">{{ fmt(a.created_at) }}</div></td>
+                <td><b>{{ a.business_name || a.name }}</b><div class="ob-mut">{{ a.name }} &middot; {{ a.phone }}</div></td>
+                <td>{{ a.district }}, {{ a.region }}<div class="ob-mut">{{ a.landmark }}</div></td>
+                <td>{{ a.plan_name || '-' }}</td>
+                <td><span class="ob-badge">{{ a.status }}</span></td>
+                <td><button class="ob-btn-s ob-c-blue" @click="openApp(a)">Open</button></td>
+              </tr>
+              <tr v-if="!apps.length"><td colspan="6" class="ob-mut">No applications</td></tr>
+            </tbody>
+          </table>
+        </div>
 
         <div v-if="sel" class="ob-panel">
           <h4>{{ sel.business_name || sel.name }} <span class="ob-mut">({{ sel.application_ref }})</span></h4>
@@ -118,17 +120,19 @@
             <input v-model="plf.equipment_list" class="ob-inp" placeholder="Equipment list (e.g. 1 router, 2 APs, cables)" />
             <button class="ob-btn" :disabled="busy" @click="createPlan">Add plan</button>
           </div>
-          <table class="ob-tbl">
-            <thead><tr><th>Plan</th><th>Type</th><th>Partner</th><th>Price</th><th>Financed</th><th>Repay %</th><th>Maint %</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="p in plans" :key="p.id" :style="{ opacity: p.is_active ? 1 : 0.5 }">
-                <td>{{ p.name }}<div class="ob-mut">{{ p.equipment_list }}</div></td><td>{{ p.plan_type }}</td><td>{{ p.partner_name || 'HQ' }}</td>
-                <td>{{ tsh(p.total_price) }}</td><td>{{ tsh(p.financed_amount) }}</td><td>{{ p.repayment_percent }}</td><td>{{ p.maintenance_percent }}</td>
-                <td><button class="ob-btn-s ob-c-amber" @click="togglePlan(p)">{{ p.is_active ? 'Disable' : 'Enable' }}</button></td>
-              </tr>
-              <tr v-if="!plans.length"><td colspan="8" class="ob-mut">No plans yet</td></tr>
-            </tbody>
-          </table>
+          <div class="overflow-x-auto">
+            <table class="ob-tbl">
+              <thead><tr><th>Plan</th><th>Type</th><th>Partner</th><th>Price</th><th>Financed</th><th>Repay %</th><th>Maint %</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="p in plans" :key="p.id" :style="{ opacity: p.is_active ? 1 : 0.5 }">
+                  <td>{{ p.name }}<div class="ob-mut">{{ p.equipment_list }}</div></td><td>{{ p.plan_type }}</td><td>{{ p.partner_name || 'HQ' }}</td>
+                  <td>{{ tsh(p.total_price) }}</td><td>{{ tsh(p.financed_amount) }}</td><td>{{ p.repayment_percent }}</td><td>{{ p.maintenance_percent }}</td>
+                  <td><button class="ob-btn-s ob-c-amber" @click="togglePlan(p)">{{ p.is_active ? 'Disable' : 'Enable' }}</button></td>
+                </tr>
+                <tr v-if="!plans.length"><td colspan="8" class="ob-mut">No plans yet</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -309,31 +313,31 @@ onMounted(() => { loadApps(); loadPlans() })
 </script>
 
 <style scoped>
-.ob-title { font-size: 1.25rem; font-weight: 700; color: #fff; }
-.ob-sub { color: #6b7280; font-size: 0.85rem; margin-top: 4px; }
+.ob-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
+.ob-sub { color: #9ca3af; font-size: 0.78rem; margin-top: 2px; }
 .ob-link { color: #FF7A30; }
-.ob-msg { padding: 12px; border-radius: 12px; font-size: 0.85rem; }
+.ob-msg { padding: 10px 12px; border-radius: 10px; font-size: 0.78rem; }
 .ob-ok { background: #0f2a1c; color: #34d399; }
 .ob-err { background: #2a1015; color: #f87171; }
-.ob-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.ob-tab { background: #111118; border: 1px solid #1e1e2a; color: #9ca3af; padding: 8px 14px; border-radius: 10px; cursor: pointer; }
+.ob-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ob-tab { background: #12121b; border: 1px solid #242436; color: #9ca3af; padding: 6px 11px; border-radius: 9px; font-size: 0.75rem; cursor: pointer; }
 .ob-tab.on { background: #FF7A30; color: #fff; border-color: #FF7A30; }
-.ob-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.ob-chip { background: #0d0d14; border: 1px solid #1e1e2a; color: #9ca3af; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; cursor: pointer; }
+.ob-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ob-chip { background: #0d0d14; border: 1px solid #242436; color: #9ca3af; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; cursor: pointer; }
 .ob-chip.on { border-color: #FF7A30; color: #FF7A30; }
-.ob-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; color: #e5e7eb; margin: 8px 0; }
-.ob-tbl th { text-align: left; color: #6b7280; font-weight: 500; padding: 8px; border-bottom: 1px solid #1e1e2a; white-space: nowrap; }
-.ob-tbl td { padding: 8px; border-bottom: 1px solid #14141c; vertical-align: top; }
-.ob-scroll { overflow-x: auto; }
-.ob-mut { color: #6b7280; font-size: 0.78rem; margin: 3px 0; }
-.ob-badge { background: #1a1a24; color: #FF7A30; border-radius: 999px; padding: 2px 10px; font-size: 0.75rem; }
-.ob-panel { background: #0d0d14; border: 1px solid #1e1e2a; border-radius: 12px; padding: 16px; margin-top: 12px; color: #e5e7eb; }
-.ob-blk { margin: 12px 0; display: grid; gap: 8px; }
-.ob-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
-.ob-inp { background: #0a0a0f; border: 1px solid #1e1e2a; color: #fff; padding: 8px 10px; border-radius: 10px; font-size: 0.85rem; flex: 1; min-width: 150px; }
-.ob-sm { min-width: 90px; max-width: 140px; }
-.ob-btn { background: #FF7A30; color: #fff; border: 0; padding: 8px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; }
-.ob-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
+.ob-tbl { width: 100%; border-collapse: collapse; font-size: 0.75rem; color: #e5e7eb; margin: 6px 0; }
+.ob-tbl th { text-align: left; color: #9ca3af; font-weight: 600; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 6px 8px; border-bottom: 1px solid #242436; white-space: nowrap; background: #0c0c13; }
+.ob-tbl td { padding: 7px 8px; border-bottom: 1px solid #171722; vertical-align: middle; }
+.ob-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ob-mut { color: #94a3b8; font-size: 0.7rem; margin: 2px 0; }
+.ob-badge { background: #1a1a24; color: #FF7A30; border-radius: 999px; padding: 2px 8px; font-size: 0.6875rem; }
+.ob-panel { background: #0d0d14; border: 1px solid #242436; border-radius: 12px; padding: 12px; margin-top: 10px; color: #e5e7eb; }
+.ob-blk { margin: 10px 0; display: grid; gap: 6px; }
+.ob-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 5px 0; }
+.ob-inp { background: #0a0a0f; border: 1px solid #242436; color: #fff; padding: 7px 10px; border-radius: 9px; font-size: 0.78rem; flex: 1; min-width: 130px; }
+.ob-sm { min-width: 85px; max-width: 130px; }
+.ob-btn { background: #FF7A30; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+.ob-btn-s { background: #1a1a24; color: #e5e7eb; border: 1px solid #2a2a38; padding: 5px 10px; border-radius: 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; transition: filter 0.15s, transform 0.15s; }
 .ob-btn-s:hover:not(:disabled) { filter: brightness(1.3); transform: translateY(-1px); }
 .ob-btn-s:disabled { opacity: 0.5; cursor: default; }
 .ob-c-blue { background: rgba(59, 130, 246, 0.14); color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); }

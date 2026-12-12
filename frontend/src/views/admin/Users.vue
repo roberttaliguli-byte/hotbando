@@ -110,11 +110,15 @@
                       <div><p class="font-medium text-white text-sm">{{ c.name || 'Unknown' }}</p><p class="text-xs" style="color: #6b7280">ID: {{ c.id }}</p></div>
                     </div>
                   </td>
-                  <td class="py-3 px-4 font-mono text-xs text-white">{{ c.phone_number || '—' }}</td>
-                  <td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded-full" :class="c.package ? 'bg-blue-500/10 text-blue-400' : 'bg-gray-500/10 text-gray-500'">{{ c.package || 'None' }}</span></td>
-                  <td class="py-3 px-4 text-xs" :class="isExpired(c.expires_at) ? 'text-red-400' : 'text-white'">
-                    {{ c.expires_at ? fmtDate(c.expires_at) : '—' }}
-                    <span v-if="isExpired(c.expires_at)" class="ml-1 text-red-400">(expired)</span>
+                  <td class="py-3 px-4 font-mono text-xs text-white whitespace-nowrap">{{ c.phone_number || '—' }}</td>
+                  <td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" :class="c.package ? 'bg-blue-500/10 text-blue-400' : 'bg-gray-500/10 text-gray-500'">{{ c.package || 'None' }}</span></td>
+                  <td class="py-3 px-4 text-xs whitespace-nowrap">
+                    <template v-if="expiryOf(c)">
+                      <span :class="isExpired(expiryOf(c)) ? 'text-red-400' : 'text-emerald-400 font-medium'">{{ fmtDateTime(expiryOf(c)) }}</span>
+                      <span v-if="isExpired(expiryOf(c))" class="ml-1 px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 text-[10px]">Expired</span>
+                      <span v-else class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[10px]">{{ fmtRemaining(expiryOf(c)) }}</span>
+                    </template>
+                    <span v-else style="color: #6b7280">—</span>
                   </td>
                   <td class="py-3 px-4 text-right text-xs font-medium text-white">TSh {{ fmtNum(c.moneyspent || c.total_payments || 0) }}</td>
                   <td class="py-3 px-4 text-right text-xs" style="color: #6b7280">{{ c.payment_count || 0 }}</td>
@@ -233,7 +237,7 @@
           </span>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
           <div class="p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
             <p class="text-xs" style="color: #6b7280">Total Spent</p>
             <p class="text-sm font-bold text-white">TSh {{ fmtNum(detailCustomer.total_spent || detailCustomer.moneyspent || 0) }}</p>
@@ -249,6 +253,12 @@
           <div class="p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
             <p class="text-xs" style="color: #6b7280">Package</p>
             <p class="text-sm font-bold text-white">{{ detailCustomer.package || 'None' }}</p>
+          </div>
+          <div class="p-3 rounded-xl col-span-2 sm:col-span-1" style="background: #0a0a0f; border: 1px solid var(--border)">
+            <p class="text-xs" style="color: #6b7280">Expires</p>
+            <p class="text-xs font-bold mt-0.5" :class="isExpired(expiryOf(detailCustomer)) ? 'text-red-400' : 'text-emerald-400'">
+              {{ expiryOf(detailCustomer) ? fmtDateTime(expiryOf(detailCustomer)) : '—' }}
+            </p>
           </div>
         </div>
 
@@ -375,7 +385,27 @@ let searchTimeout = null
 function debouncedLoad() { clearTimeout(searchTimeout); searchTimeout = setTimeout(() => loadCustomers(), 300) }
 
 function fmtNum(n) { return Number(n || 0).toLocaleString() }
+function expiryOf(c) { return c?.usage_until || c?.expires_at || null }
 function fmtDate(d) { if (!d) return '—'; return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) }
+function fmtDateTime(d) {
+  if (!d) return '—'
+  const dt = new Date(d)
+  if (isNaN(dt.getTime())) return '—'
+  return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' +
+    dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+}
+function fmtRemaining(d) {
+  if (!d) return ''
+  const ms = new Date(d).getTime() - Date.now()
+  if (isNaN(ms) || ms <= 0) return 'Expired'
+  const totalMins = Math.floor(ms / 60000)
+  const days = Math.floor(totalMins / 1440)
+  const hrs = Math.floor((totalMins % 1440) / 60)
+  const mins = totalMins % 60
+  if (days > 0) return `${days}d ${hrs}h`
+  if (hrs > 0) return `${hrs}h ${mins}m`
+  return `${Math.max(1, mins)}m`
+}
 function isExpired(d) { return d && new Date(d) < new Date() }
 function initials(name) { return (name || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) }
 function avatarColor(name) { const colors = ['#FF7A30','#3b82f6','#a78bfa','#34d399','#f59e0b','#ef4444','#ec4899','#06b6d4']; let h = 0; for (const c of (name || '')) h = c.charCodeAt(0) + ((h << 5) - h); return colors[Math.abs(h) % colors.length] }
@@ -456,8 +486,8 @@ async function quickActivate() {
 }
 
 function exportCSV() {
-  const headers = ['ID', 'Name', 'Phone', 'Package', 'Spent', 'Status']
-  const rows = customers.value.map(c => [c.id, c.name, c.phone_number, c.package, c.moneyspent, c.is_active ? 'Active' : 'Suspended'])
+  const headers = ['ID', 'Name', 'Phone', 'Package', 'Expires', 'Spent', 'Status']
+  const rows = customers.value.map(c => [c.id, c.name, c.phone_number, c.package || '', expiryOf(c) ? fmtDateTime(expiryOf(c)) : '', c.moneyspent, c.is_active ? 'Active' : 'Suspended'])
   const csv = [headers, ...rows].map(r => r.join(',')).join('\n')
   const blob = new Blob([csv], { type: 'text/csv' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'customers.csv'; a.click()

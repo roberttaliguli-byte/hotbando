@@ -1,7 +1,7 @@
 <template>
-  <div class="space-y-6" style="background: #0a0a0f; min-height: 100vh; padding: 24px">
+  <div class="space-y-6">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-white">Contracts & Licenses</h2>
         <p class="text-sm" style="color: #6b7280">Compliance management for contracts and licenses</p>
@@ -19,28 +19,28 @@
         <h3 class="section-title"><i class="fas fa-exclamation-triangle" style="color: #facc15"></i> Expiring Within 30 Days</h3>
         <span class="badge badge-yellow">{{ alerts.length }}</span>
       </div>
-      <div class="space-y-2">
-        <div v-for="a in alerts" :key="a.id" class="flex items-center justify-between p-3 rounded-xl" style="background: #0d0d14">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style="background: rgba(250,204,21,0.1)">
+      <div class="section-body space-y-2">
+        <div v-for="a in alerts" :key="a.id" class="flex items-center justify-between gap-2 p-2.5 rounded-xl" style="background: #0d0d14">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background: rgba(250,204,21,0.1)">
               <i :class="a.type === 'contract' ? 'fas fa-file-contract' : 'fas fa-id-card'" style="color: #facc15"></i>
             </div>
-            <div>
-              <p class="text-sm font-medium text-white">{{ a.title }}</p>
-              <p class="text-xs" style="color: #6b7280">Expires {{ formatDate(a.end_date || a.expiry_date) }} — {{ a.days_left }}d remaining</p>
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-white truncate">{{ a.title }}</p>
+              <p class="text-[11px]" style="color: #9ca3af">Expires {{ formatDate(a.end_date || a.expiry_date) }} — {{ a.days_left }}d remaining</p>
             </div>
           </div>
-          <button @click="a.type === 'contract' ? (tab = 'contracts', openContractDetail(a)) : (tab = 'licenses', openLicenseDetail(a))" class="btn btn-secondary btn-sm text-xs">View</button>
+          <button @click="a.type === 'contract' ? (tab = 'contracts', openContractDetail(a)) : (tab = 'licenses', openLicenseDetail(a))" class="btn btn-secondary btn-sm flex-shrink-0">View</button>
         </div>
       </div>
     </div>
 
     <!-- Tabs -->
-    <div class="flex gap-1 p-1 rounded-xl" style="background: #111118; border: 1px solid #1e1e2a; width: fit-content">
-      <button @click="tab = 'contracts'" class="px-4 py-2 rounded-lg text-sm font-medium transition-all" :style="tab === 'contracts' ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); color: #fff' : 'color: #6b7280'">
+    <div class="flex gap-1 p-1 rounded-xl max-w-full overflow-x-auto" style="background: #12121b; border: 1px solid #242436; width: fit-content">
+      <button @click="tab = 'contracts'" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap flex-shrink-0" :style="tab === 'contracts' ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); color: #fff' : 'color: #9ca3af'">
         <i class="fas fa-file-contract mr-1"></i> Contracts ({{ contracts.length }})
       </button>
-      <button @click="tab = 'licenses'" class="px-4 py-2 rounded-lg text-sm font-medium transition-all" :style="tab === 'licenses' ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); color: #fff' : 'color: #6b7280'">
+      <button @click="tab = 'licenses'" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap flex-shrink-0" :style="tab === 'licenses' ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); color: #fff' : 'color: #9ca3af'">
         <i class="fas fa-id-card mr-1"></i> Licenses ({{ licenses.length }})
       </button>
     </div>

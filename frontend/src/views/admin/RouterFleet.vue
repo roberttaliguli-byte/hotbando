@@ -28,47 +28,49 @@
           <p>Hakuna collector inayopatikana sasa.</p>
           <p class="text-xs mt-2">Deploy container <code>hotbando-collector</code> kwenye mtandao wa router na ulinganishe na cloud.</p>
         </div>
-        <table v-else class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-[#1e1e2a]">
-              <th class="py-3 px-4 text-left text-xs text-white/60">Collector</th>
-              <th class="py-3 px-4 text-left text-xs text-white/60">Hali</th>
-              <th class="py-3 px-4 text-left text-xs text-white/60">Routers zilizogunduliwa</th>
-              <th class="py-3 px-4 text-center text-xs text-white/60">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in collectors" :key="c.key" class="border-b border-[#1e1e2a]/50">
-              <td class="py-3 px-4">
-                <div class="text-white">{{ c.name || c.key }}</div>
-                <div class="text-xs text-white/40 truncate max-w-xs">{{ c.key }}</div>
-              </td>
-              <td class="py-3 px-4">
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full" :class="c.connected ? 'bg-green-500' : 'bg-red-500'"></span>
-                  <span class="text-xs" :style="c.connected ? 'color:#34d399' : 'color:#f87171'">
-                    {{ c.connected ? 'Inaonekana' : 'Imeshambaa' }}
+        <div v-else class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-[#1e1e2a]">
+                <th class="py-3 px-4 text-left text-xs text-white/60">Collector</th>
+                <th class="py-3 px-4 text-left text-xs text-white/60">Hali</th>
+                <th class="py-3 px-4 text-left text-xs text-white/60">Routers zilizogunduliwa</th>
+                <th class="py-3 px-4 text-center text-xs text-white/60">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="c in collectors" :key="c.key" class="border-b border-[#1e1e2a]/50">
+                <td class="py-3 px-4">
+                  <div class="text-white">{{ c.name || c.key }}</div>
+                  <div class="text-xs text-white/40 truncate max-w-xs">{{ c.key }}</div>
+                </td>
+                <td class="py-3 px-4">
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full" :class="c.connected ? 'bg-green-500' : 'bg-red-500'"></span>
+                    <span class="text-xs" :style="c.connected ? 'color:#34d399' : 'color:#f87171'">
+                      {{ c.connected ? 'Inaonekana' : 'Imeshambaa' }}
+                    </span>
                   </span>
-                </span>
-                <div v-if="c.lastHeartbeat" class="text-[10px] text-white/40 mt-0.5">HB: {{ new Date(c.lastHeartbeat).toLocaleTimeString() }}</div>
-              </td>
-              <td class="py-3 px-4">
-                <span v-if="c.routers && c.routers.length" class="text-xs text-white/60">
-                  {{ c.routers.length }} router(s)
-                  <div v-for="r in c.routers" :key="r.key" class="text-[10px] text-white/40 mt-0.5">
-                    {{ r.identity || r.host }} ({{ r.connected ? 'online' : 'offline' }})
-                  </div>
-                </span>
-                <span v-else class="text-xs text-white/40">Hakuna</span>
-              </td>
-              <td class="py-3 px-4 text-center">
-                <button v-if="c.connected" @click="detect(c.key)" class="text-xs px-3 py-1.5 rounded bg-[#FF7A30]/10 text-[#FF7A30] hover:bg-[#FF7A30]/20" title="Auto-detect">
-                  <i class="fas fa-search mr-1"></i>Detect
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  <div v-if="c.lastHeartbeat" class="text-[10px] text-white/40 mt-0.5">HB: {{ new Date(c.lastHeartbeat).toLocaleTimeString() }}</div>
+                </td>
+                <td class="py-3 px-4">
+                  <span v-if="c.routers && c.routers.length" class="text-xs text-white/60">
+                    {{ c.routers.length }} router(s)
+                    <div v-for="r in c.routers" :key="r.key" class="text-[10px] text-white/40 mt-0.5">
+                      {{ r.identity || r.host }} ({{ r.connected ? 'online' : 'offline' }})
+                    </div>
+                  </span>
+                  <span v-else class="text-xs text-white/40">Hakuna</span>
+                </td>
+                <td class="py-3 px-4 text-center">
+                  <button v-if="c.connected" @click="detect(c.key)" class="text-xs px-3 py-1.5 rounded bg-[#FF7A30]/10 text-[#FF7A30] hover:bg-[#FF7A30]/20" title="Auto-detect">
+                    <i class="fas fa-search mr-1"></i>Detect
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -81,7 +83,8 @@
         <div v-if="routers.length === 0" class="text-center py-10" style="color: #6b7280">
           <p>Hakuna routers.</p>
         </div>
-        <table v-else class="w-full text-sm">
+        <div v-else class="overflow-x-auto">
+          <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-[#1e1e2a]">
               <th class="py-3 px-4 text-left text-xs text-white/60">Jina</th>
@@ -116,6 +119,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
     </div>
 
