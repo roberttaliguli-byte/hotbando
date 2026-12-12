@@ -147,6 +147,7 @@ describe('HotBando MikroTik A-Z provisioning, portal NAT, ad rewards & expiry en
                     const pkg = isolatedProvision.createProvisioningPackage(modelScript);
                     expect(pkg.payloadBytes).toBeLessThan(58000);
                     expect(modelScript).toContain('[:typeof $hbAGP] = "array"');
+                    expect(modelScript).toContain('$hbPolOk = false');
                 }
             } finally {
                 if (prevCommit === undefined) delete process.env.GIT_COMMIT; else process.env.GIT_COMMIT = prevCommit;

@@ -1487,7 +1487,16 @@ ${MIKROTIK_API_PASSWORD ? `:local hbAGC [/user group find where name="hotbando-a
 :if ([:len $hbAGC] > 1) do={ :error "Dup hotbando-api group" }
 :if ([:len $hbAGC] = 1) do={
   :local hbAGP [/user group get $hbAGC policy]
-  :if (!(($hbAGP = "read,api,rest-api") or (([:typeof $hbAGP] = "array") and ([:len $hbAGP] = 3) and ([:typeof [:find $hbAGP "read"]] != "nil") and ([:typeof [:find $hbAGP "api"]] != "nil") and ([:typeof [:find $hbAGP "rest-api"]] != "nil")))) do={ :error "hotbando-api group policy mismatch" }
+  :local hbPolOk false
+  :if ($hbAGP = "read,api,rest-api") do={ :set hbPolOk true } else={
+    :if ([:typeof $hbAGP] = "array") do={
+      :local hbPC 0
+      :local hbBadP false
+      :foreach p in=$hbAGP do={ :if ([:pick $p 0 1] != "!") do={ :if ($p = "read" or $p = "api" or $p = "rest-api") do={ :set hbPC ($hbPC + 1) } else={ :set hbBadP true } } }
+      :if ($hbBadP = false and $hbPC = 3) do={ :set hbPolOk true }
+    }
+  }
+  :if ($hbPolOk = false) do={ :error "hotbando-api group policy mismatch" }
 }
 :local hbAUC [/user find where name="hotbando-api"]
 :if ([:len $hbAUC] > 1) do={ :error "Dup hotbando-api user" }
