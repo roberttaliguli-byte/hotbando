@@ -1060,9 +1060,9 @@ function generateProvisionScript({ router, routerID, assignedIp, wireguard, cred
         :log error ("HB radio " . $hbRadioName . " post br check failed")
       }
     }
-    :if ([/interface wireless get $w running] != true) do={
+    :if ([/interface wireless get $w disabled] != false) do={
       :set hbME ($hbME + 1)
-      :log error ("HB radio " . $hbRadioName . " not running post-move")
+      :log error ("HB radio " . $hbRadioName . " disabled post-move")
     }
   }
 }
@@ -1109,9 +1109,9 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
         :log error ("HB wifi " . $rn . " post br check failed")
       }
     }
-    :if ([/interface wifi get $w running] != true) do={
+    :if ([/interface wifi get $w disabled] != false) do={
       :set hbME ($hbME + 1)
-      :log error ("HB wifi " . $rn . " not running post-move")
+      :log error ("HB wifi " . $rn . " disabled post-move")
     }
   }
 }`}
@@ -1443,24 +1443,24 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
   :local hbFU [/ip hotspot user find where profile="hotbando-free"]
   :local hbFM false
   :if ([/ip hotspot user profile get $hbFP rate-limit] != "3M/3M 512K/512K 2000/2000") do={ :set hbFM true }
-  :if ([/ip hotspot user profile get $hbFP idle-timeout] != "30m") do={ :set hbFM true }
-  :if ([/ip hotspot user profile get $hbFP session-timeout] != "2h") do={ :set hbFM true }
+  :if ([:totime [/ip hotspot user profile get $hbFP idle-timeout]] != [:totime "30m"]) do={ :set hbFM true }
+  :if ([:totime [/ip hotspot user profile get $hbFP session-timeout]] != [:totime "2h"]) do={ :set hbFM true }
   :if ($hbFM = true and [:len $hbFU] > 0) do={ :error "hotbando-free conflicts while assigned to users; left unchanged" }
 }
 :if ([:len $hbPP] = 1) do={
   :local hbPU [/ip hotspot user find where profile="hotbando-paid"]
   :local hbPM false
   :if ([/ip hotspot user profile get $hbPP rate-limit] != "12M/12M 1M/1M 5000/5000") do={ :set hbPM true }
-  :if ([/ip hotspot user profile get $hbPP idle-timeout] != "1h") do={ :set hbPM true }
-  :if ([/ip hotspot user profile get $hbPP session-timeout] != "24h") do={ :set hbPM true }
+  :if ([:totime [/ip hotspot user profile get $hbPP idle-timeout]] != [:totime "1h"]) do={ :set hbPM true }
+  :if ([:totime [/ip hotspot user profile get $hbPP session-timeout]] != [:totime "24h"]) do={ :set hbPM true }
   :if ($hbPM = true and [:len $hbPU] > 0) do={ :error "hotbando-paid conflicts while assigned to users; left unchanged" }
 }
 :if ([:len $hbVP] = 1) do={
   :local hbVU [/ip hotspot user find where profile="hotbando-vip"]
   :local hbVM false
   :if ([/ip hotspot user profile get $hbVP rate-limit] != "50M/50M 5M/5M 10000/10000") do={ :set hbVM true }
-  :if ([/ip hotspot user profile get $hbVP idle-timeout] != "2h") do={ :set hbVM true }
-  :if ([/ip hotspot user profile get $hbVP session-timeout] != "168h") do={ :set hbVM true }
+  :if ([:totime [/ip hotspot user profile get $hbVP idle-timeout]] != [:totime "2h"]) do={ :set hbVM true }
+  :if ([:totime [/ip hotspot user profile get $hbVP session-timeout]] != [:totime "168h"]) do={ :set hbVM true }
   :if ($hbVM = true and [:len $hbVU] > 0) do={ :error "hotbando-vip conflicts while assigned to users; left unchanged" }
 }
 :local hbEHA [/ip address find where comment="HotBando hotspot gateway"]

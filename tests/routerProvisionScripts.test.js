@@ -528,6 +528,9 @@ describe('generateProvisionScript secret handling', () => {
         expect(rb2011Script).not.toContain('configuration.ssid=');
         expect(rb2011Script).toContain('/ip hotspot profile add name="hotbando-profile"');
         expect(rb2011Script).not.toMatch(/\/ip hotspot profile (?:add|set)[^\n]*\bcomment=/);
+        expect(rb2011Script).toContain('/interface wireless get $w disabled');
+        expect(rb2011Script).not.toContain('/interface wireless get $w running');
+        expect(rb2011Script).toContain('[:totime [/ip hotspot user profile get $hbVP session-timeout]] != [:totime "168h"]');
         expect(rb2011Script).toContain('hotbando-profile exists without the matching HotBando server; left unchanged');
         expect(rb2011Script).not.toMatch(/\/ip hotspot (?:add|set)[^\n]*\bcomment=/);
         expect(rb2011Script).toContain('hotbando-server name exists with conflicting interface, pool, or profile; left unchanged');
