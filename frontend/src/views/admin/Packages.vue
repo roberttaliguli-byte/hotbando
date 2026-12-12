@@ -130,6 +130,17 @@
               <div class="flex items-center justify-between text-sm"><span style="color: #9ca3af">Total Value</span><span class="font-bold" style="color: #FF7A30">TSh {{ formatMoney(totalGenValue) }}</span></div>
             </div>
             <button @click="generateVouchers()" :disabled="!canGenerate || generating" class="btn btn-primary w-full"><i class="fas mr-1" :class="generating ? 'fa-spinner fa-spin' : 'fa-cog'"></i>{{ generating ? 'Generating...' : 'Generate Vouchers' }}</button>
+            <div v-if="lastGeneratedBatch" class="p-4 rounded-xl space-y-3" style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.25)">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <p class="text-sm font-semibold text-white">{{ lastGeneratedBatch.batchName }} ready</p>
+                  <p class="text-xs" style="color: #9ca3af">{{ lastGeneratedBatch.count }} vouchers &middot; TSh {{ formatMoney(lastGeneratedBatch.totalValue) }}</p>
+                </div>
+                <button @click="downloadBatchPdf({ id: lastGeneratedBatch.batchId, batch_name: lastGeneratedBatch.batchName })" :disabled="downloadingBatchId === lastGeneratedBatch.batchId" class="btn btn-primary btn-sm">
+                  <i class="fas mr-1" :class="downloadingBatchId === lastGeneratedBatch.batchId ? 'fa-spinner fa-spin' : 'fa-file-pdf'"></i>Download PDF
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="section-card">
@@ -137,7 +148,15 @@
           <div class="section-body">
             <div v-if="batches.length" class="space-y-3">
               <div v-for="b in batches" :key="b.id" class="p-4 rounded-xl cursor-pointer hover:border-[#2a2a3a]" style="background: #0a0a0f; border: 1px solid var(--border)" @click="viewBatch(b)">
-                <div class="flex items-center justify-between mb-2"><span class="font-medium text-white text-sm">{{ b.batch_name }}</span><span class="text-xs" style="color: #6b7280">{{ formatDate(b.created_at) }}</span></div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="font-medium text-white text-sm">{{ b.batch_name }}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs" style="color: #6b7280">{{ formatDate(b.created_at) }}</span>
+                    <button type="button" @click.stop="downloadBatchPdf(b)" :disabled="downloadingBatchId === b.id" class="text-xs px-2.5 py-1 rounded-lg font-medium" style="background: rgba(255,122,48,0.12); color: #FF7A30; border: 1px solid rgba(255,122,48,0.25)">
+                      <i class="fas mr-1" :class="downloadingBatchId === b.id ? 'fa-spinner fa-spin' : 'fa-file-pdf'"></i>PDF
+                    </button>
+                  </div>
+                </div>
                 <div class="flex items-center justify-between text-xs"><span style="color: #6b7280">Issued to: <span class="text-white">{{ b.issued_to || 'N/A' }}</span></span><span style="color: #6b7280">by <span class="text-white">{{ b.created_by_name || 'Admin' }}</span></span></div>
                 <div class="flex items-center gap-4 mt-2">
                   <span class="text-xs"><span class="text-white font-medium">{{ b.voucher_count || b.total_vouchers }}</span> <span style="color: #6b7280">vouchers</span></span>
@@ -220,9 +239,14 @@
     <!-- ===================== BATCH DETAIL MODAL ===================== -->
     <div v-if="batchDetail" class="fixed inset-0 flex items-center justify-center z-50 p-4" style="background: rgba(0,0,0,0.7)" @click.self="batchDetail = null">
       <div class="section-card w-full max-w-3xl max-h-[85vh] overflow-y-auto">
-        <div class="p-5 flex items-center justify-between" style="border-bottom: 1px solid var(--border)">
+        <div class="p-5 flex items-center justify-between gap-3" style="border-bottom: 1px solid var(--border)">
           <div><h3 class="text-lg font-bold text-white">{{ batchDetail.batch_name }}</h3><p class="text-xs" style="color: #6b7280">Issued to: {{ batchDetail.issued_to || 'N/A' }}</p></div>
-          <button @click="batchDetail = null" class="p-2 rounded-lg" style="color: #6b7280"><i class="fas fa-times text-lg hover:text-white"></i></button>
+          <div class="flex items-center gap-2">
+            <button @click="downloadBatchPdf(batchDetail)" :disabled="downloadingBatchId === batchDetail.id" class="btn btn-primary btn-sm">
+              <i class="fas mr-1" :class="downloadingBatchId === batchDetail.id ? 'fa-spinner fa-spin' : 'fa-file-pdf'"></i>Download PDF
+            </button>
+            <button @click="batchDetail = null" class="p-2 rounded-lg" style="color: #6b7280"><i class="fas fa-times text-lg hover:text-white"></i></button>
+          </div>
         </div>
         <div class="p-5">
           <div v-if="batchVouchers.length" class="overflow-x-auto">
@@ -283,7 +307,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { adminGet, adminPost, adminPut, adminDelete } from '../../api/client'
+import api, { adminGet, adminPost, adminPut, adminDelete } from '../../api/client'
 
 const activeTab = ref('packages')
 const tabs = [
@@ -310,6 +334,8 @@ const showPkgForm = ref(false)
 const editingPkg = ref(null)
 const saving = ref(false)
 const generating = ref(false)
+const downloadingBatchId = ref(null)
+const lastGeneratedBatch = ref(null)
 const toast = ref(null)
 
 const genForm = ref({ issuedTo: '', vouchers: {} })
@@ -415,14 +441,48 @@ async function generateVouchers() {
     for (const [pkgId, count] of Object.entries(genForm.value.vouchers)) {
       if (parseInt(count) > 0) vouchers[pkgId] = parseInt(count)
     }
-    await adminPost('/generate-voucher', { issuedto: genForm.value.issuedTo, vouchers })
-    showToast('Vouchers generated successfully!')
+    const res = await adminPost('/generate-voucher', { issuedto: genForm.value.issuedTo, vouchers })
+    if (!res?.count) {
+      showToast(res?.message || 'No vouchers were generated', 'error')
+      generating.value = false
+      return
+    }
+    lastGeneratedBatch.value = {
+      batchId: res.batchId,
+      batchName: res.batchName,
+      count: res.count,
+      totalValue: res.totalValue
+    }
+    showToast(res.message || 'Vouchers generated successfully!')
     genForm.value = { issuedTo: '', vouchers: {} }
     await Promise.all([loadBatches(), loadStats()])
+    await downloadBatchPdf({ id: res.batchId, batch_name: res.batchName })
   } catch (e) {
     showToast(e.response?.data?.message || 'Failed to generate vouchers', 'error')
   }
   generating.value = false
+}
+
+async function downloadBatchPdf(b) {
+  if (!b?.id) return
+  downloadingBatchId.value = b.id
+  try {
+    const resp = await api.get('/admin/vouchers/batch/' + b.id + '/pdf', { responseType: 'blob' })
+    const blob = new Blob([resp.data], { type: 'application/pdf' })
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    const safeName = String(b.batch_name || `batch-${b.id}`).replace(/[^a-zA-Z0-9_-]/g, '-')
+    link.download = `hotbando-${safeName}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000)
+  } catch (e) {
+    showToast(e.response?.data?.message || 'Failed to download voucher PDF', 'error')
+  } finally {
+    downloadingBatchId.value = null
+  }
 }
 
 async function viewBatch(b) {

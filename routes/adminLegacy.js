@@ -392,6 +392,7 @@ router.post('/reboot-router/:routerID', adminController.rebootRouter);
 router.post('/generate-voucher', adminController.generateVoucher);
 router.get('/batches', adminController.getBatches);
 router.get('/vouchers/batch/:batchId', adminController.getVouchersByBatch);
+router.get('/vouchers/batch/:batchId/pdf', adminController.downloadBatchPdf);
 router.get('/voucher-report', adminController.getVoucherReport);
 router.get('/sales-summary', adminController.getSalesSummary);
 router.get('/voucher-stats', adminController.getVoucherStats);

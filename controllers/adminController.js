@@ -1,11 +1,13 @@
 // controllers/adminController.js - KAMILI 100% - IMEBORESHEWA - KILA KITU KIPO
 const db = require('../config/database');
+const crypto = require('crypto');
 const mikrotikService = require('../utils/mikrotik');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const { hasHotspotSessions, routerCustomerCountSql } = require('../utils/hotspotSessionsSupport');
 const { getMp4DurationSeconds } = require('../utils/mediaDuration');
+const { generateVoucherBatchPdf } = require('../utils/voucherPdf');
 
 function stripRouterSecrets(router) {
   if (!router) return router;
@@ -366,25 +368,44 @@ class AdminController {
 
   // ==================== VOUCHER METHODS ====================
   async generateVoucher(req, res) {
+    let conn = null;
     try {
       const { issuedto, vouchers } = req.body;
       console.log('Voucher generation request:', { issuedto, vouchers });
 
-      if (!issuedto || !issuedto.trim()) {
+      if (!issuedto || !String(issuedto).trim()) {
         return res.status(400).json({ success: false, message: 'Tafadhali ingiza jina la mtoa huduma' });
       }
-      if (!vouchers || Object.keys(vouchers).length === 0) {
+      if (!vouchers || typeof vouchers !== 'object' || Object.keys(vouchers).length === 0) {
         return res.status(400).json({ success: false, message: 'Tafadhali chagua angalau kifurushi kimoja' });
       }
 
+      const [dbPackages] = await db.execute(
+        'SELECT id, name, price, duration_hours, is_active FROM packages'
+      );
+      const packageByKey = new Map();
+      for (const pkg of dbPackages || []) {
+        packageByKey.set(String(pkg.id), pkg);
+        if (pkg.name) packageByKey.set(String(pkg.name).trim().toUpperCase(), pkg);
+      }
+
+      const requestedItems = [];
       let totalVouchersRequested = 0;
-      for (const [pkg, count] of Object.entries(vouchers)) {
-        const quantity = parseInt(count);
-        if (isNaN(quantity) || quantity < 0) {
-          return res.status(400).json({ success: false, message: `Idadi ya ${pkg} si sahihi` });
+      for (const [rawKey, count] of Object.entries(vouchers)) {
+        const quantity = parseInt(count, 10);
+        if (Number.isNaN(quantity) || quantity < 0) {
+          return res.status(400).json({ success: false, message: `Idadi ya ${rawKey} si sahihi` });
         }
+        if (quantity === 0) continue;
+        const matchedPkg = packageByKey.get(String(rawKey).trim()) ||
+          packageByKey.get(String(rawKey).trim().toUpperCase());
+        if (!matchedPkg) {
+          return res.status(400).json({ success: false, message: `Kifurushi "${rawKey}" hakipatikani kwenye mfumo` });
+        }
+        requestedItems.push({ pkg: matchedPkg, quantity });
         totalVouchersRequested += quantity;
       }
+
       if (totalVouchersRequested === 0) {
         return res.status(400).json({ success: false, message: 'Tafadhali ingiza idadi ya vouchers' });
       }
@@ -392,85 +413,103 @@ class AdminController {
         return res.status(400).json({ success: false, message: 'Idadi ya jumla ya vouchers haizidi 50,000 kwa mara moja' });
       }
 
-      const [batches] = await db.execute('SELECT MAX(id) as maxId FROM voucher_batches');
-      const nextBatchNumber = (batches[0].maxId || 0) + 1;
+      const executor = typeof db.getConnection === 'function' ? await db.getConnection() : db;
+      if (executor !== db) {
+        conn = executor;
+        if (typeof conn.beginTransaction === 'function') await conn.beginTransaction();
+      }
+
+      const [batches] = await executor.execute('SELECT MAX(id) as maxId FROM voucher_batches');
+      const nextBatchNumber = Number(batches[0]?.maxId || 0) + 1;
       const batchName = `BATCH-${new Date().toLocaleString('en-US', { month: 'short' }).toUpperCase()}-${nextBatchNumber.toString().padStart(3, '0')}`;
 
-      const packageValues = {
-        'MASAA 6': { id: 1, price: 500 },
-        'MASAA 24': { id: 2, price: 1000 },
-        'WIKI 1': { id: 3, price: 6000 },
-        'MWEZI 1': { id: 4, price: 40000 },
-      };
-
-      const [batchResult] = await db.execute(
+      const [batchResult] = await executor.execute(
         'INSERT INTO voucher_batches (batch_name, issued_to, total_vouchers, total_value, created_by) VALUES (?, ?, ?, ?, ?)',
-        [batchName, issuedto.trim(), 0, 0, req.session.admin_user?.id || 3]
+        [batchName, String(issuedto).trim(), 0, 0, req.session?.admin_user?.id || 3]
       );
       const batchId = batchResult.insertId;
 
       const allVouchers = [];
+      const generatedCodes = new Set();
       let totalVouchersGenerated = 0;
       let totalValue = 0;
 
-      for (const [pkg, count] of Object.entries(vouchers)) {
-        const quantity = parseInt(count);
-        if (quantity === 0 || !packageValues[pkg]) continue;
-        console.log(`Generating ${quantity} vouchers for ${pkg}`);
+      for (const { pkg, quantity } of requestedItems) {
+        const unitPrice = Number(pkg.price || 0);
+        const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
         for (let i = 0; i < quantity; i++) {
-          const code = await adminController.generateUniqueVoucher();
-          const packageInfo = packageValues[pkg];
-          const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+          let code = await adminController.generateUniqueVoucher(executor, generatedCodes);
+          generatedCodes.add(code);
           allVouchers.push([
             code,
-            packageInfo.id,
-            packageInfo.price,
+            pkg.id,
+            unitPrice,
             0, null, null,
             batchId,
             expiresAt
           ]);
           totalVouchersGenerated++;
-          totalValue += packageInfo.price;
+          totalValue += unitPrice;
         }
       }
 
-      if (allVouchers.length > 0) {
-        const placeholders = allVouchers.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(',');
-        const values = allVouchers.flat();
-        await db.execute(
+      const chunkSize = 500;
+      for (let offset = 0; offset < allVouchers.length; offset += chunkSize) {
+        const chunk = allVouchers.slice(offset, offset + chunkSize);
+        const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(',');
+        await executor.execute(
           `INSERT INTO vouchers (voucher_code, package_id, price, is_used, used_at, used_by, batch_id, expires_at) VALUES ${placeholders}`,
-          values
-        );
-        await db.execute(
-          'UPDATE voucher_batches SET total_vouchers = ?, total_value = ? WHERE id = ?',
-          [totalVouchersGenerated, totalValue, batchId]
+          chunk.flat()
         );
       }
+
+      await executor.execute(
+        'UPDATE voucher_batches SET total_vouchers = ?, total_value = ? WHERE id = ?',
+        [totalVouchersGenerated, totalValue, batchId]
+      );
+
+      if (conn && typeof conn.commit === 'function') await conn.commit();
 
       console.log(`Vouchers zimeundwa kikamilifu: ${totalVouchersGenerated} vouchers, Jumla: TSH ${totalValue.toLocaleString()}`);
       return res.json({
         success: true,
         message: `Vouchers ${totalVouchersGenerated.toLocaleString()} zimeundwa kikamilifu!`,
-        batchId, count: totalVouchersGenerated, totalValue, batchName
+        batchId,
+        count: totalVouchersGenerated,
+        totalValue,
+        batchName,
+        pdfUrl: `/api/admin/vouchers/batch/${batchId}/pdf`
       });
     } catch (error) {
+      if (conn && typeof conn.rollback === 'function') {
+        try { await conn.rollback(); } catch (_) {}
+      }
       console.error('Hitilafu katika kuunda vouchers:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kuunda vouchers', error: error.message });
+    } finally {
+      if (conn && typeof conn.release === 'function') {
+        try { conn.release(); } catch (_) {}
+      }
     }
   }
 
-  async generateUniqueVoucher() {
+  async generateUniqueVoucher(executor = db, reservedCodes = null) {
     let code;
     let exists = true;
     let attempts = 0;
-    while (exists && attempts < 10) {
-      code = 'HOT' + Math.floor(100000 + Math.random() * 900000).toString();
-      const [vouchers] = await db.execute('SELECT id FROM vouchers WHERE voucher_code = ?', [code]);
+    while (exists && attempts < 12) {
+      const num = crypto.randomInt(100000, 999999);
+      code = `HOT${num}`;
+      if (reservedCodes && reservedCodes.has(code)) {
+        attempts++;
+        continue;
+      }
+      const [vouchers] = await executor.execute('SELECT id FROM vouchers WHERE voucher_code = ?', [code]);
       exists = vouchers.length > 0;
       attempts++;
     }
     if (exists) {
-      code = 'HOT' + Date.now().toString().slice(-8);
+      code = `HOT${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     }
     return code;
   }
@@ -545,6 +584,38 @@ class AdminController {
     } catch (error) {
       console.error('Hitilafu katika kupata vouchers za batch:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kupata vouchers', error: error.message });
+    }
+  }
+
+  async downloadBatchPdf(req, res) {
+    try {
+      const { batchId } = req.params;
+      const [batchInfo] = await db.execute(
+        'SELECT id, batch_name, issued_to, total_vouchers, total_value, created_at FROM voucher_batches WHERE id = ?',
+        [batchId]
+      );
+      if (!batchInfo || batchInfo.length === 0) {
+        return res.status(404).json({ success: false, message: 'Batch haijapatikana' });
+      }
+      const [vouchers] = await db.execute(`
+        SELECT v.voucher_code, v.price, v.is_used, v.expires_at,
+               p.name AS package_name, p.duration_hours
+        FROM vouchers v
+        LEFT JOIN packages p ON v.package_id = p.id
+        WHERE v.batch_id = ?
+        ORDER BY v.id ASC
+      `, [batchId]);
+
+      const batch = batchInfo[0];
+      const pdfBuffer = generateVoucherBatchPdf({ batchInfo: batch, vouchers });
+      const safeName = String(batch.batch_name || `batch-${batchId}`).replace(/[^a-zA-Z0-9_-]/g, '-');
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', `attachment; filename="hotbando-${safeName}.pdf"`);
+      res.set('Cache-Control', 'no-store');
+      return res.status(200).send(pdfBuffer);
+    } catch (error) {
+      console.error('Hitilafu katika kuunda PDF ya vouchers:', error);
+      return res.status(500).json({ success: false, message: 'Imeshindikana kuunda PDF ya vouchers', error: error.message });
     }
   }
 

@@ -459,14 +459,24 @@ async function copyVoucher() {
 }
 
 async function redeemVoucher() {
-  if (!voucherCode.value) return
+  const cleanCode = String(voucherCode.value || '').trim().toUpperCase()
+  if (!cleanCode) return
+  voucherMsg.value = ''
+  voucherError.value = false
   try {
-    const r = await hotspotPost('/voucher', { voucher_code: voucherCode.value }, { timeout: 8000 })
-    voucherMsg.value = r?.message || 'Voucher redeemed!'
-    voucherError.value = !(r?.success === 'success' || r?.success === true)
-    if (!voucherError.value) voucherCode.value = ''
+    const r = await hotspotPost('/voucher', { voucher_code: cleanCode }, { timeout: 10000 })
+    const ok = r?.success === 'success' || r?.success === true
+    voucherMsg.value = r?.message || (ok ? 'Voucher imefanikiwa!' : 'Voucher sio sahihi.')
+    voucherError.value = !ok
+    if (ok) {
+      voucherCode.value = ''
+      await store.refreshUser().catch(() => null)
+      if (r?.routerConnected) {
+        setTimeout(() => router.push('/hotspot/dashboard'), 1200)
+      }
+    }
   } catch (e) {
-    voucherMsg.value = e.response?.data?.error || 'Invalid voucher'
+    voucherMsg.value = e.response?.data?.message || e.response?.data?.error || 'Voucher sio sahihi au imekwisha muda wake.'
     voucherError.value = true
   }
 }

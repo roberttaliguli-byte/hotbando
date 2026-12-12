@@ -210,7 +210,7 @@ function sendNotification(title, body) {
   }
 }
 
-async function loadData({ background = false, retriesRemaining = 2 } = {}) {
+async function loadData({ background = false, retriesRemaining = 1 } = {}) {
   if (loadPromise) return loadPromise
   const isInitialBlockingLoad = !hasLoaded.value && !background
   if (isInitialBlockingLoad) {
@@ -221,9 +221,13 @@ async function loadData({ background = false, retriesRemaining = 2 } = {}) {
     try {
       const r = await hotspotGet('/dashboard', {
         params: { t: Date.now() },
-        timeout: 8000
+        timeout: 5000
       })
-      if (r.redirect) { router.push('/hotspot/login'); return }
+      if (r.redirect) {
+        loading.value = false
+        router.push('/hotspot/login')
+        return
+      }
       user.value = r.user || null
       if (r.user) {
         store.user = { ...store.user, ...r.user, mac_address: r.mac_address || r.user.mac_address || store.user?.mac_address, last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id }
@@ -236,15 +240,16 @@ async function loadData({ background = false, retriesRemaining = 2 } = {}) {
       adsWatchedToday.value = r.adsWatchedToday || 0
       hasLoaded.value = true
       loadError.value = null
-      // Wi-Fi association and an active package do not prove a MikroTik login.
-      // The active-session endpoint is the source of truth for this indicator.
-      await Promise.allSettled([
+      loading.value = false
+      checkAlert()
+      // Never block initial dashboard rendering on RouterOS WireGuard API or inbox calls.
+      void Promise.allSettled([
         refreshConnectionStatus({ background: true }),
         loadNotifications()
-      ])
-      checkAlert()
+      ]).then(() => checkAlert())
     } catch (e) {
       if (e.response?.status === 401) {
+        loading.value = false
         loadError.value = 'Muda wa kuingia umemalizika. Tafadhali ingia tena.'
         setTimeout(() => router.push('/hotspot/login'), 1500)
         return
@@ -253,10 +258,9 @@ async function loadData({ background = false, retriesRemaining = 2 } = {}) {
       if (hasLoaded.value || background) return
 
       const status = e.response?.status
-      const isTransient = !e.response || e.code === 'ECONNABORTED' || status === 403 || status === 502 || status === 503 || status === 504
+      const isTransient = !e.response || e.code === 'ECONNABORTED' || status === 502 || status === 503 || status === 504
       if (isTransient && retriesRemaining > 0) {
-        const delayMs = retriesRemaining === 2 ? 500 : 1000
-        await new Promise((resolve) => setTimeout(resolve, delayMs))
+        await new Promise((resolve) => setTimeout(resolve, 300))
         loadPromise = null
         return loadData({ background: false, retriesRemaining: retriesRemaining - 1 })
       }
@@ -274,15 +278,15 @@ async function loadData({ background = false, retriesRemaining = 2 } = {}) {
       } else {
         loadError.value = `Imeshindikana kupakia taarifa (${status || 'unknown'}). Tafadhali jaribu tena.`
       }
+      loading.value = false
     } finally {
-      if (isInitialBlockingLoad && !loadPromise) loading.value = false
       loadPromise = null
     }
   })()
   try {
     return await loadPromise
   } finally {
-    if (!hasLoaded.value && !background) loading.value = false
+    if (isInitialBlockingLoad && !loadPromise) loading.value = false
   }
 }
 

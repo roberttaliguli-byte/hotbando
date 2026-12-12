@@ -1530,7 +1530,7 @@ const hotspotController = {
     async voucher(req, res) {
         try {
             const { voucher_code, voucher } = req.body;
-            const voucherCode = voucher_code || voucher;
+            const voucherCode = String(voucher_code || voucher || '').trim().toUpperCase();
             const user = req.session.hotbando_user;
             
             if (!user) {
@@ -1544,7 +1544,7 @@ const hotspotController = {
             const now = new Date();
             
             const [vouchers] = await db.execute(
-                'SELECT v.*, p.duration_hours, p.name AS package_name, p.data_limit_mb FROM vouchers v JOIN packages p ON v.package_id = p.id WHERE v.voucher_code = ? AND v.is_used = 0 AND v.expires_at > NOW()',
+                'SELECT v.*, p.duration_hours, p.name AS package_name, p.data_limit_mb FROM vouchers v JOIN packages p ON v.package_id = p.id WHERE v.voucher_code = ? AND v.is_used = 0 AND (v.expires_at IS NULL OR v.expires_at > NOW())',
                 [voucherCode]
             );
             
