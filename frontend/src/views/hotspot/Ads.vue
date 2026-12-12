@@ -10,41 +10,68 @@
       <span class="w-8"></span>
     </div>
 
-    <!-- Video player view -->
-    <div v-if="selectedAd">
-      <div class="mx-4 rounded-2xl overflow-hidden bg-black aspect-video flex items-center justify-center">
-        <video v-if="selectedAd.video_url" :src="selectedAd.video_url" controls autoplay class="w-full h-full" @ended="completeAd" ref="videoRef"></video>
+    <!-- Video player view (tall mobile-first Reels layout with bottom overlay caption) -->
+    <div v-if="selectedAd" class="px-2 sm:px-4">
+      <div class="mx-auto max-w-md relative rounded-2xl overflow-hidden bg-black border border-[#1e1e2a] shadow-2xl h-[70vh] min-h-[420px] max-h-[760px] flex items-center justify-center">
+        <video
+          v-if="selectedAd.video_url"
+          :src="selectedAd.video_url"
+          autoplay
+          playsinline
+          controls
+          controlsList="nodownload"
+          class="w-full h-full object-contain bg-black"
+          @loadedmetadata="onLoadedMetadata"
+          @timeupdate="onTimeUpdate"
+          @ended="completeAd"
+          ref="videoRef"
+        ></video>
         <img v-else-if="selectedAd.image_url && !selectedAd._imageFailed" :src="selectedAd.image_url" class="w-full h-full object-cover" @error="selectedAd._imageFailed = true">
         <div v-else class="w-full h-full flex flex-col items-center justify-center text-white/50">
           <i class="fa-solid fa-play text-4xl mb-2"></i>
           <p class="text-sm">{{ selectedAd.title }}</p>
         </div>
+
+        <!-- Top floating sponsor & watch progress pills -->
+        <div class="pointer-events-none absolute inset-x-0 top-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="bg-[#FF7A30] text-white text-[10px] font-bold px-2 py-0.5 rounded-full tracking-wide">SPONSORED</span>
+            <span class="text-xs font-semibold text-white/90 truncate drop-shadow">{{ selectedAd.sponsor_name || 'HotBando Ads' }}</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <span v-if="effectiveDisplayDuration > 0" class="bg-black/65 backdrop-blur-sm border border-white/15 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full tabular-nums">
+              {{ watchedDisplaySeconds }}s / {{ effectiveDisplayDuration }}s
+            </span>
+            <span class="bg-[#FF7A30]/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">
+              +{{ rewardMB }} MB
+            </span>
+          </div>
+        </div>
+
+        <!-- Bottom overlay caption (sits safely above native video controls on video ads) -->
+        <div
+          class="pointer-events-none absolute inset-x-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pt-12"
+          :class="selectedAd.video_url ? 'bottom-12 pb-3' : 'bottom-0 pb-4'"
+        >
+          <p class="text-base font-bold text-white leading-snug drop-shadow">{{ selectedAd.title }}</p>
+          <p v-if="selectedAd.description" class="text-xs text-white/80 mt-1 line-clamp-2 drop-shadow">{{ selectedAd.description }}</p>
+          <div class="flex items-center justify-between gap-2 mt-2 text-[11px] text-white/70">
+            <span>Reward: <b class="text-white">+{{ rewardMB }} MB</b> · {{ effectiveDisplayDuration }}s</span>
+            <span>{{ selectedAd.views_count || 0 }} views · {{ adsRemaining }} left</span>
+          </div>
+        </div>
       </div>
 
-      <div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
-        <p class="text-base font-bold text-white">{{ selectedAd.title }}</p>
-
-        <div class="flex items-center gap-3 mt-3">
-          <div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-bullhorn"></i></div>
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-white">HotBando Ads</p>
-            <div class="flex items-center gap-1.5">
-              <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[10px] font-semibold px-1.5 py-0.5 rounded">SPONSORED</span>
-              <span class="text-xs text-white/50">Earn {{ rewardMB }} MB free</span>
-            </div>
-          </div>
-          <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full flex-shrink-0"><i class="fa-solid fa-database"></i> +{{ rewardMB }} MB</span>
-        </div>
-
-        <div class="mt-3 pt-3 border-t border-[#1e1e2a]">
-          <p class="text-sm text-white/60">{{ selectedAd.description }}</p>
-          <p class="text-xs text-white/50 mt-2">Reward: {{ rewardMB }} MB free data · Duration: {{ selectedAd.duration }}s · {{ selectedAd.views_count || 0 }} views · {{ adsRemaining }} left</p>
-        </div>
+      <p v-if="message" class="text-sm mt-3 mx-auto max-w-md p-3 rounded-xl" :class="messageError ? 'bg-red-500/10 text-red-400 border border-red-500/30' : 'bg-green-500/10 text-green-400 border border-green-500/30'">
+        {{ message }}
+      </p>
+      <div v-if="!messageError && message" class="mx-auto max-w-md mt-2">
+        <button class="ig-btn ig-btn-primary w-full text-sm py-2.5" @click="router.push('/hotspot/dashboard')">Rudi Dashboard</button>
       </div>
 
       <!-- Recommended videos -->
-      <p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">Recommended</p>
-      <div class="px-4 space-y-3">
+      <p v-if="recommendedAds.length" class="pt-5 pb-2 text-sm font-semibold text-white max-w-md mx-auto">Recommended</p>
+      <div v-if="recommendedAds.length" class="space-y-3 max-w-md mx-auto">
         <div v-for="ad in recommendedAds" :key="ad.id" class="bg-[#111118] border border-[#1e1e2a] rounded-2xl p-3 flex gap-3" @click="playAd(ad)">
           <div class="relative w-28 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-[#0d0d14]">
             <img v-if="ad.image_url && !ad._imageFailed" :src="ad.image_url" class="w-full h-full object-cover" loading="lazy" @error="ad._imageFailed = true">
@@ -107,7 +134,7 @@
       </div>
     </div>
 
-    <p v-if="message && selectedAd" class="text-sm mt-3 mx-4 p-3 rounded-xl" :class="messageError ? 'bg-red-500/10 text-red-400' : 'bg-green-500/10 text-green-400'">{{ message }}</p>
+    <p v-if="message && !selectedAd" class="text-sm mt-3 mx-4 p-3 rounded-xl" :class="messageError ? 'bg-red-500/10 text-red-400 border border-red-500/30' : 'bg-green-500/10 text-green-400 border border-green-500/30'">{{ message }}</p>
   </div>
 </template>
 
@@ -115,8 +142,10 @@
 import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { hotspotGet, hotspotPost } from '../../api/client'
+import { useHotspotStore } from '../../stores/hotspot'
 
 const router = useRouter()
+const store = useHotspotStore()
 const adsList = ref([])
 const selectedAd = ref(null)
 const videoRef = ref(null)
@@ -126,10 +155,19 @@ const message = ref('')
 const messageError = ref(false)
 const resetIn = ref(0)
 const timerText = ref('')
+const maxWatchedSeconds = ref(0)
+const metadataDuration = ref(0)
+const completing = ref(false)
 let imageTimer = null
 let tickTimer = null
 
 const rewardMB = computed(() => selectedAd.value ? (selectedAd.value.reward_bytes / 1048576).toFixed(1) : 0)
+const effectiveDisplayDuration = computed(() => {
+  const declared = Number(selectedAd.value?.duration || 0)
+  if (metadataDuration.value > 0 && declared > 0) return Math.min(declared, metadataDuration.value)
+  return metadataDuration.value || declared || 0
+})
+const watchedDisplaySeconds = computed(() => Math.min(effectiveDisplayDuration.value || maxWatchedSeconds.value, Math.floor(maxWatchedSeconds.value)))
 
 const recommendedAds = computed(() =>
   adsList.value.filter(ad => !selectedAd.value || ad.id !== selectedAd.value.id)
@@ -203,6 +241,9 @@ async function playAd(ad) {
   if (adsRemaining.value <= 0) return
   message.value = ''
   messageError.value = false
+  maxWatchedSeconds.value = 0
+  metadataDuration.value = 0
+  completing.value = false
   try {
     // Tell the server which ad is starting. complete-ad requires this
     // server-side start marker, otherwise the reward is rejected.
@@ -219,16 +260,40 @@ async function playAd(ad) {
   }
 }
 
-function backToList() {
+function onLoadedMetadata() {
+  const dur = Number(videoRef.value?.duration)
+  if (Number.isFinite(dur) && dur > 0) {
+    metadataDuration.value = Math.round(dur)
+  }
+}
+
+function onTimeUpdate() {
+  const cur = Number(videoRef.value?.currentTime)
+  if (Number.isFinite(cur) && cur > maxWatchedSeconds.value) {
+    maxWatchedSeconds.value = cur
+  }
+}
+
+function backToList(clearMessage = false) {
   if (imageTimer) clearTimeout(imageTimer)
   imageTimer = null
   selectedAd.value = null
+  maxWatchedSeconds.value = 0
+  metadataDuration.value = 0
+  if (clearMessage) {
+    message.value = ''
+    messageError.value = false
+  }
 }
 
 async function completeAd() {
-  if (!selectedAd.value) return
+  if (!selectedAd.value || completing.value) return
+  completing.value = true
   // Image ads complete via the timer, so there is no video currentTime.
-  const watched = videoRef.value?.currentTime || selectedAd.value.duration || 0
+  const current = Number(videoRef.value?.currentTime || 0)
+  const watched = selectedAd.value.video_url
+    ? Math.max(current, maxWatchedSeconds.value, metadataDuration.value || 0)
+    : (selectedAd.value.duration || 0)
   const adId = selectedAd.value.id
   try {
     const r = await hotspotPost('/complete-ad', { ad_id: adId, watched_duration: Math.round(watched) })
@@ -237,20 +302,23 @@ async function completeAd() {
       adsRemaining.value = r.adsRemaining || 0
       // fetchList() clears the message, so set the reward text after it.
       await fetchList()
+      await store.refreshUser().catch(() => null)
       message.value = r.message || `Umepata ${r.addedMB || 0} MB!`
       messageError.value = false
       if (imageTimer) clearTimeout(imageTimer)
-      // Keep the result on screen long enough to read the router warning.
-      setTimeout(backToList, r.pendingRouter ? 4000 : 1600)
+      // Keep the result on screen long enough to read the reward or router notice.
+      setTimeout(() => backToList(false), r.pendingRouter ? 4000 : 2200)
     } else {
       message.value = r.message || 'Imeshindikana kukamilisha tangazo.'
       messageError.value = true
-      setTimeout(backToList, 1200)
+      setTimeout(() => backToList(false), 1800)
     }
   } catch (e) {
     message.value = e.response?.data?.error || 'Imeshindikana kukamilisha tangazo.'
     messageError.value = true
-    setTimeout(backToList, 1200)
+    setTimeout(() => backToList(false), 1800)
+  } finally {
+    completing.value = false
   }
 }
 </script>

@@ -118,6 +118,7 @@ async function installFromPopup() {
 
 function closePopup() {
   showPopup.value = false
+  try { sessionStorage.setItem('hb_install_dismissed', '1') } catch {}
 }
 
 function onInstalled() {
@@ -132,15 +133,16 @@ onMounted(() => {
   isStandalone.value = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true
   isIos.value = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
   isAndroid.value = /android/i.test(window.navigator.userAgent)
-  portalAddress.value = window.location.host
+  portalAddress.value = isAndroid.value ? 'http://10.5.50.1' : window.location.host
 
   // Prompt may have been captured in index.html before Vue mounted.
   if (window.isSecureContext) {
     usePrompt(window.deferredPrompt)
   }
 
-  // Show popup every time for non-standalone users (including those who deleted from home screen)
-  if (!isStandalone.value) {
+  let alreadyDismissed = false
+  try { alreadyDismissed = sessionStorage.getItem('hb_install_dismissed') === '1' } catch {}
+  if (!isStandalone.value && !alreadyDismissed) {
     setTimeout(() => {
       showPopup.value = true
     }, 1500)

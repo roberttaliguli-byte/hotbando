@@ -6,6 +6,7 @@ const { adminAuth } = require('../middleware/authMiddleware');
 const db = require('../config/database');
 const { DURATION_OPTIONS, MAX_AD_SECONDS, UPLOAD_ROOT } = require('../utils/adPolicy');
 const { adUpload, ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES } = require('../utils/adUpload');
+const { getMp4DurationSeconds } = require('../utils/mediaDuration');
 
 router.use(adminAuth);
 
@@ -506,13 +507,15 @@ router.post('/ads', adUpload.single('media'), async (req, res) => {
     const url = `/uploads/ads/${file.filename}`;
     const videoUrl = mediaType === 'video' ? url : '';
     const imageUrl = mediaType === 'image' ? url : '';
+    const detectedDuration = mediaType === 'video' ? getMp4DurationSeconds(file.path) : null;
+    const storedDuration = detectedDuration && parsedDuration > detectedDuration ? detectedDuration : parsedDuration;
 
     const [result] = await db.execute(
       `INSERT INTO ads
         (title, description, image_url, video_url, duration, duration_options, reward_bytes, category_id,
          sponsor_id, approved, is_active, expires_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, DATE_ADD(NOW(), INTERVAL ? DAY), NOW())`,
-      [title, description || '', imageUrl, videoUrl, parsedDuration, duration_option, rewardBytes,
+      [title, description || '', imageUrl, videoUrl, storedDuration, duration_option, rewardBytes,
        category_id || null, sponsor_id || null, active, policy.days]
     );
     res.json({ success: true, id: result.insertId, message: 'Ad uploaded and published' });

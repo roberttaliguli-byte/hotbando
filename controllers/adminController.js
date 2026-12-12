@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const { hasHotspotSessions, routerCustomerCountSql } = require('../utils/hotspotSessionsSupport');
+const { getMp4DurationSeconds } = require('../utils/mediaDuration');
 
 function stripRouterSecrets(router) {
   if (!router) return router;
@@ -285,6 +286,11 @@ class AdminController {
       await videoFile.mv(uploadPath);
       const videoUrl = `/uploads/videos/${fileName}`;
       const rewardBytes = parseInt(reward_bytes) * 1024 * 1024;
+      const detectedDuration = getMp4DurationSeconds(uploadPath);
+      const requestedDuration = parseInt(duration, 10);
+      const resolvedDuration = detectedDuration && (!requestedDuration || requestedDuration > detectedDuration)
+        ? detectedDuration
+        : (requestedDuration || detectedDuration || 30);
 
       const [result] = await db.execute(
         `INSERT INTO ads
@@ -295,7 +301,7 @@ class AdminController {
           description,
           '/images/default-ad-thumbnail.jpg',
           videoUrl,
-          duration || 30,
+          resolvedDuration,
           rewardBytes || 10485760,
           sponsor_id,
           1,

@@ -7,6 +7,7 @@ const Campaign = require('../models/Campaign');
 const { LIVE_AD_SQL, MAX_DAILY_AD_REWARD_BYTES } = require('../utils/adPolicy');
 const { claimPendingGrants } = require('../utils/pendingGrants');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
+const { resolveEffectiveAdDuration } = require('../utils/mediaDuration');
 
 // Utility functions
 function normalizePhoneNumber(raw) {
@@ -643,6 +644,7 @@ const hotspotController = {
             const ad = ads[0];
             const rewardBytes = await resolveAdRewardBytes(ad);
             const rewardMB = Math.round(rewardBytes / (1024 * 1024));
+            const { effectiveDuration } = resolveEffectiveAdDuration(ad);
             
             // Server-side start tracking: record when this ad was served.
             // completeAd will verify enough wall-clock time has passed.
@@ -662,7 +664,7 @@ const hotspotController = {
                     description: ad.description,
                     image_url: ad.image_url,
                     video_url: ad.video_url,
-                    duration: ad.duration,
+                    duration: effectiveDuration,
                     reward_mb: rewardMB,
                     reward_bytes: rewardBytes,
                     is_video: !!ad.video_url
@@ -714,13 +716,14 @@ const hotspotController = {
                 success: true,
                 ads: ads.map(ad => {
                     const rewardBytes = Number(ad.reward_bytes) > 0 ? Number(ad.reward_bytes) : fallbackRewardBytes;
+                    const { effectiveDuration } = resolveEffectiveAdDuration(ad);
                     return {
                         id: ad.id,
                         title: ad.title,
                         description: ad.description,
                         image_url: ad.image_url,
                         video_url: ad.video_url,
-                        duration: ad.duration,
+                        duration: effectiveDuration,
                         reward_mb: Math.round(rewardBytes / (1024 * 1024)),
                         reward_bytes: rewardBytes,
                         is_video: !!ad.video_url,
@@ -786,6 +789,7 @@ const hotspotController = {
             
             const ad = ads[0];
             const rewardBytes = await resolveAdRewardBytes(ad);
+            const { effectiveDuration } = resolveEffectiveAdDuration(ad);
 
             const [earnedToday] = await db.execute(
                 'SELECT COALESCE(SUM(data_earned), 0) AS total FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
@@ -798,13 +802,14 @@ const hotspotController = {
                 });
             }
 
-            // Validate watched_duration: must watch at least 80% of ad duration
+            // Validate watched_duration against the effective duration (never higher
+            // than the actual local video file duration so a full watch passes).
             const [minPctSetting] = await db.execute(
                 'SELECT setting_value FROM system_settings WHERE setting_key = "min_ad_watch_percentage"'
             );
             const minWatchPct = minPctSetting.length > 0 ? parseInt(minPctSetting[0].setting_value) : 80;
-            const minRequiredDuration = Math.ceil((ad.duration * minWatchPct) / 100);
-            const actualDuration = parseInt(watched_duration) || 0;
+            const minRequiredDuration = Math.max(1, Math.ceil((effectiveDuration * minWatchPct) / 100));
+            const actualDuration = Math.round(Number(watched_duration) || 0);
 
             if (actualDuration < minRequiredDuration) {
                 return res.json({
@@ -920,7 +925,7 @@ const hotspotController = {
                 try {
                     await Campaign.recordAdCampaignCompletion(ad.campaign_id, user.id, {
                         watch_duration_seconds: actualDuration,
-                        completion_percentage: Math.min(100, Math.round((actualDuration / Math.max(1, ad.duration)) * 100)),
+                        completion_percentage: Math.min(100, Math.round((actualDuration / Math.max(1, effectiveDuration)) * 100)),
                         reward_bytes: rewardBytes,
                         ip_address: req.ip,
                         user_agent: req.headers['user-agent']

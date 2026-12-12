@@ -128,7 +128,8 @@ import InstallApp from '../../components/InstallApp.vue'
 const router = useRouter()
 const store = useHotspotStore()
 const user = ref(null)
-const loading = ref(false)
+const loading = ref(true)
+const hasLoaded = ref(false)
 const loadError = ref(null)
 const remainingTime = ref('—')
 const remainingSeconds = ref(0)
@@ -150,6 +151,7 @@ let connectedNotified = false
 let outOfBundleNotified = false
 let pollTimer = null
 let countdownTimer = null
+let loadPromise = null
 
 function checkAlert() {
   const hasBundle = remainingSeconds.value > 0
@@ -159,17 +161,13 @@ function checkAlert() {
     alertType.value = 'warn'
     if (!lowBundleNotified) {
       lowBundleNotified = true
-      sendNotification('HotBando', 'Bundle yako inaisha hivi karibuni. Nunua vocha au tazama matangazo.')
     }
   } else if (!hasBundle && !hasFree) {
     alertMsg.value = 'Huna data. Nunua kifurushi au tazama matangazo kupata internet bure.'
     alertType.value = 'danger'
     lowBundleNotified = false
     connectedNotified = false
-    if (!outOfBundleNotified) {
-      outOfBundleNotified = true
-      sendNotification('HotBando', alertMsg.value)
-    }
+    outOfBundleNotified = true
   } else {
     alertMsg.value = hasBundle
       ? connected.value
@@ -181,7 +179,6 @@ function checkAlert() {
     outOfBundleNotified = false
     if (connected.value && !connectedNotified) {
       connectedNotified = true
-      if (hasBundle) sendNotification('HotBando', `Umeunganishwa. Muda uliobaki: ${remainingTime.value}.`)
     }
   }
 }
@@ -211,61 +208,73 @@ function sendNotification(title, body) {
   }
 }
 
-async function loadData() {
-  loading.value = true
-  loadError.value = null
-  try {
-    const r = await hotspotGet('/dashboard', { 
-      params: { t: Date.now() },
-      timeout: 8000  // 8-second timeout to prevent hanging
-    })
-    if (r.redirect) { router.push('/hotspot/login'); return }
-    user.value = r.user || null
-    if (r.user) {
-      store.user = { ...store.user, ...r.user, mac_address: r.mac_address || r.user.mac_address || store.user?.mac_address, last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id }
-    }
-    remainingSeconds.value = Number(r.remainingSeconds) || 0
-    remainingTime.value = r.remainingTime || '—'
-    freeMB.value = r.freeMB ?? 0
-    paidMB.value = r.paidMB ?? '0.00'
-    adsRemaining.value = r.adsRemaining || 0
-    adsWatchedToday.value = r.adsWatchedToday || 0
-    // Wi-Fi association and an active package do not prove a MikroTik login.
-    // The active-session endpoint is the source of truth for this indicator.
-    await refreshConnectionStatus()
-    checkAlert()
-    loadNotifications()
-  } catch (e) {
-    if (e.response?.status === 401) {
-      // Session expired - redirect to login
-      loadError.value = 'Muda wa kulogeza umemalizika. Tafadhali ingia tena.'
-      setTimeout(() => router.push('/hotspot/login'), 2000)
-    } else if (e.response?.status === 403) {
-      // Not on WiFi
-      loadError.value = 'Tafadhali unganisha kwenye WiFi ya HotBando.'
-    } else if (e.response?.status === 503) {
-      // Service unavailable (router offline)
-      loadError.value = 'Router iko offline. Tafadhali jaribu baadaye.'
-      console.warn('Router offline:', e.response?.data)
-    } else if (e.response?.status === 500) {
-      // Server error
-      loadError.value = 'Tatizo la seva. Tafadhali jaribu tena.'
-      console.error('Dashboard server error:', e.response?.data)
-    } else if (e.code === 'ECONNABORTED' || e.message?.includes('timeout')) {
-      // Timeout error
-      loadError.value = 'Ombi linachukua muda mrefu. Hakikisha unganishwa kwenye WiFi.'
-    } else if (!e.response) {
-      // Network error (no response from server)
-      loadError.value = 'Tatizo la mtandao. Hakikisha WiFi imeunganishwa vizuri.'
-      console.error('Dashboard network error:', e.message || e)
-    } else {
-      // Unknown error
-      loadError.value = `Imeshindikana kupakia taarifa (${e.response?.status || 'unknown'}). Tafadhali jaribu tena.`
-      console.error('Dashboard load error:', e.message || e)
-    }
-  } finally {
-    loading.value = false
+async function loadData({ background = false, retryOnTransient = true } = {}) {
+  if (loadPromise) return loadPromise
+  const isInitialBlockingLoad = !hasLoaded.value && !background
+  if (isInitialBlockingLoad) {
+    loading.value = true
+    loadError.value = null
   }
+  loadPromise = (async () => {
+    try {
+      const r = await hotspotGet('/dashboard', {
+        params: { t: Date.now() },
+        timeout: 8000
+      })
+      if (r.redirect) { router.push('/hotspot/login'); return }
+      user.value = r.user || null
+      if (r.user) {
+        store.user = { ...store.user, ...r.user, mac_address: r.mac_address || r.user.mac_address || store.user?.mac_address, last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id }
+      }
+      remainingSeconds.value = Number(r.remainingSeconds) || 0
+      remainingTime.value = r.remainingTime || '—'
+      freeMB.value = r.freeMB ?? 0
+      paidMB.value = r.paidMB ?? '0.00'
+      adsRemaining.value = r.adsRemaining || 0
+      adsWatchedToday.value = r.adsWatchedToday || 0
+      hasLoaded.value = true
+      loadError.value = null
+      // Wi-Fi association and an active package do not prove a MikroTik login.
+      // The active-session endpoint is the source of truth for this indicator.
+      await refreshConnectionStatus({ background: true })
+      checkAlert()
+      loadNotifications()
+    } catch (e) {
+      if (e.response?.status === 401) {
+        loadError.value = 'Muda wa kuingia umemalizika. Tafadhali ingia tena.'
+        setTimeout(() => router.push('/hotspot/login'), 1500)
+        return
+      }
+      // Never wipe already-loaded dashboard data on transient background poll failures.
+      if (hasLoaded.value || background) return
+
+      const status = e.response?.status
+      const isTransient = !e.response || e.code === 'ECONNABORTED' || status === 502 || status === 503 || status === 504
+      if (isTransient && retryOnTransient) {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        loadPromise = null
+        return loadData({ background: false, retryOnTransient: false })
+      }
+
+      if (status === 403) {
+        loadError.value = 'Tafadhali unganisha kwenye WiFi ya HotBando.'
+      } else if (status === 503) {
+        loadError.value = 'Router iko offline. Tafadhali jaribu baadaye.'
+      } else if (status === 500) {
+        loadError.value = 'Tatizo la seva. Tafadhali jaribu tena.'
+      } else if (e.code === 'ECONNABORTED' || e.message?.includes('timeout')) {
+        loadError.value = 'Ombi linachukua muda mrefu. Hakikisha umeunganishwa kwenye WiFi.'
+      } else if (!e.response) {
+        loadError.value = 'Tatizo la mtandao. Hakikisha WiFi imeunganishwa vizuri.'
+      } else {
+        loadError.value = `Imeshindikana kupakia taarifa (${status || 'unknown'}). Tafadhali jaribu tena.`
+      }
+    } finally {
+      if (isInitialBlockingLoad) loading.value = false
+      loadPromise = null
+    }
+  })()
+  return loadPromise
 }
 
 function syncAppBadge() {
@@ -306,39 +315,38 @@ function normalizeMac(value) {
   return String(value || '').replace(/[^a-f\d]/gi, '').toLowerCase()
 }
 
-async function refreshConnectionStatus() {
-  connectionStatusKnown.value = false
+async function refreshConnectionStatus({ background = false } = {}) {
+  if (!background && !connectionStatusKnown.value) connectionStatusKnown.value = false
   try {
     const status = await hotspotGet('/device-status', { timeout: 8000 })
-    connectionStatusKnown.value = status.success === true
-    connected.value = status.success === true && status.isConnectedToRouter === true
+    if (status.success === true) {
+      connectionStatusKnown.value = true
+      connected.value = status.isConnectedToRouter === true
+    } else if (!background) {
+      connected.value = false
+    }
   } catch (e) {
-    connected.value = false
+    if (!background && !connectionStatusKnown.value) connected.value = false
   }
   checkAlert()
 }
 
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible' && hasLoaded.value) {
+    loadData({ background: true })
+  }
+}
+
 onMounted(async () => {
-  // CRITICAL: Check if user is authenticated BEFORE loading dashboard
-  // This prevents unauthorized access to dashboard
-  await store.init() // Make sure store is initialized first
-  
+  await store.init()
+
   if (!store.user || !store.user.id) {
-    // User not authenticated - MUST redirect to login
-    console.log('❌ No authenticated user found - redirecting to login')
-    loadError.value = 'Tafadhali ingia kwenye akaunti yako.'
-    // Give user a moment to see the message, then redirect
-    setTimeout(() => {
-      router.replace('/hotspot/login') // Use replace to prevent back button
-    }, 500)
+    loading.value = false
+    router.replace('/hotspot/login')
     return
   }
-  
-  // User is authenticated - proceed with loading
-  console.log('✅ User authenticated:', store.user.name)
-  
+
   await loadData()
-  await loadUsage()
   // Do NOT auto-connect on dashboard load: every Wi-Fi join opens the
   // captive portal and displays usage here so the OS captive sheet does not
   // close immediately, and internet starts only when the customer connects
@@ -349,19 +357,18 @@ onMounted(async () => {
     const hours = Math.floor((remainingSeconds.value % 86400) / 3600)
     const minutes = Math.floor((remainingSeconds.value % 3600) / 60)
     remainingTime.value = remainingSeconds.value <= 0 ? 'Hakuna muda uliobaki' : days ? `${days} siku ${hours} masaa` : hours ? `${hours} masaa ${minutes} dakika` : minutes ? `${minutes} dakika` : 'Chini ya dakika moja'
-    checkAlert()
+    if (hasLoaded.value) checkAlert()
   }, 1000)
-  pollTimer = setInterval(() => { loadData(); loadUsage(); }, 15000)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      loadData(); loadUsage();
-    }
-  })
+  pollTimer = setInterval(() => {
+    if (hasLoaded.value) loadData({ background: true })
+  }, 30000)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 })
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (countdownTimer) clearInterval(countdownTimer)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
 async function toggleConnection() {
@@ -384,10 +391,10 @@ async function toggleConnection() {
         await refreshConnectionStatus()
         if (!connected.value) {
           connMsg.value = 'Kifaa kimeidhinishwa na router; tunathibitisha kipindi cha HotSpot…'
-          setTimeout(() => { refreshConnectionStatus() }, 1500)
+          setTimeout(() => { refreshConnectionStatus({ background: true }) }, 1500)
         }
       }
-      loadData()
+      loadData({ background: true })
     }
   } catch (e) {
     connError.value = true

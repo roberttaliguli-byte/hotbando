@@ -65,6 +65,7 @@ async function refreshSessionQuietly() {
 
 function onVisibilityChange() {
   if (document.visibilityState !== 'visible' || !store.isLoggedIn) return
+  if (route.name === 'hotspot-dashboard') return
   if (visibilityTimer) clearTimeout(visibilityTimer)
   visibilityTimer = setTimeout(refreshSessionQuietly, 800)
 }

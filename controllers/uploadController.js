@@ -2,6 +2,7 @@
 const db = require('../config/database');
 const path = require('path');
 const fs = require('fs');
+const { getMp4DurationSeconds } = require('../utils/mediaDuration');
 
 class UploadController {
     async uploadVideo(req, res) {
@@ -61,6 +62,11 @@ class UploadController {
 
             // Tengeneza URL ya video
             const videoUrl = `/uploads/videos/${fileName}`;
+            const detectedDuration = getMp4DurationSeconds(uploadPath);
+            const requestedDuration = parseInt(duration, 10);
+            const resolvedDuration = detectedDuration && (!requestedDuration || requestedDuration > detectedDuration)
+                ? detectedDuration
+                : (requestedDuration || detectedDuration || 30);
 
             // Hifadhi rekodi kwenye database
             const [result] = await db.execute(
@@ -72,7 +78,7 @@ class UploadController {
                     description,
                     '/images/default-ad-thumbnail.jpg', // Thumbnail default
                     videoUrl,
-                    duration || 30,
+                    resolvedDuration,
                     reward_bytes || 10485760, // 10MB default
                     sponsor_id,
                     1, // Auto-approve for admin/sponsor
