@@ -899,7 +899,8 @@ describe('RB2011 blank-comment legacy poller upgrade', () => {
         expect(script).toContain(':if ([:len $hbExistingPoll] > 1) do={ :error "Multiple hotbando-poll schedulers exist" }');
         expect(script).toContain(':if ($hbPollComment != "HotBando poll v3") do={');
         expect(script).toContain(':if ($hbPollComment != "") do={ :error "Conflicting poll ownership comment" }');
-        expect(script).toContain(':if ($hbLegacyPollInterval != "2m" or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }');
+        expect(script).toContain(':local hbLegacyPollIntervalStr [:tostr $hbLegacyPollInterval]');
+        expect(script).toContain(':if (($hbLegacyPollIntervalStr != "00:02:00" and $hbLegacyPollIntervalStr != "2m") or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }');
         expect(script).toMatch(new RegExp(`:local hbLegacyIdentity .*${routerID}`));
         expect(script).toContain('https://example.test/api/zero-touch/provision/status');
         expect(script).toContain('https://example.test/api/zero-touch/provision');

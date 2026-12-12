@@ -1237,7 +1237,8 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
     :local hbLegacyPollInterval [/system scheduler get $hbExistingPoll interval]
     :local hbLegacyPollDisabled [/system scheduler get $hbExistingPoll disabled]
     :if ($hbPollComment != "") do={ :error "Conflicting poll ownership comment" }
-    :if ($hbLegacyPollInterval != "2m" or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }
+    :local hbLegacyPollIntervalStr [:tostr $hbLegacyPollInterval]
+    :if (($hbLegacyPollIntervalStr != "00:02:00" and $hbLegacyPollIntervalStr != "2m") or $hbLegacyPollDisabled != false) do={ :error "Unrecognized legacy poll settings" }
     :if (([:typeof [:find $hbLegacyPollEvent $hbLegacyIdentity]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyStatusEndpoint]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyProvisionEndpoint]] = "nil") or ([:typeof [:find $hbLegacyPollEvent $hbLegacyPollCredential]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "check-certificate=yes"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "# HOTBANDO-PROVISION-READY-V1"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "# HOTBANDO-PROVISION-V1"]] = "nil") or ([:typeof [:find $hbLegacyPollEvent "/import file-name="]] = "nil")) do={ :error "Legacy poll structure mismatch" }
     :if ([:len $hbLegacyPollCandidate] = 1 and [/system scheduler get $hbLegacyPollCandidate on-event] != $hbLegacyPollEvent) do={ :error "Poll candidate event mismatch" }
     :set hbLegacyPollUpgradeId $hbExistingPoll
