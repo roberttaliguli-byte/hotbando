@@ -98,6 +98,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Session configuration: reuse the shared MySQL pool and avoid running
 // constructor-time DDL before startup retry establishes DB readiness.
 const MySQLStore = require('express-mysql-session')(session);
+// A per-process fallback invalidates cookies after restarts and breaks
+// multi-instance deployments. Require one stable secret in production.
+const sessionSecret = process.env.SESSION_SECRET;
+if (process.env.NODE_ENV === 'production' && !sessionSecret) {
+    throw new Error('SESSION_SECRET must be set to a stable secret in production');
+}
 const sessionStore = new MySQLStore({
     createDatabaseTable: false,
     clearExpired: true,
@@ -116,7 +122,7 @@ const PROBE_PATHS = new Set(['/health', '/health/live', '/ready', '/health/ready
 const forceSecureCookies = process.env.COOKIE_SECURE === 'true' && process.env.SESSION_SECURE !== 'false';
 const sessionMiddleware = session({
     key: 'hotbando_session',
-    secret: process.env.SESSION_SECRET || require('crypto').randomBytes(64).toString('hex'),
+    secret: sessionSecret || require('crypto').randomBytes(64).toString('hex'),
     store: sessionStore,
     resave: false,
     saveUninitialized: false,

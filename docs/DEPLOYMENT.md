@@ -70,6 +70,9 @@ TRUST_PROXY=true                          # behind reverse proxy
 COOKIE_SECURE=true                        # HTTPS only
 ALLOWED_ORIGINS=https://hotbando.example.com
 
+# Keep this value unchanged across restarts and identical on every app instance.
+# Changing it signs users out. Production now refuses to start if it is missing.
+
 # Database (MUST match docker-compose.yml db service!)
 DB_USER=hotbando
 DB_PASSWORD=hotbando_pass                 # keep in sync with MYSQL_PASSWORD below
