@@ -119,7 +119,7 @@ describe('database startup resilience and readiness checks', () => {
 
         const live = await request(app)
             .get('/health/live')
-            .set('Cookie', 'hotbando.sid=s%3Afake-session-id');
+            .set('Cookie', 'hotbando.sid.v2=s%3Afake-session-id');
         expect(live.status).toBe(200);
         expect(live.body.status).toBe('alive');
 

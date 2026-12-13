@@ -133,8 +133,24 @@ const sessionMiddleware = session({
         sameSite: 'lax',
         path: '/'
     },
-    name: 'hotbando.sid'
+    // Bumped from 'hotbando.sid' to invalidate legacy cookies that were issued
+    // with an inconsistent Domain attribute and can shadow the live session.
+    name: 'hotbando.sid.v2'
 });
+
+// express-session's regenerate() rebuilds the session via store.generate(),
+// which uses the static cookie options and therefore drops the per-request
+// Domain applied below. Re-apply it here so sessions created or regenerated
+// during login keep a consistent Domain and overwrite the previous cookie
+// instead of leaving a second host-only cookie behind.
+const storeGenerate = sessionStore.generate.bind(sessionStore);
+sessionStore.generate = function generateWithCookieDomain(req) {
+    storeGenerate(req);
+    const domain = resolveSessionCookieDomain(req);
+    if (domain && req.session && req.session.cookie) {
+        req.session.cookie.domain = domain;
+    }
+};
 
 let runtimeManaged = false;
 let shuttingDown = false;
@@ -413,6 +429,7 @@ function currentSessionUser(req) {
 
 // GET /api/me — current logged-in user (never 401s)
 app.get('/api/me', (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const user = currentSessionUser(req);
     if (!user) return res.json({ user: null });
     res.json({
