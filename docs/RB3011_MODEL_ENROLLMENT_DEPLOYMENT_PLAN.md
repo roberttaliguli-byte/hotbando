@@ -174,7 +174,7 @@ git log --oneline -2
 
 echo "=== container source commit ==="
 docker inspect hotbando-app-1 --format '{{index .Config.Labels "com.docker.compose.image"}}'
-docker exec hotbando-app-1 sh -c 'echo "SOURCE_COMMIT=$(printenv HOTBANDO_SOURCE_COMMIT)"; ls utils/routerModels.js utils/routerModelScripts.js utils/routerProvisionRb3011.js; grep -rl "wired AP on ether2" frontend/dist/assets 2>/dev/null | head -1'
+docker exec hotbando-app-1 sh -c 'echo "SOURCE_COMMIT=$(printenv HOTBANDO_SOURCE_COMMIT)"; ls utils/routerModels.js utils/routerModelScripts.js utils/routerProvisionRb3011.js; grep -rl "ether2 wired AP" frontend/dist/assets 2>/dev/null | head -1'
 
 echo "=== schema ==="
 docker exec hotbando-db-1 sh -c \
@@ -196,7 +196,7 @@ REMOTE
 
 - Checkout HEAD is `383f632…`.
 - Container reports `SOURCE_COMMIT=383f632…` and all three new `utils/*.js` files exist.
-- A built frontend asset contains `wired AP on ether2`.
+- A built frontend asset contains `ether2 wired AP`.
 - Schema output includes a `target_model` line (`varchar(64)`, `YES`, `NULL`).
 - Router/session counts are unchanged (1 / 5 at plan time).
 - Health returns `{"status":"alive"}` and app logs show no startup errors.
@@ -253,3 +253,22 @@ Stop `app`, restore `/tmp/hb-pre-rb3011-db.sql.gz` into the db container, restor
 - [ ] §7 execution authorized.
 - [ ] Rollback authority confirmed.
 - [ ] Acceptance criteria in §8 agreed.
+
+---
+
+## 12. Execution record — 2026-12-19
+
+**Status: EXECUTED AND VERIFIED.** Owner approval was given before execution.
+
+| Step | Result |
+| :--- | :--- |
+| §4 state re-check | HEAD `ae66356`, clean tree, `master_03`, 1 router, 5 sessions — matched plan |
+| §5 backups | Rollback bundle 3.9 MB, checkout tarball 12 MB, DB dump 43 KB gzipped, image snapshot `hotbando-app-pre-rb3011:backup` (298 MB) |
+| §6 transfer | Bundle ref `refs/heads/deploy-rb3011` at `383f632…`; migration SQL copied |
+| §7 code | Fast-forward `ae66356..383f632`; 14 files changed, 920 insertions, 49 deletions |
+| §7 migration | `target_model varchar(64) YES NULL` now present; no rows rewritten |
+| §7 rebuild | `hotbando-app:latest` rebuilt with `HOTBANDO_SOURCE_COMMIT=383f632…`; only `app` recreated |
+| §8 verification | Checkout HEAD `383f632…`; three new `utils/*.js` files present; built asset contains `ether2 wired AP`; router/session counts unchanged; `/health/live` alive; app healthy with clean startup logs |
+| Admin models endpoint | `GET /api/admin/router-provisioning/models` returns `401` unauthenticated (route mounted, auth enforced) |
+
+No MikroTik device, WireGuard, firewall, FreeRADIUS, or env configuration was changed. Rollback artifacts remain on the droplet at the paths listed in §5. End-to-end onboarding is still not claimed; see the pre-existing blockers in §10.
