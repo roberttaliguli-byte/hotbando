@@ -109,6 +109,25 @@ describe('owner-issued provisioning session primitives', () => {
         expect(db.execute.mock.calls[0][1][6]).toBe(sessions.hashToken('p'.repeat(43)));
     });
 
+    test('preparation allows RouterOS 7.18.2 when explicitly verified for a bound RB3011UiAS session', async () => {
+        db.execute
+            .mockResolvedValueOnce([{ affectedRows: 1 }, []])
+            .mockResolvedValueOnce([[{
+                session_id: '123e4567-e89b-42d3-a456-426614174000',
+                target_serial_normalized: 'HFE09F8GY7Q',
+                preparation_verified_at: new Date('2026-12-19T00:00:00Z')
+            }], []]);
+        const result = await sessions.verifyPreparation({
+            sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'p'.repeat(43),
+            serialNumber: 'HFE09F8GY7Q', identity: 'MikroTik', model: 'RB3011UiAS',
+            firmwareVersion: '7.18.2', routerOsVersion: '7.18.2 (stable)'
+        });
+        expect(result.serialNumber).toBe('HFE09F8GY7Q');
+        expect(db.execute.mock.calls[0][1][9]).toBe('RB3011UiAS');
+        expect(db.execute.mock.calls[0][1][10]).toBe(0);
+        expect(db.execute.mock.calls[0][1][11]).toBe('RB3011UiAS');
+    });
+
     test('rejects unsupported RouterOS versions and mismatched/expired sessions without recording preparation', async () => {
         await expect(sessions.verifyPreparation({
             sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'p'.repeat(43),

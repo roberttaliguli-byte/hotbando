@@ -33,7 +33,7 @@ const base = {
     credentials: { heartbeatToken: 'h'.repeat(43) },
     router: { router_name: 'RB3011 Shop' },
     wireguard: { routerPrivateKey: 'PRIVATEKEY', serverPublicKey: 'SERVERPUBLICKEY' },
-    server: { ip: '85.1.2.3', port: 51820, networkCidr: '10.7.0.0/16' }
+    server: { ip: '10.60.0.1', publicHost: 'hotbandowifi.online', port: 51820, networkCidr: '10.60.0.0/24' }
 };
 
 // RouterOS rejects a whole .rsc import on an unbalanced quote/bracket, so the
@@ -74,16 +74,19 @@ describe('MikroTik model registry', () => {
         expect(models.modelForBoardName('RB3011UiAS').id).toBe('RB3011UiAS');
         expect(() => models.modelForBoardName('RB5009UGS+IN')).toThrow(/does not match/);
         const model = models.resolveModel('RB3011UiAS');
+        expect(models.hasRequiredRouterOsVersion('7.18.2 (stable)', model)).toBe(true);
         expect(models.hasRequiredRouterOsVersion('7.19.2 (stable)', model)).toBe(true);
-        expect(models.hasRequiredRouterOsVersion('7.18.2 (stable)', model)).toBe(false);
+        expect(models.hasRequiredRouterOsVersion('7.17.9 (stable)', model)).toBe(false);
     });
 });
 
 describe('isolated RB3011UiAS scripts', () => {
-    test('steps 1 and 2 check the board before any enrollment request', () => {
+    test('steps 1 and 2 check the board before any enrollment request and wrap in block scope', () => {
         const preparation = rb3011.generateRb3011PreparationScript(base);
         const registration = rb3011.generateRb3011RegistrationScript(base);
         for (const script of [preparation, registration]) {
+            expect(script.trimStart().startsWith('{')).toBe(true);
+            expect(script.trimEnd().endsWith('}')).toBe(true);
             expect(script).toContain('# HOTBANDO RB3011UiAS');
             expect(script).toContain('[/system resource get board-name]');
             expect(script).toContain('"RB3011UiAS"');
@@ -95,22 +98,32 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(registration).toContain('/api/zero-touch/register');
     });
 
-    test('preparation verifies trust anchors and NTP before HTTPS enrollment', () => {
+    test('preparation safely pins ISRG Root X1 for RouterOS 7.18.2 without parse errors and enables built-in trust on 7.19+', () => {
         const script = rb3011.generateRb3011PreparationScript(base);
+        expect(script).toContain('builtin-trust-anchors=trusted');
         expect(script.indexOf('builtin-trust-anchors=trusted')).toBeLessThan(script.indexOf('/api/zero-touch/prepare'));
         expect(script).toContain('builtin-trust-store=all');
         expect(script.indexOf('builtin-trust-store=all')).toBeLessThan(script.indexOf('/api/zero-touch/prepare'));
+        // Never emit bare builtin-trust-* commands outside :parse strings (RouterOS 7.18.2 rejects them at parse time)
+        expect(script).not.toMatch(/\/certificate\/settings\/set builtin-trust-anchors=trusted\s*\}/);
+        expect(script).toContain('[:parse "/certificate/settings/set builtin-trust-anchors=trusted"]');
+        expect(script).toContain('hb-isrg-root-x1.pem');
+        expect(script).toContain('96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6');
         expect(script.indexOf('/system ntp client get status')).toBeLessThan(script.indexOf('/api/zero-touch/prepare'));
         expect(script).toContain('# HOTBANDO-PREPARATION-VERIFIED-V1');
-        expect(script).toContain('Do not paste it line by line');
     });
 
-    test('controlled configuration uses ether2 as wired AP and never emits radio commands', () => {
+    test('controlled configuration uses ether2 as wired AP, separates WireGuard endpoint vs tunnel IP, and adds DoT/fasttrack safety', () => {
         const script = rb3011.generateRb3011ProvisionScript(base);
         expect(script).toContain('ether2');
         expect(script).toContain('bridge-hotbando');
         expect(script).toContain('HotBando wired AP port');
         expect(script).toContain('ether3";"ether4');
+        expect(script).toContain('endpoint-address=hotbandowifi.online endpoint-port=51820 allowed-address=10.60.0.1/32');
+        expect(script).toContain('/ip route add dst-address=10.60.0.1/32 gateway="wg-hotbando"');
+        expect(script).toContain('/radius add address=10.60.0.1');
+        expect(script).toContain('HotBando DoT fast-fallback');
+        expect(script).toContain('HotBando no-fasttrack');
         expect(script.toLowerCase()).not.toContain('/interface wireless');
         expect(script.toLowerCase()).not.toContain('/interface wifi');
         expect(script).not.toContain('configuration.ssid');

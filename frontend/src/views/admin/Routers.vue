@@ -232,7 +232,7 @@
               </label>
               <p v-if="selectedEnrollmentModel" class="text-xs" style="color: #93c5fd">{{ selectedEnrollmentModel.summary }} · RouterOS {{ selectedEnrollmentModel.minRouterOsVersion }}+ required.</p>
               <label class="block text-xs" style="color: #9ca3af">RouterBOARD serial number
-                <input v-model.trim="enrollmentSerial" class="form-input mt-1 w-full" autocomplete="off" placeholder="Enter the serial printed on the router" :disabled="!!activeEnrollment" />
+                <input v-model.trim="enrollmentSerial" class="form-input mt-1 w-full" autocomplete="off" placeholder="Hardware serial e.g. HFE09F8GY7Q (not model)" :disabled="!!activeEnrollment" />
               </label>
               <button @click="createEnrollment" :disabled="creatingEnrollment || !enrollmentSerial || !enrollmentModel || !!activeEnrollment" class="btn btn-primary btn-sm">
                 <i class="fas mr-1" :class="creatingEnrollment ? 'fa-spinner fa-spin' : 'fa-key'"></i> Create enrollment session
@@ -251,7 +251,7 @@
             </div>
             <div class="section-body space-y-2">
               <p class="text-xs" style="color:#9ca3af">Model-checked preparation: trusted anchors, NTP clock, then a certificate-verified HTTPS identity POST. It does not change WAN, LAN, firewall, DHCP, WireGuard or scheduler settings.</p>
-              <p class="text-xs" style="color:#93c5fd">Requires RouterOS 7.19+ on the selected model. Download the .rsc file and run <code>/import file-name=hotbando-step-1-preparation.rsc</code> in WebFig. Do not paste it line by line into the terminal.</p>
+              <p class="text-xs" style="color:#93c5fd">Requires RouterOS {{ selectedEnrollmentModel?.minRouterOsVersion || '7.18' }}+ on the selected model. Download the .rsc file and run <code>/import file-name=hotbando-step-1-preparation.rsc</code> in WebFig, or copy &amp; paste the full <code>{ ... }</code> block at once into Terminal.</p>
               <pre class="p-3 rounded-xl text-[11px] font-mono overflow-x-auto max-h-64 overflow-y-auto" style="background:#111118;border:1px solid var(--border);color:#9ca3af">{{ preparationScript }}</pre>
               <div class="flex gap-2 flex-wrap">
                 <button @click="copyEnrollmentScript(preparationScript, 'Step 1')" class="btn btn-secondary btn-sm">Copy Script</button>

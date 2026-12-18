@@ -14,13 +14,13 @@ const MODELS = Object.freeze({
         boardNames: Object.freeze(['RB3011UiAS']),
         boardName: 'RB3011UiAS',
         scriptProfile: 'rb3011-wired-ap',
-        minRouterOsVersion: '7.19',
+        minRouterOsVersion: '7.18',
         wanInterface: 'ether1',
         apInterface: 'ether2',
         lanBridge: 'bridge',
         hotspotBridge: 'bridge-hotbando',
         hasBuiltInWifi: false,
-        summary: 'No built-in radio. ether1 stays DHCP WAN, ether2 becomes the wired AP/hotspot port; ether3-ether10 and sfp1 stay on the factory bridge.'
+        summary: 'No built-in radio. ether1 stays DHCP WAN, ether2 becomes the wired AP/hotspot port; ether3-ether10 and sfp1 stay on the factory bridge. Supports RouterOS 7.18+.'
     })
 });
 

@@ -195,13 +195,21 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
     const serial = validateTargetSerial(serialNumber);
     const version = String(routerOsVersion || '').trim();
     const versionMatch = version.match(/^(\d+)\.(\d+)/);
-    if (!versionMatch || Number(versionMatch[1]) < 7 || (Number(versionMatch[1]) === 7 && Number(versionMatch[2]) < 19)) {
+    const safeValue = (value, max) => String(value || '').trim().slice(0, max) || null;
+    const reportedModel = safeValue(model, 64);
+    const major = versionMatch ? Number(versionMatch[1]) : 0;
+    const minor = versionMatch ? Number(versionMatch[2]) : 0;
+    const meetsDefault719 = !!versionMatch && (major > 7 || (major === 7 && minor >= 19));
+    let resolvedReportedModel = null;
+    if (reportedModel) {
+        try { resolvedReportedModel = models.resolveModel(reportedModel); } catch (_) { resolvedReportedModel = null; }
+    }
+    const meetsBoundModelMin = !!resolvedReportedModel && models.hasRequiredRouterOsVersion(version, resolvedReportedModel);
+    if (!meetsDefault719 && !meetsBoundModelMin) {
         const error = new Error('RouterOS 7.19 or newer is required for certificate-verified enrollment');
         error.code = 'HB_ROUTEROS_VERSION_UNSUPPORTED';
         throw error;
     }
-    const safeValue = (value, max) => String(value || '').trim().slice(0, max) || null;
-    const reportedModel = safeValue(model, 64);
     const tokenHash = hashToken(preparationToken);
     const [updateResult] = await db.execute(
         `UPDATE router_provisioning_sessions
@@ -213,9 +221,11 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
          WHERE session_id = ? AND preparation_token_hash = ? AND target_serial_normalized = ?
            AND state = 'issued' AND revoked_at IS NULL AND expires_at > NOW()
            AND (preparation_verified_at IS NULL OR preparation_serial_normalized = ?)
-           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?))`,
+           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?))
+           AND (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?)))`,
         [serial, safeValue(identity, 255), safeValue(model, 255), safeValue(firmwareVersion, 100),
-            version.slice(0, 100), sessionId, tokenHash, serial, serial, reportedModel]
+            version.slice(0, 100), sessionId, tokenHash, serial, serial, reportedModel,
+            meetsDefault719 ? 1 : 0, reportedModel || '']
     );
     if (Number(updateResult?.affectedRows ?? updateResult?.rowCount ?? 0) === 0) {
         const [diagnosticRows] = await db.execute(
@@ -224,9 +234,10 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
                     (preparation_token_hash = ?) AS token_matches,
                     (target_serial_normalized = ?) AS target_serial_matches,
                     (preparation_verified_at IS NULL OR preparation_serial_normalized = ?) AS prior_serial_matches,
-                    (target_model IS NULL OR LOWER(target_model) = LOWER(?)) AS model_matches
+                    (target_model IS NULL OR LOWER(target_model) = LOWER(?)) AS model_matches,
+                    (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?))) AS version_allowed
              FROM router_provisioning_sessions WHERE session_id = ?`,
-            [tokenHash, serial, serial, reportedModel, sessionId]
+            [tokenHash, serial, serial, reportedModel, meetsDefault719 ? 1 : 0, reportedModel || '', sessionId]
         );
         const row = diagnosticRows?.[0];
         const details = {
@@ -235,6 +246,7 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
             tokenMatches: row ? Boolean(row.token_matches) : false,
             targetSerialMatches: row ? Boolean(row.target_serial_matches) : false,
             modelMatches: row ? (row.model_matches === undefined ? true : Boolean(row.model_matches)) : false,
+            versionAllowed: row ? (row.version_allowed === undefined ? true : Boolean(row.version_allowed)) : false,
             sessionState: row?.state || null,
             revoked: !!row?.revoked_at,
             expired: Boolean(row?.expired),
@@ -245,11 +257,14 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
         else if (!details.tokenMatches) code = 'HB_PREPARATION_TOKEN_MISMATCH';
         else if (!details.targetSerialMatches) code = 'HB_PREPARATION_SERIAL_MISMATCH';
         else if (!details.modelMatches) code = 'HB_PREPARATION_MODEL_MISMATCH';
+        else if (!details.versionAllowed) code = 'HB_ROUTEROS_VERSION_UNSUPPORTED';
         else if (details.revoked) code = 'HB_PREPARATION_SESSION_REVOKED';
         else if (row.state !== 'issued') code = 'HB_PREPARATION_SESSION_NOT_ACTIVE';
         else if (details.expired) code = 'HB_PREPARATION_SESSION_EXPIRED';
         else if (!details.priorSerialMatches) code = 'HB_PREPARATION_SERIAL_CHANGED';
-        const error = new Error(GENERIC_INVALID_SESSION);
+        const error = new Error(code === 'HB_ROUTEROS_VERSION_UNSUPPORTED'
+            ? 'RouterOS 7.19 or newer is required for certificate-verified enrollment'
+            : GENERIC_INVALID_SESSION);
         error.code = code;
         error.diagnosticDetails = details;
         throw error;

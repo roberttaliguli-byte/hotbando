@@ -24,6 +24,40 @@ const [HOTSPOT_NET_BASE, HOTSPOT_PREFIX_LEN] = HOTSPOT_CIDR.split('/');
 const HOTSPOT_NET_PREFIX = HOTSPOT_NET_BASE.replace(/\.\d+$/, '');
 const HOTSPOT_DNS = process.env.HOTSPOT_DNS || '8.8.8.8';
 const BOARD_NAME = 'RB3011UiAS';
+const ISRG_ROOT_X1_FINGERPRINT = '96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6';
+const ISRG_ROOT_X1_PEM_ESCAPED = [
+    '-----BEGIN CERTIFICATE-----',
+    'MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw',
+    'TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh',
+    'cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4',
+    'WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu',
+    'ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY',
+    'MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc',
+    'h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+',
+    '0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U',
+    'A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW',
+    'T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH',
+    'B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC',
+    'B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv',
+    'KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn',
+    'OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn',
+    'jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw',
+    'qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI',
+    'rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV',
+    'HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq',
+    'hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL',
+    'ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ',
+    '3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK',
+    'NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5',
+    'ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur',
+    'TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC',
+    'jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc',
+    'oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq',
+    '4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA',
+    'mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d',
+    'emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=',
+    '-----END CERTIFICATE-----'
+].join('\\n') + '\\n';
 
 function sanitize(value) {
     const raw = String(value ?? '');
@@ -40,17 +74,44 @@ function modelGuards() {
     return `:local hbBoardName [/system resource get board-name]
 :if ($hbBoardName != "${BOARD_NAME}") do={ :error "HotBando enrollment is selected for ${BOARD_NAME}; this router reports a different board. Stopped." }
 :local hbRouterOsVersion [/system resource get version]
-:local hbOsMajor [:tonum [:pick $hbRouterOsVersion 0 1]]
-:local hbOsMinor [:tonum [:pick $hbRouterOsVersion 2 4]]
-:if ($hbOsMajor < 7 or ($hbOsMajor = 7 and $hbOsMinor < 19)) do={ :error "RouterOS 7.19 or newer is required for certificate-verified enrollment; upgrade this ${BOARD_NAME} first." }`;
+:local hbVerDot [:find $hbRouterOsVersion "."]
+:local hbOsMajor [:tonum [:pick $hbRouterOsVersion 0 $hbVerDot]]
+:local hbOsMinor 0
+:local hbVerRest [:pick $hbRouterOsVersion ($hbVerDot + 1) [:len $hbRouterOsVersion]]
+:local hbMinEnd [:len $hbVerRest]
+:local hbDot2 [:find $hbVerRest "."]
+:local hbSpace [:find $hbVerRest " "]
+:if ([:typeof $hbDot2] != "nil" and $hbDot2 < $hbMinEnd) do={ :set hbMinEnd $hbDot2 }
+:if ([:typeof $hbSpace] != "nil" and $hbSpace < $hbMinEnd) do={ :set hbMinEnd $hbSpace }
+:set hbOsMinor [:tonum [:pick $hbVerRest 0 $hbMinEnd]]
+:if ($hbOsMajor < 7 or ($hbOsMajor = 7 and $hbOsMinor < 18)) do={ :error "RouterOS 7.18 or newer is required for certificate-verified enrollment; upgrade this ${BOARD_NAME} first." }`;
 }
 
-// RouterOS 7.19/7.20 use builtin-trust-anchors; 7.21+ replaced it with
-// builtin-trust-store. Try the old property first and fail closed if neither
-// can be enabled, so HTTPS enrollment never falls back to an unverified peer.
+// RouterOS 7.21+ uses builtin-trust-store=all; 7.19/7.20 use builtin-trust-anchors=trusted;
+// 7.18.x lacks built-in CA trust settings altogether (even mentioning those properties throws
+// a parse error at script load), so evaluate built-in settings dynamically via :parse only
+// on 7.19+ and fall back to importing the pinned ISRG Root X1 CA on 7.18.x.
 function trustSetup() {
-    return `:do { /certificate/settings/set builtin-trust-anchors=trusted } on-error={
-  :do { /certificate/settings/set builtin-trust-store=all } on-error={ :error "HotBando could not enable RouterOS built-in CA trust; certificate-verified enrollment is unavailable" }
+    return `:local hbCaReady false
+:if ($hbOsMajor > 7 or ($hbOsMajor = 7 and $hbOsMinor >= 21)) do={
+  :do { [[:parse "/certificate/settings/set builtin-trust-store=all"]]; :set hbCaReady true } on-error={}
+}
+:if ($hbCaReady = false and ($hbOsMajor > 7 or ($hbOsMajor = 7 and $hbOsMinor >= 19))) do={
+  :do { [[:parse "/certificate/settings/set builtin-trust-anchors=trusted"]]; :set hbCaReady true } on-error={}
+}
+:if ($hbCaReady = false) do={
+  :local hbIsrgCerts [/certificate find where fingerprint="${ISRG_ROOT_X1_FINGERPRINT}"]
+  :if ([:len $hbIsrgCerts] = 0) do={
+    :do { /file remove [find name="hb-isrg-root-x1.pem"] } on-error={}
+    /file add name="hb-isrg-root-x1.pem" contents="${ISRG_ROOT_X1_PEM_ESCAPED}"
+    :delay 1s
+    /certificate import file-name="hb-isrg-root-x1.pem" passphrase=""
+    :do { /file remove [find name="hb-isrg-root-x1.pem"] } on-error={}
+    :set hbIsrgCerts [/certificate find where fingerprint="${ISRG_ROOT_X1_FINGERPRINT}"]
+  }
+  :if ([:len $hbIsrgCerts] = 0) do={ :error "HotBando could not verify or import ISRG Root X1 CA trust; certificate-verified enrollment is unavailable" }
+  :do { /certificate set $hbIsrgCerts trusted=yes } on-error={}
+  :set hbCaReady true
 }`;
 }
 
@@ -58,9 +119,9 @@ function generateRb3011PreparationScript({ sessionId, preparationToken } = {}) {
     validateEnrollmentSessionId(sessionId);
     if (typeof preparationToken !== 'string' || preparationToken.length < 32) throw new Error('A preparation token is required');
     const responseFile = `hb-prep-rb3011-${sessionId}.txt`;
-    return `# HOTBANDO RB3011UiAS PREPARATION V1
-# Read-only identity check plus trust/clock initialization. Save as .rsc and
-# import it in WebFig. Do not paste it line by line into a terminal.
+    return `{
+# HOTBANDO RB3011UiAS PREPARATION V1
+# Wrapped in { ... } so :local variables survive both .rsc /import and Terminal paste.
 ${modelGuards()}
 ${trustSetup()}
 /system clock set time-zone-autodetect=no time-zone-name=Africa/Dar_es_Salaam
@@ -98,6 +159,7 @@ ${trustSetup()}
 }
 :do { /file remove [find name=$hbResponseFile] } on-error={}
 :put "RB3011UiAS preparation verified by HotBando. Return to the admin page for Step 2."
+}
 `;
 }
 
@@ -106,7 +168,8 @@ function generateRb3011RegistrationScript({ sessionId, registrationSecret, expec
     if (typeof registrationSecret !== 'string' || registrationSecret.length < 40) throw new Error('An active one-time registration credential is required');
     if (!expectedSerial || !String(expectedSerial).trim()) throw new Error('The intended router serial number is required');
     const responseFile = `hb-register-rb3011-${sessionId}.rsc`;
-    return `# HOTBANDO RB3011UiAS REGISTRATION V1
+    return `{
+# HOTBANDO RB3011UiAS REGISTRATION V1
 ${modelGuards()}
 :local hbSerialNumber [/system routerboard get serial-number]
 :if ([:len $hbSerialNumber] = 0) do={ :error "Physical router serial is unavailable" }
@@ -121,6 +184,7 @@ ${trustSetup()}
 :do { /import file-name=$hbResponseFile } on-error={ :error "Registration accepted but the pending polling script did not import" }
 :do { /file remove [find name=$hbResponseFile] } on-error={}
 :put "RB3011UiAS pending polling installed. Return to the admin page and verify registration."
+}
 `;
 }
 
@@ -147,9 +211,10 @@ function generateRb3011ProvisionScript({
     if (!credentials?.heartbeatToken) throw new Error('Per-router heartbeat credential is required to generate the provisioning script');
     if (!routerID || !assignedIp) throw new Error('Router ID and assigned WireGuard IP are required');
     if (!wireguard?.routerPrivateKey || !wireguard?.serverPublicKey) throw new Error('WireGuard key material is required for RB3011UiAS provisioning');
-    const serverIp = server.ip || SERVER_PUBLIC_HOST;
+    const serverTunnelIp = server.ip || '10.60.0.1';
+    const serverEndpointHost = server.publicHost || server.endpointHost || SERVER_PUBLIC_HOST;
     const serverPort = Number(server.port) || 51820;
-    const serverNetwork = server.networkCidr || '10.7.0.0/16';
+    const serverNetwork = server.networkCidr || '10.60.0.0/24';
     const expectedRevision = String(configRevision || crypto.createHash('sha256')
         .update(`${routerID}:${assignedIp}:${wireguard.serverPublicKey}`).digest('hex').slice(0, 16));
     const routerName = sanitize(router.router_name || routerID);
@@ -232,11 +297,11 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 :if ([:len $hbWgInterfaces] = 0) do={ /interface wireguard add name="wg-hotbando" listen-port=13231 private-key="${sanitize(wireguard.routerPrivateKey)}" comment="HotBando WG interface" } else={ /interface wireguard set $hbWgInterfaces listen-port=13231 private-key="${sanitize(wireguard.routerPrivateKey)}" comment="HotBando WG interface" }
 :local hbServerPeer [/interface wireguard peers find where interface="wg-hotbando" and public-key="${sanitize(wireguard.serverPublicKey)}"]
 :if ([:len $hbServerPeer] > 1) do={ :error "Multiple HotBando server peers exist" }
-:if ([:len $hbServerPeer] = 0) do={ /interface wireguard peers add interface="wg-hotbando" public-key="${sanitize(wireguard.serverPublicKey)}" endpoint-address=${serverIp} endpoint-port=${serverPort} allowed-address=${serverIp}/32 persistent-keepalive=25s comment="HotBando WG peer" } else={ /interface wireguard peers set $hbServerPeer interface="wg-hotbando" endpoint-address=${serverIp} endpoint-port=${serverPort} allowed-address=${serverIp}/32 persistent-keepalive=25s comment="HotBando WG peer" }
+:if ([:len $hbServerPeer] = 0) do={ /interface wireguard peers add interface="wg-hotbando" public-key="${sanitize(wireguard.serverPublicKey)}" endpoint-address=${serverEndpointHost} endpoint-port=${serverPort} allowed-address=${serverTunnelIp}/32 persistent-keepalive=25s comment="HotBando WG peer" } else={ /interface wireguard peers set $hbServerPeer interface="wg-hotbando" endpoint-address=${serverEndpointHost} endpoint-port=${serverPort} allowed-address=${serverTunnelIp}/32 persistent-keepalive=25s comment="HotBando WG peer" }
 :local hbWgAddress [/ip address find where comment="HotBando WG address"]
 :if ([:len $hbWgAddress] = 0) do={ /ip address add address=${wgIp}/32 interface="wg-hotbando" comment="HotBando WG address" } else={ /ip address set $hbWgAddress address=${wgIp}/32 interface="wg-hotbando" }
-:do { /ip route remove [find dst-address=${serverIp}/32 gateway="wg-hotbando"] } on-error={}
-/ip route add dst-address=${serverIp}/32 gateway="wg-hotbando" comment="HotBando WG route"
+:do { /ip route remove [find dst-address=${serverTunnelIp}/32 gateway="wg-hotbando"] } on-error={}
+/ip route add dst-address=${serverTunnelIp}/32 gateway="wg-hotbando" comment="HotBando WG route"
 
 # Firewall: tunnel, hotspot services, DNS, guest isolation.
 /ip firewall filter remove [find comment="HotBando WG input udp"]
@@ -260,6 +325,11 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 }
 :do { /ip service set [find name="telnet"] disabled=yes } on-error={}
 :do { /ip service set [find name="ftp"] disabled=yes } on-error={}
+:local hbWwwServices [/ip service find where name="www"]
+:if ([:len $hbWwwServices] = 1) do={
+  :local hbWwwAllowed [/ip service get $hbWwwServices address]
+  :if ([:len $hbWwwAllowed] = 0 or $hbWwwAllowed = "0.0.0.0/0") do={ :do { /ip service set $hbWwwServices address=$hbLanNets } on-error={} }
+}
 :local hbApiServices [/ip service find where name="api"]
 :if ([:len $hbApiServices] = 1) do={
   :local hbApiAllowed [/ip service get $hbApiServices address]
@@ -277,18 +347,29 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 /ip firewall nat add chain=dstnat protocol=udp dst-port=53 in-interface="bridge-hotbando" action=redirect to-ports=53 comment="HotBando dns"
 /ip firewall nat add chain=dstnat protocol=tcp dst-port=53 in-interface="bridge-hotbando" action=redirect to-ports=53 comment="HotBando dns"
 /ip firewall filter remove [find comment="HotBando DNS" and dynamic=no]
+/ip firewall filter remove [find comment="HotBando DoT fast-fallback" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando DHCP" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando HotSpot input" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando ICMP" and dynamic=no]
 /ip firewall filter remove [find comment="HotBando guest isolation" and dynamic=no]
+/ip firewall filter remove [find comment="HotBando no-fasttrack" and dynamic=no]
 /ip firewall filter add chain=input protocol=udp dst-port=53 in-interface="bridge-hotbando" action=accept place-before=0 comment="HotBando DNS"
 /ip firewall filter add chain=input protocol=tcp dst-port=53 in-interface="bridge-hotbando" action=accept place-before=0 comment="HotBando DNS"
+/ip firewall filter add chain=input protocol=tcp dst-port=853 in-interface="bridge-hotbando" action=reject reject-with=tcp-reset place-before=0 comment="HotBando DoT fast-fallback"
+/ip firewall filter add chain=input protocol=udp dst-port=853 in-interface="bridge-hotbando" action=reject reject-with=icmp-port-unreachable place-before=0 comment="HotBando DoT fast-fallback"
+/ip firewall filter add chain=forward in-interface="bridge-hotbando" hotspot=!auth protocol=tcp dst-port=853 action=reject reject-with=tcp-reset place-before=0 comment="HotBando DoT fast-fallback"
 /ip firewall filter add chain=input protocol=udp dst-port=67,68 in-interface="bridge-hotbando" action=accept place-before=0 comment="HotBando DHCP"
 /ip firewall filter add chain=input dst-address=${HOTSPOT_IP} protocol=tcp dst-port=80,443,64872-64875 in-interface="bridge-hotbando" action=accept place-before=0 comment="HotBando HotSpot input"
 /ip firewall filter add chain=input protocol=icmp in-interface="bridge-hotbando" action=accept place-before=0 comment="HotBando ICMP"
 /ip firewall filter add chain=forward in-interface="bridge-hotbando" dst-address=10.0.0.0/8 action=drop place-before=0 comment="HotBando guest isolation"
 /ip firewall filter add chain=forward in-interface="bridge-hotbando" dst-address=172.16.0.0/12 action=drop place-before=0 comment="HotBando guest isolation"
 /ip firewall filter add chain=forward in-interface="bridge-hotbando" dst-address=192.168.0.0/16 action=drop place-before=0 comment="HotBando guest isolation"
+:local hbFtRules [/ip firewall filter find where chain="forward" and action="fasttrack-connection" and dynamic=no]
+:if ([:len $hbFtRules] > 0) do={
+  :local hbFt [:pick $hbFtRules 0]
+  /ip firewall filter add chain=forward src-address=${HOTSPOT_CIDR} connection-state=established,related action=accept place-before=$hbFt comment="HotBando no-fasttrack"
+  /ip firewall filter add chain=forward dst-address=${HOTSPOT_CIDR} connection-state=established,related action=accept place-before=$hbFt comment="HotBando no-fasttrack"
+}
 
 # Hotspot gateway, pool, DHCP, DNS and RADIUS.
 :local hbHotspotAddress [/ip address find where comment="HotBando hotspot gateway"]
@@ -334,7 +415,7 @@ ${serverWalledGardenRules()}
 /ip hotspot walled-garden add action=allow dst-host="cdn.jsdelivr.net" comment="HotBando portal libs"
 :local hbRadius [/radius find where comment="HotBando FreeRADIUS"]
 :if ([:len $hbRadius] > 1) do={ :error "Multiple HotBando RADIUS entries exist" }
-:if ([:len $hbRadius] = 0) do={ /radius add address=${serverIp} secret="${sanitize(RADIUS_SECRET)}" service=hotspot authentication-port=1812 accounting-port=1813 timeout=3000ms src-address=${wgIp} comment="HotBando FreeRADIUS" } else={ /radius set $hbRadius address=${serverIp} secret="${sanitize(RADIUS_SECRET)}" service=hotspot authentication-port=1812 accounting-port=1813 timeout=3000ms src-address=${wgIp} }
+:if ([:len $hbRadius] = 0) do={ /radius add address=${serverTunnelIp} secret="${sanitize(RADIUS_SECRET)}" service=hotspot authentication-port=1812 accounting-port=1813 timeout=3000ms src-address=${wgIp} comment="HotBando FreeRADIUS" } else={ /radius set $hbRadius address=${serverTunnelIp} secret="${sanitize(RADIUS_SECRET)}" service=hotspot authentication-port=1812 accounting-port=1813 timeout=3000ms src-address=${wgIp} }
 :local hbFreeProfile [/ip hotspot user profile find where name="hotbando-free"]
 :if ([:len $hbFreeProfile] = 0) do={ /ip hotspot user profile add name="hotbando-free" }
 /ip hotspot user profile set [find name="hotbando-free"] rate-limit="3M/3M 512K/512K 2000/2000" idle-timeout=30m session-timeout=2h add-mac-cookie=no
@@ -372,7 +453,7 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :local hbFinalMasquerade [/ip firewall nat find where comment="HotBando masquerade" and chain="srcnat" and src-address="${HOTSPOT_CIDR}" and action="masquerade"]
 :local hbFinalDnsUdp [/ip firewall nat find where comment="HotBando dns" and chain="dstnat" and protocol="udp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no]
 :local hbFinalDnsTcp [/ip firewall nat find where comment="HotBando dns" and chain="dstnat" and protocol="tcp" and dst-port="53" and in-interface="bridge-hotbando" and action="redirect" and to-ports="53" and dynamic=no and invalid=no]
-:local hbFinalRadius [/radius find where comment="HotBando FreeRADIUS" and address=${serverIp} and service="hotspot" and authentication-port="1812" and accounting-port="1813"]
+:local hbFinalRadius [/radius find where comment="HotBando FreeRADIUS" and address=${serverTunnelIp} and service="hotspot" and authentication-port="1812" and accounting-port="1813"]
 :local hbFinalWg [/interface wireguard find where name="wg-hotbando" and disabled=no]
 :local hbFinalPeer [/interface wireguard peers find where interface="wg-hotbando" and public-key="${sanitize(wireguard.serverPublicKey)}"]
 :local hbFinalRoute [/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes]

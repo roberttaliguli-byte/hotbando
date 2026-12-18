@@ -855,6 +855,7 @@ async function provisionRouter(payload = {}) {
         modelId: current.model || null,
         server: {
             ip: wireguardService.serverIp,
+            publicHost: SERVER_PUBLIC_HOST,
             port: wireguardService.listenPort,
             networkCidr: wireguardService.networkCidr
         },
@@ -875,6 +876,7 @@ async function provisionRouter(payload = {}) {
         modelId: current.model || null,
         server: {
             ip: wireguardService.serverIp,
+            publicHost: SERVER_PUBLIC_HOST,
             port: wireguardService.listenPort,
             networkCidr: wireguardService.networkCidr
         },
