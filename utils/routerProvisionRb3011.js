@@ -133,17 +133,18 @@ ${trustSetup()}
   :if ($hbNtpReady = false) do={
     :local hbNtpStatus [/system ntp client get status]
     :local hbNtpServer [/system ntp client get synced-server]
-    :if (($hbNtpStatus = "synchronized") and ([:len $hbNtpServer] > 0) and ($hbNtpServer != "127.127.1.0")) do={
+    :local hbTickDate [/system clock get date]
+    :if (($hbNtpStatus = "synchronized") and ([:len $hbNtpServer] > 0) and ($hbNtpServer != "127.127.1.0") and ([:typeof [:find $hbTickDate "1970"]] = "nil")) do={
       :set hbNtpReady true
     } else={
       :delay 1s
     }
   }
 }
-:if ($hbNtpReady = false) do={ :error ("NTP synchronization timed out after 180 seconds; status=" . [/system ntp client get status] . "; HTTPS enrollment was not attempted") }
+:if ($hbNtpReady = false) do={ :error ("NTP synchronization timed out after 180 seconds; status=" . [/system ntp client get status] . " date=" . [/system clock get date] . "; HTTPS enrollment was not attempted") }
 :local hbClockDate [/system clock get date]
 :local hbClockTime [/system clock get time]
-:if ([:len $hbClockDate] = 0 or [:len $hbClockTime] = 0 or [:find $hbClockDate "1970"] != nil) do={ :error "Clock is not suitable for TLS validation; HTTPS enrollment was not attempted" }
+:if (([:len $hbClockDate] = 0) or ([:len $hbClockTime] = 0) or ([:typeof [:find $hbClockDate "1970"]] != "nil")) do={ :error ("Clock is not suitable for TLS validation (date=" . $hbClockDate . " time=" . $hbClockTime . "); HTTPS enrollment was not attempted") }
 :local hbSerialNumber [/system routerboard get serial-number]
 :local hbIdentity [/system identity get name]
 :if ([:len $hbSerialNumber] = 0) do={ :error "Physical router serial is unavailable" }

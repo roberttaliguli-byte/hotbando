@@ -110,6 +110,8 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(script).toContain('hb-isrg-root-x1.pem');
         expect(script).toContain('96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6');
         expect(script.indexOf('/system ntp client get status')).toBeLessThan(script.indexOf('/api/zero-touch/prepare'));
+        expect(script).toContain('[:typeof [:find $hbClockDate "1970"]] != "nil"');
+        expect(script).not.toMatch(/!= nil\b/);
         expect(script).toContain('# HOTBANDO-PREPARATION-VERIFIED-V1');
     });
 

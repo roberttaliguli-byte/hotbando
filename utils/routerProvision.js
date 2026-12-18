@@ -362,7 +362,7 @@ function generatePreparationScript({ sessionId, preparationToken } = {}) {
   :if ($hbNtpSynchronized = false) do={ :error ("NTP synchronization timed out after 180 seconds; status=" . [/system ntp client get status]) }
   :local hbClockDate [/system clock get date]
   :local hbClockTime [/system clock get time]
-  :if (([:len $hbClockDate] = 0) or ([:len $hbClockTime] = 0) or ([:find $hbClockDate "1970"] != nil)) do={ :error ("NTP reports synchronized but clock is not suitable for TLS validation; date=" . $hbClockDate) }
+  :if (([:len $hbClockDate] = 0) or ([:len $hbClockTime] = 0) or ([:typeof [:find $hbClockDate "1970"]] != "nil")) do={ :error ("NTP reports synchronized but clock is not suitable for TLS validation; date=" . $hbClockDate) }
 } do={
   :put ("HOTBANDO INITIALIZATION FAILED; HTTPS enrollment was not attempted. RouterOS error: " . $hbInitError)
 }
