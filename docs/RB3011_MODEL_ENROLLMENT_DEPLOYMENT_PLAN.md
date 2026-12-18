@@ -6,7 +6,7 @@
 **Repo on server:** `/home/hotbando/hotbando`  
 **Active compose file:** `/home/hotbando/hotbando/docker-compose.yml` (not `docker-compose.prod.yml`)
 
-This document is the exact plan for deploying the branch tip `130d72b` to the production droplet. That tip contains the feature commit `383f632` (model-first enrollment, isolated RB3011UiAS wired-AP script) plus this docs-only commit, so the application code is identical to `383f632`. Nothing below has been run against the server.
+This document is the exact plan for deploying the application code at commit `383f632` (model-first enrollment, isolated RB3011UiAS wired-AP script) to the production droplet. The local branch also carries docs-only commits on top of `383f632`; they are not needed in the image. A temporary ref at `383f632` is used for the bundle so the deployed revision is unambiguous. Nothing below has been run against the server.
 
 ---
 
@@ -16,7 +16,7 @@ This document is the exact plan for deploying the branch tip `130d72b` to the pr
 | :--- | :--- |
 | SSH | `root@104.248.252.18` reachable with the stored `~/.ssh/digitalocean_key` |
 | Server checkout | branch `master_03`, HEAD `ae66356`, clean working tree |
-| Local baseline | local `master_03` is also `ae66356`; branch `feat/rb3011-model-enrollment` is at `130d72b` (feature commit `383f632` + this docs-only commit) |
+| Local baseline | local `master_03` is also `ae66356`; feature commit `383f632` is one commit ahead, with docs-only commits after it |
 | Running stack | `hotbando-app-1`, `hotbando-db-1`, `hotbando-redis-1`, `hotbando-nginx-1`, `hotbando-freeradius-1`, `hotbando-backup-1`; app/db/redis healthy |
 | Running app image | `hotbando-app`; `utils/routerModels.js` and `utils/routerProvisionRb3011.js` are absent; `HOTBANDO_SOURCE_COMMIT` is empty |
 | Health | `https://127.0.0.1/health/live` returns `{"status":"alive"}` |
@@ -32,7 +32,7 @@ The transfer uses a git bundle, so **no push to GitHub is required**.
 
 **In scope**
 
-1. Fast-forward the server checkout from `ae66356` to `130d72b`.
+1. Fast-forward the server checkout from `ae66356` to `383f632`.
 2. Apply the additive, idempotent `target_model` migration.
 3. Rebuild and recreate only the `app` container, with `HOTBANDO_SOURCE_COMMIT` baked in.
 4. Verify code, schema, health, and frontend asset presence.
@@ -117,7 +117,9 @@ Record the printed sizes. Do not copy backup files into this chat.
 cd /home/malochief/Projects/hotbando
 
 # Bundle must name a ref, not a bare SHA; verified locally.
-git bundle create /tmp/hotbando-rb3011.bundle feat/rb3011-model-enrollment
+# Create a temporary ref at the code commit, excluding later docs-only commits.
+git branch -f deploy-rb3011 383f632
+git bundle create /tmp/hotbando-rb3011.bundle deploy-rb3011
 
 scp /tmp/hotbando-rb3011.bundle \
     root@104.248.252.18:/tmp/hotbando-rb3011.bundle
@@ -125,7 +127,7 @@ scp database/migrations/20261218_rb3011_model_enrollment.sql \
     root@104.248.252.18:/tmp/hb-target-model.sql
 ```
 
-Local bundle should list one ref: `refs/heads/feat/rb3011-model-enrollment` at `130d72b…`.
+Local bundle should list one ref: `refs/heads/deploy-rb3011` at `383f632…`.
 
 ---
 
@@ -137,7 +139,7 @@ set -euo pipefail
 cd /home/hotbando/hotbando
 
 # 1. Code: fast-forward only. Aborts if history diverged.
-git fetch /tmp/hotbando-rb3011.bundle refs/heads/feat/rb3011-model-enrollment
+git fetch /tmp/hotbando-rb3011.bundle refs/heads/deploy-rb3011
 git merge --ff-only FETCH_HEAD
 
 # 2. Database: additive, idempotent column.
@@ -192,8 +194,8 @@ REMOTE
 
 **Pass criteria**
 
-- Checkout HEAD is `130d72b…`.
-- Container reports `SOURCE_COMMIT=130d72b…` and all three new `utils/*.js` files exist.
+- Checkout HEAD is `383f632…`.
+- Container reports `SOURCE_COMMIT=383f632…` and all three new `utils/*.js` files exist.
 - A built frontend asset contains `wired AP on ether2`.
 - Schema output includes a `target_model` line (`varchar(64)`, `YES`, `NULL`).
 - Router/session counts are unchanged (1 / 5 at plan time).
