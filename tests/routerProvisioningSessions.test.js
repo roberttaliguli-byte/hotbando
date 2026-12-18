@@ -76,13 +76,15 @@ describe('owner-issued provisioning session primitives', () => {
     test('generates 256-bit independent secrets and persists only their SHA-256 hash', async () => {
         const connection = connectionFor({ consumed: false });
         db.getConnection.mockResolvedValue(connection);
-        const result = await sessions.createSession({ ownerId: 7, serialNumber: 'serial-123' });
+        const result = await sessions.createSession({ ownerId: 7, serialNumber: 'serial-123', modelId: 'RB3011UiAS' });
         expect(result.preparationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(result.sessionId).toMatch(/^[0-9a-f-]{36}$/i);
         const insert = connection.execute.mock.calls.find(([sql]) => /INSERT INTO router_provisioning_sessions/.test(sql));
         expect(insert).toBeDefined();
         expect(insert[1][4]).toMatch(/^[0-9a-f]{64}$/);
         expect(insert[1][7]).toBe(sessions.hashToken(result.preparationToken));
+        expect(insert[1][8]).toBe('RB3011UiAS');
+        expect(result.modelId).toBe('RB3011UiAS');
         expect(insert[1][7]).not.toBe(result.preparationToken);
         expect(result.expiresAt.getTime() - result.createdAt.getTime()).toBeGreaterThanOrEqual(SESSION_TTL_MINIMUM);
     });
@@ -141,6 +143,20 @@ describe('owner-issued provisioning session primitives', () => {
             sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'p'.repeat(43),
             serialNumber: 'SERIAL123', routerOsVersion: '7.19.1'
         })).rejects.toMatchObject({ code, diagnosticDetails: expect.any(Object) });
+    });
+
+    test('reported board-name must match the model bound to the enrollment session', async () => {
+        db.execute.mockResolvedValueOnce([{ affectedRows: 0 }, []]).mockResolvedValueOnce([[
+            {
+                state: 'issued', revoked_at: null, expired: 0, token_matches: 1,
+                target_serial_matches: 1, prior_serial_matches: 1, model_matches: 0
+            }
+        ], []]);
+        await expect(sessions.verifyPreparation({
+            sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'p'.repeat(43),
+            serialNumber: 'SERIAL123', model: 'RB5009UGS+IN', routerOsVersion: '7.19.1'
+        })).rejects.toMatchObject({ code: 'HB_PREPARATION_MODEL_MISMATCH' });
+        expect(db.execute.mock.calls[0][1]).toContain('RB5009UGS+IN');
     });
 
     test('missing session and malformed token are rejected without claiming verification', async () => {

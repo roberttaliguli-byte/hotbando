@@ -5,6 +5,7 @@ const { adminAuth } = require('../middleware/authMiddleware');
 const sessions = require('../services/routerProvisioningSessions');
 const credentials = require('../services/routerCredentials');
 const { generateBootstrapScript, generateRegistrationScript, generateWaitScript, revokeRouter } = require('../utils/routerProvision');
+const { listModels, resolveModel } = require('../utils/routerModels');
 const logger = require('../utils/logger');
 const { rateLimit } = require('../middleware/security');
 
@@ -20,6 +21,10 @@ function ownerContext(req) {
     return { ownerId: req.user?.id, isSuperAdmin: req.user?.role === 'super_admin' };
 }
 
+router.get('/models', (_req, res) => {
+    res.set('Cache-Control', 'no-store, private').json({ success: true, models: listModels() });
+});
+
 router.get('/sessions', async (req, res) => {
     try {
         const items = await sessions.listSessions({ ...ownerContext(req), limit: req.query.limit });
@@ -33,14 +38,20 @@ router.get('/sessions', async (req, res) => {
 router.post('/sessions', ownerProvisionLimit, async (req, res) => {
     try {
         const serialNumber = String(req.body?.serialNumber || req.body?.serial_number || '').trim();
+        // Model selection is mandatory and happens before any script exists.
+        // Validate here as well as in the session service so no session or
+        // script can be created for an unselected/unknown board.
+        const modelId = String(req.body?.modelId || req.body?.model || '').trim();
+        resolveModel(modelId);
         const result = await sessions.createSession({
-            ...ownerContext(req), serialNumber,
+            ...ownerContext(req), serialNumber, modelId,
             requestId: req.requestId,
             routerId: req.body?.routerId || req.body?.router_id || null
         });
         const script = generateBootstrapScript({
             preparationToken: result.preparationToken,
-            sessionId: result.sessionId
+            sessionId: result.sessionId,
+            modelId: result.modelId
         });
         res.set('Cache-Control', 'no-store, private').set('Pragma', 'no-cache');
         res.status(201).json({
@@ -49,6 +60,7 @@ router.post('/sessions', ownerProvisionLimit, async (req, res) => {
                 sessionId: result.sessionId,
                 serialNumber: result.serialNumber,
                 routerId: result.routerId,
+                modelId: result.modelId,
                 createdAt: result.createdAt,
                 expiresAt: result.expiresAt
             },
@@ -88,9 +100,13 @@ router.post('/sessions', ownerProvisionLimit, async (req, res) => {
 router.get('/sessions/:sessionId/preparation-script', ownerProvisionLimit, async (req, res) => {
     try {
         const session = await sessions.getPreparationCredential({ sessionId: req.params.sessionId, ...ownerContext(req) });
-        const script = generateBootstrapScript({ sessionId: session.sessionId, preparationToken: session.preparationToken });
+        const script = generateBootstrapScript({
+            sessionId: session.sessionId,
+            preparationToken: session.preparationToken,
+            modelId: session.modelId
+        });
         res.set('Cache-Control', 'no-store, private').set('Pragma', 'no-cache')
-            .json({ success: true, script, serialNumber: session.serialNumber, preparationVerified: session.preparationVerified });
+            .json({ success: true, script, serialNumber: session.serialNumber, modelId: session.modelId, preparationVerified: session.preparationVerified });
     } catch (error) {
         logger.warn('Router preparation script request failed', {
             requestId: req.requestId || null, sessionId: req.params.sessionId, ownerId: req.user?.id,
@@ -106,10 +122,11 @@ router.get('/sessions/:sessionId/registration-script', ownerProvisionLimit, asyn
         const script = generateRegistrationScript({
             sessionId: session.sessionId,
             registrationSecret: session.registrationSecret,
-            expectedSerial: session.serialNumber
+            expectedSerial: session.serialNumber,
+            modelId: session.modelId
         });
         res.set('Cache-Control', 'no-store, private').set('Pragma', 'no-cache')
-            .json({ success: true, script, sessionId: session.sessionId, serialNumber: session.serialNumber });
+            .json({ success: true, script, sessionId: session.sessionId, serialNumber: session.serialNumber, modelId: session.modelId });
     } catch (error) {
         logger.warn('Router registration step requested before preparation was verified', {
             requestId: req.requestId || null, sessionId: req.params.sessionId, ownerId: req.user?.id,

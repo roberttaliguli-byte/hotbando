@@ -1,7 +1,8 @@
 # HotBando MikroTik Generator Audit (`utils/routerProvision.js`)
 
 **Scope:** `generatePreparationScript`, `generateRegistrationScript`, `generateWaitScript`, `generatePollerRefreshScript`, `generateProvisionScript`, `createProvisioningPackage`, `generateConfirmationScript`  
-**Date:** 2026-12-12  
+**Model-specific scope (added 2026-12-18):** `utils/routerModels.js`, `utils/routerModelScripts.js`, and the isolated `utils/routerProvisionRb3011.js` generator. RB3011UiAS sessions use only the isolated scripts; the generic generators above remain unchanged for other boards.  
+**Date:** 2026-12-12 (model-specific addition 2026-12-18)  
 
 ---
 
@@ -19,6 +20,7 @@
 
 - **Zero Destructive Reset:** Never emits `/system reset-configuration`.
 - **RB2011 Legacy Wireless Safety:** `isRb2011LegacyWireless = /\bRB2011UiAS-2HnD\b/i.test(router.model)` suppresses `/interface wifi set ... configuration.ssid` so RouterOS 7.19 without `wifi-qcom` does not reject the `.rsc` file at parse time.
+- **RB3011UiAS Wired-AP Isolation:** `utils/routerProvisionRb3011.js` emits no `/interface wireless` or `/interface wifi` command, keeps `ether1` WAN and `ether3`–`ether10`/`sfp1` on the factory `bridge`, and moves only `ether2` to `bridge-hotbando`. Model mismatch is rejected server-side before a one-time credential is consumed.
 - **Radio Migration & Rollback:** `wifiBridgeMigration` validates DHCP, DNS redirects (`dynamic=no and invalid=no`), RADIUS client (`1812/1813`), active default route, and `HotBando DHCP`/`HotSpot input` BEFORE moving `wlan1`, and rolls back moved/added bridge ports on post-check failure.
 - **No Unconfigured Secret Fallbacks:** `hotbando-api` and `admin` HotSpot users are omitted unless `MIKROTIK_API_PASSWORD` / `HOTSPOT_ADMIN_PASSWORD` are configured in `.env`.
 - **RADIUS Incoming Preservation:** Does not modify operator `/radius incoming` port settings (`1700`/`3799`); uses outbound Access-Request (`1812`) & Accounting-Request (`1813`) over WireGuard (`10.60.0.1`).

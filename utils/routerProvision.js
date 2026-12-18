@@ -158,7 +158,8 @@ async function registerRouter(payload = {}) {
         secret: payload.provisioningSecret,
         sessionId: payload.sessionId,
         serialNumber: serial,
-        routerId: payload.routerId || null
+        routerId: payload.routerId || null,
+        model: payload.model || null
     }, async ({ connection, session }) => {
         const intendedRouterId = session.target_router_id || routerId || null;
         const { router, created } = await resolveRouter({
@@ -398,7 +399,7 @@ function generatePreparationScript({ sessionId, preparationToken } = {}) {
 // Step 2 uses certificate-verified HTTPS as the standard authenticated,
 // integrity-protected channel. It imports only the server's pending-only script
 // after checking an ASCII protocol marker; no custom hash is called a MAC.
-function generateRegistrationScript({ sessionId, registrationSecret, expectedSerial } = {}) {
+function generateGenericRegistrationScript({ sessionId, registrationSecret, expectedSerial } = {}) {
     validateEnrollmentSessionId(sessionId);
     if (typeof registrationSecret !== 'string' || registrationSecret.length < 40) throw new Error('An active one-time registration credential is required');
     if (!expectedSerial || !String(expectedSerial).trim()) throw new Error('The intended router serial number is required');
@@ -428,8 +429,20 @@ function generateRegistrationScript({ sessionId, registrationSecret, expectedSer
 `;
 }
 
+// Model-selected sessions get their isolated script generator. Legacy callers
+// without a model keep the generic preparation/registration scripts.
+function generateRegistrationScript(options = {}) {
+    if (options.modelId) {
+        return require('./routerModelScripts').generateModelRegistrationScript(options);
+    }
+    return generateGenericRegistrationScript(options);
+}
+
 // Compatibility name: this now emits Step 1 only, never a multi-step bootstrap.
 function generateBootstrapScript(options = {}) {
+    if (options.modelId) {
+        return require('./routerModelScripts').generateModelPreparationScript(options);
+    }
     return generatePreparationScript(options);
 }
 
@@ -839,6 +852,12 @@ async function provisionRouter(payload = {}) {
         routerID,
         assignedIp,
         credentials,
+        modelId: current.model || null,
+        server: {
+            ip: wireguardService.serverIp,
+            port: wireguardService.listenPort,
+            networkCidr: wireguardService.networkCidr
+        },
         wireguard: {
             routerPublicKey: current.wireguard_public_key,
             routerPrivateKey: decrypt(current.wireguard_private_key),
@@ -853,6 +872,12 @@ async function provisionRouter(payload = {}) {
         assignedIp,
         credentials,
         configRevision,
+        modelId: current.model || null,
+        server: {
+            ip: wireguardService.serverIp,
+            port: wireguardService.listenPort,
+            networkCidr: wireguardService.networkCidr
+        },
         wireguard: {
             routerPublicKey: current.wireguard_public_key,
             routerPrivateKey: decrypt(current.wireguard_private_key),
@@ -913,7 +938,7 @@ function serverWalledGardenRules() {
 /**
  * Build the full RouterOS provisioning script from the bootstrap template.
  */
-function generateProvisionScript({ router, routerID, assignedIp, wireguard, credentials, configRevision = null }) {
+function generateGenericProvisionScript({ router, routerID, assignedIp, wireguard, credentials, configRevision = null }) {
     if (!credentials?.heartbeatToken) throw new Error('Per-router heartbeat credential is required to generate the provisioning script');
     const serverKeys = wireguardService.ensureServerKeys();
     const expectedRevision = String(configRevision || crypto.createHash('sha256').update(`${routerID}:${assignedIp}:${wireguard?.routerPublicKey || ''}`).digest('hex').slice(0, 16));
@@ -1900,6 +1925,22 @@ ${legacyPollUpgrade}
 `;
 }
 
+// RB3011UiAS has an isolated script: it never touches /interface wireless or
+// /interface wifi and moves only ether2 into the dedicated hotspot bridge.
+function generateProvisionScript(options = {}) {
+    const requested = options.modelId || options.router?.model;
+    let dedicated = null;
+    try {
+        dedicated = require('./routerModels').resolveModel(requested);
+    } catch (_) {
+        // Unregistered boards keep the existing generic provisioning script.
+    }
+    if (dedicated?.scriptProfile === 'rb3011-wired-ap') {
+        return require('./routerProvisionRb3011').generateRb3011ProvisionScript(options);
+    }
+    return generateGenericProvisionScript(options);
+}
+
 function generateProvisioningPackage(payload) {
     return createProvisioningPackage(payload).body;
 }
@@ -2059,6 +2100,7 @@ module.exports = {
     generateBootstrapScript,
     generatePreparationScript,
     generateRegistrationScript,
+    generateGenericRegistrationScript,
     generateWaitScript,
     generatePollerRefreshScript,
     generateConfirmationScript,

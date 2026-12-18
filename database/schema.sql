@@ -1176,6 +1176,7 @@ CREATE TABLE IF NOT EXISTS `router_provisioning_sessions` (
   `owner_user_id` INT(11) NOT NULL,
   `target_router_id` VARCHAR(50) NULL,
   `target_serial_normalized` VARCHAR(100) NOT NULL,
+  `target_model` VARCHAR(64) NULL,
   `issued_serial_guard` VARCHAR(100) GENERATED ALWAYS AS (CASE WHEN `state` = 'issued' THEN `target_serial_normalized` ELSE NULL END) STORED,
   `secret_hash` CHAR(64) NOT NULL,
   `secret_encrypted` TEXT NULL,

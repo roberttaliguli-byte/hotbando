@@ -42,12 +42,13 @@ beforeEach(() => {
     mockCreateSession.mockResolvedValue({
         sessionId: '123e4567-e89b-42d3-a456-426614174000',
         preparationToken: 'P'.repeat(43), serialNumber: 'ABC123', routerId: null,
+        modelId: 'RB3011UiAS',
         createdAt: new Date('2026-12-06T00:00:00Z'), expiresAt: new Date('2026-12-06T00:15:00Z')
     });
     mockListSessions.mockResolvedValue([{ session_id: 'public-metadata-only', state: 'issued' }]);
     mockRevokeSession.mockResolvedValue(true);
-    mockGetPreparationCredential.mockResolvedValue({ sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'P'.repeat(43), serialNumber: 'ABC123' });
-    mockGetRegistrationCredential.mockResolvedValue({ sessionId: '123e4567-e89b-42d3-a456-426614174000', registrationSecret: 'S'.repeat(43), serialNumber: 'ABC123' });
+    mockGetPreparationCredential.mockResolvedValue({ sessionId: '123e4567-e89b-42d3-a456-426614174000', preparationToken: 'P'.repeat(43), serialNumber: 'ABC123', modelId: 'RB3011UiAS' });
+    mockGetRegistrationCredential.mockResolvedValue({ sessionId: '123e4567-e89b-42d3-a456-426614174000', registrationSecret: 'S'.repeat(43), serialNumber: 'ABC123', modelId: 'RB3011UiAS' });
     mockCreatePendingRotation.mockResolvedValue({
         credentialSet: { pollToken: 'poll-secret', heartbeatToken: 'heartbeat-secret' },
         expiresAt: new Date('2026-12-09T01:00:00Z'), router: { router_id: 'HB-ROUTER-1' }
@@ -63,14 +64,27 @@ beforeEach(() => {
 
 describe('owner-controlled router provisioning endpoints', () => {
     test('requires admin authentication before session generation', async () => {
-        const response = await request(app).post('/api/admin/router-provisioning/sessions').send({ serialNumber: 'ABC123' });
+        const response = await request(app).post('/api/admin/router-provisioning/sessions').send({ serialNumber: 'ABC123', modelId: 'RB3011UiAS' });
         expect(response.status).toBe(401);
+        expect(mockCreateSession).not.toHaveBeenCalled();
+    });
+
+    test('exposes the selectable model registry before enrollment starts', async () => {
+        const response = await request(app).get('/api/admin/router-provisioning/models').set('authorization', 'admin');
+        expect(response.status).toBe(200);
+        expect(response.body.models).toEqual([expect.objectContaining({ id: 'RB3011UiAS', hasBuiltInWifi: false })]);
+    });
+
+    test('rejects enrollment creation without an explicitly selected model', async () => {
+        const response = await request(app).post('/api/admin/router-provisioning/sessions')
+            .set('authorization', 'admin').send({ serialNumber: 'ABC123' });
+        expect(response.status).toBe(400);
         expect(mockCreateSession).not.toHaveBeenCalled();
     });
 
     test('returns only Step 1 and keeps the registration secret server-side until preparation is verified', async () => {
         const response = await request(app).post('/api/admin/router-provisioning/sessions')
-            .set('authorization', 'admin').send({ serialNumber: 'ABC123' });
+            .set('authorization', 'admin').send({ serialNumber: 'ABC123', modelId: 'RB3011UiAS' });
         expect(response.status).toBe(201);
         expect(response.headers['cache-control']).toContain('no-store');
         expect(response.body).not.toHaveProperty('secret');

@@ -223,16 +223,23 @@
           <div class="section-card">
             <div class="section-header"><h3 class="section-title"><i class="fas fa-satellite-dish" style="color: #FF7A30"></i> Start router enrollment</h3></div>
             <div class="section-body space-y-3">
-              <p class="text-xs" style="color: #9ca3af">Enrollment is split into independent scripts. Each next step stays locked until the server verifies the prior step.</p>
+              <p class="text-xs" style="color: #9ca3af">Pick the exact MikroTik model first, then enter its serial. The server binds the session to that model and serves only its isolated script.</p>
+              <label class="block text-xs" style="color: #9ca3af">MikroTik model (select first)
+                <select v-model="enrollmentModel" class="form-input mt-1 w-full" :disabled="!!activeEnrollment">
+                  <option value="">Select a model…</option>
+                  <option v-for="model in enrollmentModels" :key="model.id" :value="model.id">{{ model.label }}</option>
+                </select>
+              </label>
+              <p v-if="selectedEnrollmentModel" class="text-xs" style="color: #93c5fd">{{ selectedEnrollmentModel.summary }} · RouterOS {{ selectedEnrollmentModel.minRouterOsVersion }}+ required.</p>
               <label class="block text-xs" style="color: #9ca3af">RouterBOARD serial number
                 <input v-model.trim="enrollmentSerial" class="form-input mt-1 w-full" autocomplete="off" placeholder="Enter the serial printed on the router" :disabled="!!activeEnrollment" />
               </label>
-              <button @click="createEnrollment" :disabled="creatingEnrollment || !enrollmentSerial || !!activeEnrollment" class="btn btn-primary btn-sm">
+              <button @click="createEnrollment" :disabled="creatingEnrollment || !enrollmentSerial || !enrollmentModel || !!activeEnrollment" class="btn btn-primary btn-sm">
                 <i class="fas mr-1" :class="creatingEnrollment ? 'fa-spinner fa-spin' : 'fa-key'"></i> Create enrollment session
               </button>
               <button v-if="activeEnrollment" @click="closeActiveEnrollment" class="btn btn-secondary btn-sm ml-2">Close steps</button>
               <div v-if="activeEnrollment" class="text-xs" style="color: #9ca3af">
-                Session {{ activeEnrollment.sessionId }} · router {{ activeEnrollment.serialNumber }} · expires {{ formatDate(activeEnrollment.expiresAt) }}
+                Session {{ activeEnrollment.sessionId }} · {{ activeEnrollment.modelId }} · router {{ activeEnrollment.serialNumber }} · expires {{ formatDate(activeEnrollment.expiresAt) }}
               </div>
             </div>
           </div>
@@ -243,8 +250,8 @@
               <span class="text-xs" :style="preparationVerified ? 'color:#34d399' : 'color:#fbbf24'">{{ preparationVerified ? 'SERVER VERIFIED' : preparationReported ? 'AWAITING SERVER VERIFICATION' : 'NOT VERIFIED' }}</span>
             </div>
             <div class="section-body space-y-2">
-              <p class="text-xs" style="color:#9ca3af">Read-only check of the physical serial, identity, model, RouterOS version, DNS and verified HTTPS. It does not change WAN, LAN, firewall, DHCP, WireGuard or scheduler settings.</p>
-              <p class="text-xs" style="color:#93c5fd">Requires RouterOS 7.19 or newer and working DNS/internet. Download the .rsc file and import it in WebFig when possible; the script is short and also supports one-step paste.</p>
+              <p class="text-xs" style="color:#9ca3af">Model-checked preparation: trusted anchors, NTP clock, then a certificate-verified HTTPS identity POST. It does not change WAN, LAN, firewall, DHCP, WireGuard or scheduler settings.</p>
+              <p class="text-xs" style="color:#93c5fd">Requires RouterOS 7.19+ on the selected model. Download the .rsc file and run <code>/import file-name=hotbando-step-1-preparation.rsc</code> in WebFig. Do not paste it line by line into the terminal.</p>
               <pre class="p-3 rounded-xl text-[11px] font-mono overflow-x-auto max-h-64 overflow-y-auto" style="background:#111118;border:1px solid var(--border);color:#9ca3af">{{ preparationScript }}</pre>
               <div class="flex gap-2 flex-wrap">
                 <button @click="copyEnrollmentScript(preparationScript, 'Step 1')" class="btn btn-secondary btn-sm">Copy Script</button>
@@ -287,7 +294,9 @@
             <div class="section-header"><h3 class="section-title">STEP 4 - Owner approval and provisioning</h3><span class="text-xs" :style="ownerApproved ? 'color:#34d399' : 'color:#fbbf24'">{{ ownerApproved ? 'OWNER APPROVED' : 'OWNER APPROVAL REQUIRED' }}</span></div>
             <div class="section-body space-y-2 text-xs">
               <div>Router: <span class="text-white">{{ enrollmentVerification?.router_name || enrollmentVerification?.router_id }}</span></div>
+              <div>Model: <span class="text-white">{{ activeEnrollment?.modelId || enrollmentVerification?.target_model || '—' }}</span></div>
               <div>Serial: <span class="text-white">{{ enrollmentVerification?.serial_number }}</span></div>
+              <div>Controlled script: <span class="text-white">ether1 WAN untouched · ether2 wired AP → bridge-hotbando · no radio commands</span></div>
               <div>Registration: <span class="text-white">{{ enrollmentVerification?.registration_verified ? 'Verified' : 'Not verified' }}</span></div>
               <div>Owner approval: <span class="text-white">{{ enrollmentVerification?.setup_status === 'pending' ? 'Pending' : ['configuring', 'configured'].includes(enrollmentVerification?.setup_status) ? 'Approved' : 'Not verified' }}</span></div>
               <div>Provisioning: <span class="text-white">{{ enrollmentVerification?.setup_status === 'configuring' ? 'In progress' : enrollmentVerification?.setup_status === 'configured' ? 'Configured' : enrollmentVerification?.setup_status === 'failed' ? 'Failed' : enrollmentVerification?.setup_status || 'Not started' }}</span></div>
@@ -338,7 +347,7 @@
           <div v-for="session in provisioningSessions" :key="session.session_id" class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
             <div class="text-xs">
               <div class="text-white font-mono">{{ session.target_serial_normalized }} · {{ session.state.toUpperCase() }}</div>
-              <div style="color: #9ca3af">Created {{ formatDate(session.created_at) }} · expires {{ formatDate(session.expires_at) }}</div>
+              <div style="color: #9ca3af">Model {{ session.target_model || 'unbound (legacy)' }} · Created {{ formatDate(session.created_at) }} · expires {{ formatDate(session.expires_at) }}</div>
             </div>
             <div class="flex gap-2">
               <button @click="resumeEnrollment(session)" class="btn btn-secondary btn-sm">Open steps</button>
@@ -756,7 +765,7 @@ function showToast(message, type = 'success') {
 
 onMounted(async () => {
   loading.value = true
-  await Promise.all([loadRouters(), loadLocations(), loadWGStatus(), loadProvisioningSessions()])
+  await Promise.all([loadRouters(), loadLocations(), loadWGStatus(), loadProvisioningSessions(), loadEnrollmentModels()])
   loading.value = false
   liveRefreshTimer = window.setInterval(() => loadRouters(), 60000)
   enrollmentExpiryTimer = window.setInterval(() => {
@@ -777,7 +786,7 @@ onUnmounted(() => {
 
 async function refreshAll() {
   loading.value = true
-  await Promise.all([loadRouters(), loadLocations(), loadWGStatus(), loadProvisioningSessions()])
+  await Promise.all([loadRouters(), loadLocations(), loadWGStatus(), loadProvisioningSessions(), loadEnrollmentModels()])
   loading.value = false
 }
 
@@ -1043,6 +1052,9 @@ function startWireGuardConfig() {
 }
 
 // ── Multi-step site enrollment ──
+const enrollmentModels = ref([])
+const enrollmentModel = ref('')
+const selectedEnrollmentModel = computed(() => enrollmentModels.value.find(m => m.id === enrollmentModel.value) || null)
 const enrollmentSerial = ref('')
 const activeEnrollment = ref(null)
 const preparationScript = ref('')
@@ -1069,6 +1081,13 @@ function countdown(value) {
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
+async function loadEnrollmentModels() {
+  try {
+    const result = await adminGet('/router-provisioning/models')
+    enrollmentModels.value = result.models || []
+  } catch (e) { showToast('Unable to load available router models', 'error') }
+}
+
 async function loadProvisioningSessions() {
   try {
     const result = await adminGet('/router-provisioning/sessions')
@@ -1077,7 +1096,7 @@ async function loadProvisioningSessions() {
 }
 
 async function createEnrollment() {
-  if (creatingEnrollment.value || !enrollmentSerial.value) return
+  if (creatingEnrollment.value || !enrollmentModel.value || !enrollmentSerial.value) return
   creatingEnrollment.value = true
   activeEnrollment.value = null
   preparationScript.value = ''
@@ -1087,7 +1106,10 @@ async function createEnrollment() {
   registrationReported.value = false
   registrationError.value = ''
   try {
-    const result = await adminPost('/router-provisioning/sessions', { serialNumber: enrollmentSerial.value })
+    const result = await adminPost('/router-provisioning/sessions', {
+      serialNumber: enrollmentSerial.value,
+      modelId: enrollmentModel.value
+    })
     activeEnrollment.value = { ...result.session, state: 'issued' }
     preparationScript.value = result.preparationScript
     await loadProvisioningSessions()
@@ -1100,8 +1122,9 @@ async function createEnrollment() {
 async function resumeEnrollment(session) {
   activeEnrollment.value = {
     sessionId: session.session_id, serialNumber: session.target_serial_normalized,
-    expiresAt: session.expires_at, state: session.state
+    modelId: session.target_model || '', expiresAt: session.expires_at, state: session.state
   }
+  enrollmentModel.value = session.target_model || ''
   enrollmentSerial.value = session.target_serial_normalized
   registrationScript.value = ''
   enrollmentVerification.value = null
