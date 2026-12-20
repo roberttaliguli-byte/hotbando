@@ -72,11 +72,10 @@ describe('owner-controlled router provisioning endpoints', () => {
     test('exposes the selectable model registry before enrollment starts', async () => {
         const response = await request(app).get('/api/admin/router-provisioning/models').set('authorization', 'admin');
         expect(response.status).toBe(200);
-        expect(response.body.models).toEqual(expect.arrayContaining([
-            expect.objectContaining({ id: 'RB3011UiAS', hasBuiltInWifi: false }),
-            expect.objectContaining({ id: 'RB2011UiAS-2HnD', hasBuiltInWifi: true }),
-            expect.objectContaining({ id: 'MIKROTIK-WIRELESS', hasBuiltInWifi: true })
-        ]));
+        expect(response.body.models).toEqual([
+            expect.objectContaining({ id: 'RB3011UiAS', label: 'MikroTik - RB3011UiAS', hasBuiltInWifi: false }),
+            expect.objectContaining({ id: 'RB2011UiAS-2HnD', label: 'MikroTik - RB2011UiAS-2HnD', hasBuiltInWifi: true })
+        ]);
     });
 
     test('rejects enrollment creation without an explicitly selected model', async () => {

@@ -215,7 +215,6 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
         throw error;
     }
     const tokenHash = hashToken(preparationToken);
-    const allowsFlexibleWireless = reportedModel && reportedModel.toLowerCase() !== 'rb3011uias' ? 1 : 0;
     const [updateResult] = await db.execute(
         `UPDATE router_provisioning_sessions
          SET preparation_verified_at = COALESCE(preparation_verified_at, NOW()),
@@ -226,12 +225,11 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
          WHERE session_id = ? AND preparation_token_hash = ? AND target_serial_normalized = ?
            AND state = 'issued' AND revoked_at IS NULL AND expires_at > NOW()
            AND (preparation_verified_at IS NULL OR preparation_serial_normalized = ?)
-           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?) OR target_model = 'MIKROTIK-WIRELESS')
-           AND (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?)))
-           AND (target_model <> 'MIKROTIK-WIRELESS' OR ? = 1)`,
+           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?))
+           AND (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?)))`,
         [serial, safeValue(identity, 255), safeValue(model, 255), safeValue(firmwareVersion, 100),
             version.slice(0, 100), sessionId, tokenHash, serial, serial, reportedModel,
-            meetsDefault719 ? 1 : 0, reportedModel || '', allowsFlexibleWireless]
+            meetsDefault719 ? 1 : 0, reportedModel || '']
     );
     if (Number(updateResult?.affectedRows ?? updateResult?.rowCount ?? 0) === 0) {
         const [diagnosticRows] = await db.execute(
@@ -240,10 +238,10 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
                     (preparation_token_hash = ?) AS token_matches,
                     (target_serial_normalized = ?) AS target_serial_matches,
                     (preparation_verified_at IS NULL OR preparation_serial_normalized = ?) AS prior_serial_matches,
-                    (target_model IS NULL OR LOWER(target_model) = LOWER(?) OR (target_model = 'MIKROTIK-WIRELESS' AND ? = 1)) AS model_matches,
+                    (target_model IS NULL OR LOWER(target_model) = LOWER(?)) AS model_matches,
                     (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?))) AS version_allowed
              FROM router_provisioning_sessions WHERE session_id = ?`,
-            [tokenHash, serial, serial, reportedModel, allowsFlexibleWireless, meetsDefault719 ? 1 : 0, reportedModel || '', sessionId]
+            [tokenHash, serial, serial, reportedModel, meetsDefault719 ? 1 : 0, reportedModel || '', sessionId]
         );
         const row = diagnosticRows?.[0];
         const details = {

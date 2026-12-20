@@ -10,7 +10,7 @@
 const MODELS = Object.freeze({
     RB3011UiAS: Object.freeze({
         id: 'RB3011UiAS',
-        label: 'RB3011UiAS (ether2 admin management, APs on other non-WAN ports)',
+        label: 'MikroTik - RB3011UiAS',
         boardNames: Object.freeze(['RB3011UiAS']),
         boardName: 'RB3011UiAS',
         strictBoardMatch: true,
@@ -23,11 +23,11 @@ const MODELS = Object.freeze({
         lanBridge: 'bridge',
         hotspotBridge: 'bridge-hotbando',
         hasBuiltInWifi: false,
-        summary: 'No built-in radio. ether1 stays DHCP WAN; ether2 is an isolated local admin/configuration port; ether3-ether10 and sfp1 become wired AP/hotspot ports on bridge-hotbando. Supports RouterOS 7.18+.'
+        summary: 'Supports RouterOS 7.18+.'
     }),
     'RB2011UiAS-2HnD': Object.freeze({
         id: 'RB2011UiAS-2HnD',
-        label: 'RB2011UiAS-2HnD (Built-in 2.4GHz Wi-Fi wlan1 + Bridge LAN)',
+        label: 'MikroTik - RB2011UiAS-2HnD',
         boardNames: Object.freeze(['RB2011UiAS-2HnD']),
         boardName: 'RB2011UiAS-2HnD',
         strictBoardMatch: true,
@@ -40,24 +40,7 @@ const MODELS = Object.freeze({
         lanBridge: 'bridge',
         hotspotBridge: 'bridge-hotbando',
         hasBuiltInWifi: true,
-        summary: 'Built-in 2.4GHz wireless (wlan1) serves HotBando-Free-WiFi on bridge-hotbando; ether1 stays DHCP WAN; ether2-ether10 and sfp1 remain on the wired management bridge. Supports RouterOS 7.19+.'
-    }),
-    'MIKROTIK-WIRELESS': Object.freeze({
-        id: 'MIKROTIK-WIRELESS',
-        label: 'Standard Wireless MikroTik — master_02 (hAP / cAP / Dual-Band Wi-Fi)',
-        boardNames: Object.freeze([]),
-        boardName: 'MIKROTIK-WIRELESS',
-        strictBoardMatch: false,
-        scriptProfile: 'master02-wireless-bridge',
-        minRouterOsVersion: '7.19',
-        wanInterface: 'ether1',
-        managementInterface: null,
-        apInterface: 'bridge-hotbando',
-        apInterfaces: Object.freeze(['wlan1', 'wlan2', 'wifi1', 'wifi2']),
-        lanBridge: 'bridge',
-        hotspotBridge: 'bridge-hotbando',
-        hasBuiltInWifi: true,
-        summary: 'Standard master_02 wireless profile for MikroTik routers with built-in Wi-Fi (hAP ac/ax, cAP, wAP). Attaches all wlan*/wifi* radios to bridge-hotbando while keeping ether1 as WAN and wired LAN isolated. Supports RouterOS 7.19+.'
+        summary: 'Supports RouterOS 7.19+.'
     })
 });
 
@@ -107,12 +90,8 @@ function matchesSelectedModel(selectedModelId, reportedBoardName) {
     }
     const reported = String(reportedBoardName || '').trim();
     if (!reported) return false;
-    if (selected.strictBoardMatch) {
-        return selected.boardNames.some((name) => name.toLowerCase() === reported.toLowerCase())
-            || selected.id.toLowerCase() === reported.toLowerCase();
-    }
-    // Flexible wireless profile (master_02): allows standard wireless boards, never RB3011UiAS
-    return reported.toLowerCase() !== 'rb3011uias';
+    return selected.boardNames.some((name) => name.toLowerCase() === reported.toLowerCase())
+        || selected.id.toLowerCase() === reported.toLowerCase();
 }
 
 function hasRequiredRouterOsVersion(version, model) {

@@ -230,7 +230,7 @@
                   <option v-for="model in enrollmentModels" :key="model.id" :value="model.id">{{ model.label }}</option>
                 </select>
               </label>
-              <p v-if="selectedEnrollmentModel" class="text-xs" style="color: #93c5fd">{{ selectedEnrollmentModel.summary }} · RouterOS {{ selectedEnrollmentModel.minRouterOsVersion }}+ required.</p>
+              <p v-if="selectedEnrollmentModel" class="text-xs" style="color: #93c5fd">{{ selectedEnrollmentModel.label }} · RouterOS {{ selectedEnrollmentModel.minRouterOsVersion }}+ required.</p>
               <label class="block text-xs" style="color: #9ca3af">RouterBOARD serial number
                 <input v-model.trim="enrollmentSerial" class="form-input mt-1 w-full" autocomplete="off" placeholder="Hardware serial e.g. HFE09F8GY7Q (not model)" :disabled="!!activeEnrollment" />
               </label>

@@ -62,26 +62,21 @@ function balanced(source) {
 
 describe('MikroTik model registry', () => {
     test('only explicit, known models can be selected', () => {
-        expect(models.listModels()).toEqual(expect.arrayContaining([
+        expect(models.listModels()).toEqual([
             expect.objectContaining({
-                id: 'RB3011UiAS', hasBuiltInWifi: false, apInterface: 'bridge-hotbando', wanInterface: 'ether1',
+                id: 'RB3011UiAS', label: 'MikroTik - RB3011UiAS',
+                hasBuiltInWifi: false, apInterface: 'bridge-hotbando', wanInterface: 'ether1',
                 managementInterface: 'ether2',
                 apInterfaces: ['ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']
             }),
             expect.objectContaining({
-                id: 'RB2011UiAS-2HnD', hasBuiltInWifi: true, apInterface: 'bridge-hotbando', wanInterface: 'ether1',
+                id: 'RB2011UiAS-2HnD', label: 'MikroTik - RB2011UiAS-2HnD',
+                hasBuiltInWifi: true, apInterface: 'bridge-hotbando', wanInterface: 'ether1',
                 apInterfaces: ['wlan1']
-            }),
-            expect.objectContaining({
-                id: 'MIKROTIK-WIRELESS', hasBuiltInWifi: true, apInterface: 'bridge-hotbando', wanInterface: 'ether1'
             })
-        ]));
-        expect(models.listModels()).toHaveLength(3);
+        ]);
         expect(models.resolveModel('rb3011uias').id).toBe('RB3011UiAS');
         expect(models.resolveModel('RB2011UiAS-2HnD').id).toBe('RB2011UiAS-2HnD');
-        expect(models.resolveModel('MIKROTIK-WIRELESS').id).toBe('MIKROTIK-WIRELESS');
-        expect(models.matchesSelectedModel('MIKROTIK-WIRELESS', 'C52iG-5HaxD2HaxD')).toBe(true);
-        expect(models.matchesSelectedModel('MIKROTIK-WIRELESS', 'RB3011UiAS')).toBe(false);
         expect(() => models.resolveModel('')).toThrow(/Select a MikroTik model/);
         expect(() => models.resolveModel('RB5009UGS+IN')).toThrow(/Unsupported MikroTik model/);
     });
