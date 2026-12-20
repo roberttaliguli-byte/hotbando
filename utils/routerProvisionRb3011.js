@@ -499,7 +499,10 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :local hbFinalRadius [/radius find where comment="HotBando FreeRADIUS" and address=${serverTunnelIp} and service="hotspot" and authentication-port="1812" and accounting-port="1813"]
 :local hbFinalWg [/interface wireguard find where name="wg-hotbando" and disabled=no]
 :local hbFinalPeer [/interface wireguard peers find where interface="wg-hotbando" and public-key="${sanitize(wireguard.serverPublicKey)}"]
-:local hbFinalRoute [/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes]
+:local hbFinalRouteCount 0
+:foreach hbFinalRouteId in=[/ip route find where dst-address="0.0.0.0/0"] do={
+  :if ([/ip route get $hbFinalRouteId disabled] = false and [/ip route get $hbFinalRouteId active] = true) do={ :set hbFinalRouteCount ($hbFinalRouteCount + 1) }
+}
 :if ([:len $hbFinalBridge] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " bridge") ; :log error "HB check: hotspot bridge" }
 :if ($hbFinalClientPorts != [:len $hbClientPorts] or [:len $hbWanOnHotspot] > 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . ",wanHotspot=" . [:len $hbWanOnHotspot]) ; :log error ("HB check: client AP ports / ether1 WAN ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . " wanHotspot=" . [:len $hbWanOnHotspot]) }
 :if ([:len $hbFinalAddress] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " address") ; :log error "HB check: hotspot address" }
@@ -511,9 +514,9 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :if ([:len $hbFinalDnsUdp] != 1 or [:len $hbFinalDnsTcp] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " dnsUdp=" . [:len $hbFinalDnsUdp] . "/dnsTcp=" . [:len $hbFinalDnsTcp]) ; :log error ("HB check: DNS redirect udp=" . [:len $hbFinalDnsUdp] . " tcp=" . [:len $hbFinalDnsTcp]) }
 :if ([:len $hbFinalRadius] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " radius=" . [:len $hbFinalRadius]) ; :log error ("HB check: RADIUS count=" . [:len $hbFinalRadius]) }
 :if ([:len $hbFinalWg] != 1 or [:len $hbFinalPeer] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " wg=" . [:len $hbFinalWg] . "/peer=" . [:len $hbFinalPeer]) ; :log error ("HB check: WireGuard wg=" . [:len $hbFinalWg] . " peer=" . [:len $hbFinalPeer]) }
-:if ([:len $hbFinalRoute] = 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " route") ; :log error "HB check: default route" }
+:if ($hbFinalRouteCount = 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " route=" . $hbFinalRouteCount) ; :log error ("HB check: default route count=" . $hbFinalRouteCount) }
 :if ($hbCheckErrors > 0) do={
-  :log error ("HB post-check detail: errors=" . $hbCheckErrors . " checks=" . $hbCheckNames . " ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . " dnsUdp=" . [:len $hbFinalDnsUdp] . " dnsTcp=" . [:len $hbFinalDnsTcp] . " radius=" . [:len $hbFinalRadius] . " wg=" . [:len $hbFinalWg] . "/peer=" . [:len $hbFinalPeer])
+  :log error ("HB post-check detail: errors=" . $hbCheckErrors . " checks=" . $hbCheckNames . " ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . " dnsUdp=" . [:len $hbFinalDnsUdp] . " dnsTcp=" . [:len $hbFinalDnsTcp] . " radius=" . [:len $hbFinalRadius] . " wg=" . [:len $hbFinalWg] . "/peer=" . [:len $hbFinalPeer] . " route=" . $hbFinalRouteCount)
   :foreach hbClientPort in=$hbClientPorts do={
     :do { /interface bridge port set [find interface=$hbClientPort and bridge="bridge-hotbando" and comment="${CLIENT_PORT_COMMENT}"] bridge="bridge" comment="defconf" } on-error={}
   }

@@ -145,6 +145,8 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(script).toContain('HB check: client AP ports / ether1 WAN');
         expect(script).toContain('client AP ports were restored to the factory bridge');
         expect(script).toContain('/interface bridge port set [find interface=$hbClientPort and bridge="bridge-hotbando" and comment="HotBando client AP port"] bridge="bridge" comment="defconf"');
+        expect(script).toContain('[/ip route get $hbFinalRouteId disabled] = false and [/ip route get $hbFinalRouteId active] = true');
+        expect(script).not.toContain('dst-address="0.0.0.0/0" and disabled=no and active=yes');
         expect(balanced(script)).toBe(true);
     });
 
