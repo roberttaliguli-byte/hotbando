@@ -264,9 +264,67 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
         expect(dashSrc).toContain('golden_orange');
         expect(dashSrc).toContain('standard_green');
         expect(dashSrc).toContain('ad-cooldown-card');
+        expect(dashSrc).toContain('hb-btn-shake');
+        expect(dashSrc).toContain('see available ads');
+        expect(dashSrc).toContain('tumia-vocha-card');
+        expect(dashSrc).toContain('#FF7A30');
         expect(dashSrc).not.toContain('@hotbando.dar');
         expect(dashSrc).not.toContain('@kunda.vibes');
         expect(dashSrc).not.toContain('@bongo.stream');
         expect(dashSrc).not.toContain('Sunset Wireless Earbuds');
+    });
+
+    test('Quick landing ads (/quick-ads/:adId/start & /complete) identify customer by phone and credit MB without login', async () => {
+        const MB = 1024 * 1024;
+        const txConn = {
+            beginTransaction: jest.fn(async () => {}),
+            commit: jest.fn(async () => {}),
+            rollback: jest.fn(async () => {}),
+            release: jest.fn(),
+            execute: jest.fn(async (sql) => {
+                if (/SELECT id, free_bytes, usage_until FROM users/i.test(sql)) {
+                    return [[{ id: 303, free_bytes: 0, usage_until: null }]];
+                }
+                if (/COALESCE\(SUM\(data_earned\)/i.test(sql)) return [[{ total: 0 }]];
+                return [[]];
+            })
+        };
+        db.getConnection.mockResolvedValueOnce(txConn);
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT router_id FROM mikrotiks/i.test(sql)) return [[{ router_id: 'HB-RB2011' }]];
+            if (/SELECT \* FROM users WHERE phone_number IN/i.test(sql)) {
+                return [[{ id: 303, name: 'Mteja 9001', phone_number: '0712009001', role: 'customer', verification_code: 'QUICK', is_active: 1 }]];
+            }
+            if (/SELECT \* FROM ads WHERE id = \?/i.test(sql)) {
+                return [[{ id: 5, title: 'Quick Promo', duration: 10, reward_bytes: 20 * MB }]];
+            }
+            return [[]];
+        });
+        jest.spyOn(mikrotikService, 'addUserToRouter').mockResolvedValueOnce(true);
+
+        const session = {
+            portalIdentityVerified: true,
+            portalClientIP: '41.59.10.20',
+            onWifi: true,
+            routerID: 'HB-RB2011',
+            mac: '4E:7E:8C:EA:3C:FB'
+        };
+        const app = makeHotspotApp(session);
+
+        const startRes = await request(app)
+            .post('/api/hotspot/quick-ads/5/start')
+            .set('x-forwarded-for', '41.59.10.20')
+            .send({ phone_number: '0712009001' });
+        expect(startRes.status).toBe(200);
+        expect(startRes.body).toMatchObject({ success: true, phone: '0712009001', reward_mb: 20 });
+
+        session.quick_ad_start.started_at = Date.now() - 12000;
+        const completeRes = await request(app)
+            .post('/api/hotspot/quick-ads/5/complete')
+            .set('x-forwarded-for', '41.59.10.20')
+            .send({ watched_duration: 10 });
+        expect(completeRes.status).toBe(200);
+        expect(completeRes.body).toMatchObject({ success: true, addedMB: 20, phone: '0712009001', routerConnected: true });
+        expect(session.hotbando_user).toBeUndefined();
     });
 });

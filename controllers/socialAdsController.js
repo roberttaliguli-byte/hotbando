@@ -3,9 +3,11 @@ const db = require('../config/database');
 const mikrotikService = require('../utils/mikrotik');
 const { extendUserPackage } = require('../utils/packageEntitlement');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
+const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
 const {
     LIVE_AD_SQL,
     MAX_AD_WINDOW_BYTES,
+    MAX_DAILY_AD_REWARD_BYTES,
     AD_COOLDOWN_MINUTES,
     buildAdRecommendationWindow,
     normalizeAdCta
@@ -617,5 +619,185 @@ exports.getMySokoOrders = async (req, res) => {
         res.json({ success: true, orders: orders || [] });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Imeshindikana kupakia oda zako.' });
+    }
+};
+
+exports.getQuickAds = async (req, res) => {
+    try {
+        const [ads] = await db.execute(
+            `SELECT a.*, u.name AS sponsor_name, u.company_name
+             FROM ads a
+             LEFT JOIN users u ON a.sponsor_id = u.id
+             WHERE ${LIVE_AD_SQL.replace(/\b(approved|is_active|deleted_at|expires_at)\b/g, 'a.$1')}
+             ORDER BY (a.video_url IS NOT NULL AND a.video_url != '') DESC, a.created_at DESC, a.id DESC
+             LIMIT 20`
+        );
+
+        const list = (ads || []).map(ad => formatAdForSocialFeed(ad, {
+            likedSet: new Set(),
+            claimedCtaSet: new Set(),
+            commentsByAd: new Map()
+        }));
+
+        res.json({ success: true, ads: list });
+    } catch (error) {
+        console.error('❌ Quick ads list error:', error);
+        res.status(500).json({ success: false, message: 'Imeshindikana kupakia matangazo.' });
+    }
+};
+
+exports.startQuickAd = async (req, res) => {
+    try {
+        const adId = parseInt(req.params.adId, 10);
+        const rawPhone = req.body?.phone_number || req.body?.phoneNumber || req.body?.phone;
+        if (!adId) return res.status(400).json({ success: false, message: 'Chagua tangazo kwanza.' });
+
+        const identity = currentPortalIdentity(req);
+        const routerID = identity ? await resolveRegisteredRouter(identity.routerID) : null;
+        const resolved = await findOrCreateQuickPortalCustomer(db, {
+            rawPhone,
+            routerID,
+            location: req.session?.location || null,
+            clientIP: req.ip || null
+        });
+        if (resolved.error) {
+            return res.status(400).json({ success: false, message: resolved.error });
+        }
+
+        const [ads] = await db.execute(`SELECT * FROM ads WHERE id = ? AND ${LIVE_AD_SQL} LIMIT 1`, [adId]);
+        if (!ads.length) {
+            return res.status(404).json({ success: false, message: 'Tangazo halipatikani kwa sasa.' });
+        }
+
+        const ad = ads[0];
+        const { effectiveDuration } = resolveEffectiveAdDuration(ad);
+        const token = crypto.randomUUID();
+        req.session.quick_ad_start = {
+            ad_id: ad.id,
+            user_id: resolved.user.id,
+            phone: resolved.normalizedPhone,
+            started_at: Date.now(),
+            token
+        };
+
+        res.json({
+            success: true,
+            start_token: token,
+            phone: resolved.normalizedPhone,
+            duration: effectiveDuration,
+            reward_mb: Math.round(Number(ad.reward_bytes || 0) / (1024 * 1024))
+        });
+    } catch (error) {
+        console.error('❌ Start quick ad error:', error);
+        res.status(500).json({ success: false, message: 'Imeshindikana kuanzisha tangazo.' });
+    }
+};
+
+exports.completeQuickAd = async (req, res) => {
+    try {
+        const adId = parseInt(req.params.adId, 10);
+        const watchedDuration = Math.round(Number(req.body?.watched_duration || 0));
+        const quickStart = req.session.quick_ad_start;
+
+        if (!quickStart || Number(quickStart.ad_id) !== adId) {
+            return res.status(400).json({ success: false, message: 'Anza kutazama tangazo kwanza.' });
+        }
+
+        const [ads] = await db.execute(`SELECT * FROM ads WHERE id = ? AND ${LIVE_AD_SQL} LIMIT 1`, [adId]);
+        if (!ads.length) {
+            return res.status(404).json({ success: false, message: 'Tangazo halipatikani.' });
+        }
+        const ad = ads[0];
+        const { effectiveDuration } = resolveEffectiveAdDuration(ad);
+        const minRequired = Math.max(1, Math.ceil(effectiveDuration * 0.8));
+        const elapsedSeconds = Math.floor((Date.now() - Number(quickStart.started_at || 0)) / 1000);
+
+        if (watchedDuration < minRequired || elapsedSeconds < minRequired) {
+            return res.status(400).json({
+                success: false,
+                message: `Tazama tangazo kwa angalau sekunde ${minRequired} ili upate MB.`
+            });
+        }
+
+        const rewardBytes = Math.max(0, Number(ad.reward_bytes || 15 * 1024 * 1024));
+        const userId = quickStart.user_id;
+        delete req.session.quick_ad_start;
+
+        let newFreeBytes = rewardBytes;
+        let lockedUsageUntil = null;
+        let rejectMsg = null;
+
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const [lockedUsers] = await conn.execute(
+                'SELECT id, free_bytes, usage_until FROM users WHERE id = ? FOR UPDATE',
+                [userId]
+            );
+            if (!lockedUsers.length) {
+                rejectMsg = 'Namba yako haijatambuliwa.';
+            } else {
+                const [earnedToday] = await conn.execute(
+                    'SELECT COALESCE(SUM(data_earned), 0) AS total FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
+                    [userId]
+                );
+                if (Number(earnedToday[0]?.total || 0) + rewardBytes > MAX_DAILY_AD_REWARD_BYTES) {
+                    rejectMsg = 'Umefikia kikomo cha 500MB za matangazo leo. Jaribu tena kesho.';
+                } else {
+                    await conn.execute(
+                        'INSERT INTO ad_views (user_id, ad_id, watched_duration, data_earned, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
+                        [userId, ad.id, watchedDuration, rewardBytes, req.ip, req.headers['user-agent'] || null]
+                    );
+                    newFreeBytes = Number(lockedUsers[0].free_bytes || 0) + rewardBytes;
+                    lockedUsageUntil = lockedUsers[0].usage_until;
+                    await conn.execute(
+                        'UPDATE users SET free_bytes = free_bytes + ?, total_data_earned = COALESCE(total_data_earned, 0) + ?, updated_at = NOW() WHERE id = ?',
+                        [rewardBytes, rewardBytes, userId]
+                    );
+                    const identity = currentPortalIdentity(req);
+                    const routerID = identity ? await resolveRegisteredRouter(identity.routerID) : null;
+                    if (identity && routerID) {
+                        await bindPortalDevice(conn, userId, identity.mac, routerID);
+                    }
+                    await conn.execute('UPDATE ads SET views_count = views_count + 1 WHERE id = ?', [ad.id]);
+                }
+            }
+
+            if (rejectMsg) {
+                await conn.rollback();
+            } else {
+                await conn.commit();
+            }
+        } catch (txErr) {
+            await conn.rollback();
+            throw txErr;
+        } finally {
+            conn.release();
+        }
+
+        if (rejectMsg) {
+            return res.status(400).json({ success: false, message: rejectMsg });
+        }
+
+        const routerConnected = await syncPortalEntitlement(req, userId, {
+            freeBytes: newFreeBytes,
+            usageUntil: lockedUsageUntil
+        });
+        const rewardMB = Math.round(rewardBytes / (1024 * 1024));
+
+        res.json({
+            success: true,
+            addedMB: rewardMB,
+            totalMB: Math.round(newFreeBytes / (1024 * 1024)),
+            phone: quickStart.phone,
+            routerConnected,
+            message: routerConnected
+                ? `Umepata +${rewardMB} MB kwenye namba ${quickStart.phone}! WiFi + internet iko tayari.`
+                : `Umepata +${rewardMB} MB kwenye namba ${quickStart.phone}. Subiri muunganisho wa router ukamilike.`
+        });
+    } catch (error) {
+        console.error('❌ Complete quick ad error:', error);
+        res.status(500).json({ success: false, message: 'Imeshindikana kutoa zawadi ya tangazo.' });
     }
 };

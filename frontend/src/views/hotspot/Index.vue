@@ -51,7 +51,7 @@
     </div>
   </div>
 
-  <!-- Captive portal landing (matches UI_UX-DESIGN/index.html + Voutcher quick flow) -->
+  <!-- Captive portal landing (no install app popup; phone-number quick identity for packages, ads, and voucher) -->
   <div v-else class="hb-landing-wrap">
     <div class="hb-app">
       <main class="hb-main">
@@ -68,7 +68,7 @@
 
         <section class="hb-hero">
           <h1>Gusa kifurushi.<br><span class="accent">Ungwe sasa.</span></h1>
-          <p>Chagua bei yako, weka namba ya malipo, au tumia vocha kuungwa mtandaoni haraka.</p>
+          <p>Chagua bei yako, tazama tangazo, au weka vocha na namba yako ya simu kupata intaneti papo hapo.</p>
         </section>
 
         <div class="hb-label">
@@ -101,19 +101,18 @@
         </div>
 
         <div v-else class="hb-empty-pkg">
-          Vifurushi vitapakia muda mfupi. Tumia Voutcher au Ingia kuendelea.
+          Vifurushi vitapakia muda mfupi. Tumia Voutcher au Pata MB bure kuendelea.
         </div>
 
-        <button type="button" class="hb-ads-row" @click="chooseAds">
+        <button type="button" class="hb-ads-row" data-testid="quick-ads-btn" @click="chooseAds">
           <div class="hb-ads-icon"><i class="fa-solid fa-circle-play"></i></div>
           <div class="text-left min-w-0 flex-1">
             <h3>Pata MB bure</h3>
-            <p>Tazama ads fupi, pata internet bila kulipa.</p>
+            <p>Weka namba yako, tazama tangazo fupi, pata internet bila kulipa.</p>
           </div>
           <div class="hb-ads-badge">BURE</div>
         </button>
 
-        <!-- Small quick Voutcher button requested by client -->
         <div class="hb-quick-tools">
           <button type="button" class="hb-voutcher-btn" data-testid="quick-voutcher-btn" @click="openVoucherFlow">
             <i class="fa-solid fa-ticket"></i>
@@ -168,7 +167,7 @@
           />
           <p class="hb-phone-hint">
             <i class="fa-solid fa-circle-check"></i>
-            <span>Weka namba yako ya M-Pesa, Mixx/Tigo Pesa, Airtel Money, au HaloPesa.</span>
+            <span>Namba hii ndiyo kitambulisho chako — hakuna password wala programu ya kusakinisha.</span>
           </p>
         </div>
 
@@ -184,6 +183,125 @@
           <i v-if="!pkgBusy" class="fa-solid fa-arrow-right"></i>
         </button>
         <div v-if="pkgMsg" class="hb-msg" :class="pkgErr ? 'err' : 'ok'">{{ pkgMsg }}</div>
+      </div>
+    </div>
+
+    <!-- Quick Watch Ads Flow Modal (Phone Number -> Watch Ad -> Shaking Green Button -> MB + Internet) -->
+    <div v-if="showQuickAdModal" class="hb-overlay" @click.self="closeQuickAdFlow">
+      <div class="hb-modal">
+        <div class="hb-modal-head">
+          <div>
+            <h2>
+              {{
+                quickAdStep === 'phone' ? 'Pata MB bure' :
+                quickAdStep === 'watch' ? (currentQuickAd?.title || 'Tazama Tangazo') :
+                'MB Zako Ziko Tayari!'
+              }}
+            </h2>
+            <p v-if="quickAdStep === 'phone'">Weka namba yako ya simu tutambue akaunti yako na tukuunganishe ukimaliza tangazo.</p>
+            <p v-else-if="quickAdStep === 'watch'">Tazama mpaka mwisho kisha gusa kitufe cha kijani kinachotikisika kupata +{{ currentQuickAd?.reward_mb || 15 }} MB.</p>
+          </div>
+          <button type="button" class="hb-close" aria-label="Funga" @click="closeQuickAdFlow">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Step 1: Phone -->
+        <div v-if="quickAdStep === 'phone'">
+          <div class="hb-field">
+            <label for="quickAdPhone">Namba ya simu</label>
+            <input
+              id="quickAdPhone"
+              v-model="quickAdPhone"
+              class="hb-input"
+              type="tel"
+              inputmode="numeric"
+              placeholder="07XXXXXXXX"
+              maxlength="13"
+              @keyup.enter="submitQuickAdPhone"
+            />
+            <p class="hb-phone-hint">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>Hakuna kusakinisha app wala kujisajili. Mfumo unakutambua kwa namba hii.</span>
+            </p>
+          </div>
+          <button type="button" class="hb-submit" :disabled="quickAdBusy" @click="submitQuickAdPhone">
+            <i v-if="quickAdBusy" class="fa-solid fa-circle-notch fa-spin"></i>
+            <span>{{ quickAdBusy ? 'Inapakia tangazo...' : 'Endelea Kutazama Tangazo' }}</span>
+          </button>
+          <div v-if="quickAdErr" class="hb-msg err">{{ quickAdErr }}</div>
+        </div>
+
+        <!-- Step 2: Watch Ad + Shaking Green Button -->
+        <div v-else-if="quickAdStep === 'watch'" class="space-y-3">
+          <div class="w-full rounded-2xl overflow-hidden bg-black border border-[#232331] flex items-center justify-center relative" style="max-height: 50dvh; min-height: 220px;">
+            <video
+              v-if="currentQuickAd?.is_video && currentQuickAd?.video_url"
+              ref="quickAdVideoEl"
+              :src="resolveMediaUrl(currentQuickAd.video_url)"
+              class="w-full h-full max-h-[50dvh] object-contain"
+              autoplay
+              playsinline
+              controls
+              @timeupdate="onQuickAdVideoProgress"
+              @ended="onQuickAdVideoEnded"
+            ></video>
+            <img
+              v-else-if="currentQuickAd?.image_url"
+              :src="resolveMediaUrl(currentQuickAd.image_url)"
+              :alt="currentQuickAd?.title"
+              class="w-full max-h-[50dvh] object-contain"
+            />
+            <div v-else class="p-8 text-center text-white/75 text-xs">
+              <i class="fa-solid fa-bullhorn text-3xl text-[#FF7A30] mb-2 block"></i>
+              <p class="font-bold text-white">{{ currentQuickAd?.title }}</p>
+              <p class="mt-1">{{ currentQuickAd?.description }}</p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs text-[#9ca3af]">
+            <span>Muda: {{ Math.floor(quickAdWatchedSeconds) }}s / {{ quickAdRequiredSeconds }}s</span>
+            <button v-if="quickAdsList.length > 1" type="button" class="underline text-[#FF7A30] font-semibold" @click="nextQuickAd">
+              Badili tangazo
+            </button>
+          </div>
+
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full bg-emerald-500 transition-all duration-300" :style="{ width: quickAdProgressPct + '%' }"></div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="quick-ad-green-claim-btn"
+            :disabled="quickAdBusy || !quickAdReadyToClaim"
+            class="hb-green-cta"
+            :class="{ 'hb-btn-shake': quickAdReadyToClaim && !quickAdBusy }"
+            @click="claimQuickAdReward"
+          >
+            <i class="fa-solid" :class="quickAdBusy ? 'fa-circle-notch fa-spin' : 'fa-wifi'"></i>
+            <span>
+              {{
+                quickAdBusy
+                  ? 'tafadhari subili tukiwa tunakuunganisha...'
+                  : (quickAdReadyToClaim
+                      ? `Bonyeza Hapa Kupata +${currentQuickAd?.reward_mb || 15} MB`
+                      : `Tazama (${Math.max(0, Math.ceil(quickAdRequiredSeconds - quickAdWatchedSeconds))}s zimebaki)...`)
+              }}
+            </span>
+          </button>
+
+          <div v-if="quickAdErr" class="hb-msg err">{{ quickAdErr }}</div>
+        </div>
+
+        <!-- Step 3: Result -->
+        <div v-else class="text-center space-y-3">
+          <div class="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto text-2xl bg-emerald-500/15 text-emerald-400">
+            <i class="fa-solid fa-circle-check"></i>
+          </div>
+          <p class="text-base font-extrabold text-white">{{ quickAdResult?.message }}</p>
+          <p class="text-xs text-[#9ca3af]">Namba: {{ quickAdPhone }} · Jumla ya Free MB: {{ quickAdResult?.totalMB || 0 }} MB</p>
+          <button type="button" class="hb-submit" @click="closeQuickAdFlow">Maliza</button>
+        </div>
       </div>
     </div>
 
@@ -208,7 +326,6 @@
           </button>
         </div>
 
-        <!-- Step 1: Phone Number -->
         <div v-if="voucherStep === 'phone'">
           <div class="hb-field">
             <label for="voutcherPhoneInput">Namba ya simu</label>
@@ -234,7 +351,6 @@
           <div v-if="voucherErr" class="hb-msg err">{{ voucherErr }}</div>
         </div>
 
-        <!-- Step 2: Voucher Code -->
         <div v-else-if="voucherStep === 'code'">
           <div class="hb-selected-pill">
             <i class="fa-solid fa-phone"></i>
@@ -261,14 +377,12 @@
           <div v-if="voucherErr" class="hb-msg err">{{ voucherErr }}</div>
         </div>
 
-        <!-- Step 3: Exact Spinner Requested by Client -->
         <div v-else-if="voucherStep === 'connecting'" class="py-8 text-center">
           <div class="w-14 h-14 border-4 border-[#FF7A30]/25 border-t-[#FF7A30] rounded-full animate-spin mx-auto mb-5"></div>
           <p class="text-base font-bold text-white leading-relaxed">tafadhari subili tukiwa tunakuunganisha</p>
           <p class="text-xs text-[#9ca3af] mt-2">Usifunge dirisha hili wakati router inathibitisha mtandao...</p>
         </div>
 
-        <!-- Step 4: Verified Result -->
         <div v-else class="text-center">
           <div
             class="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl"
@@ -287,38 +401,12 @@
             <div class="hb-sum-row"><span class="k">Namba</span><span class="v">{{ voucherPhone }}</span></div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5 mt-4">
-            <button type="button" class="hb-btn-outline" @click="closeVoucherFlow">Funga</button>
-            <button type="button" class="hb-btn-fill" @click="openAuthAfterQuick">Fungua Platform</button>
-          </div>
+          <button type="button" class="hb-submit mt-2" @click="closeVoucherFlow">Maliza</button>
         </div>
       </div>
     </div>
 
-    <!-- Ads Access Modal (Guides quick user to Login / Signup since Ads reward requires account) -->
-    <div v-if="showAdsPromptModal" class="hb-overlay" @click.self="showAdsPromptModal = false">
-      <div class="hb-modal">
-        <div class="hb-modal-head">
-          <div>
-            <h2>Pata MB bure</h2>
-            <p>Fungua akaunti yako au ingia kuona video za matangazo na kudai MB bure.</p>
-          </div>
-          <button type="button" class="hb-close" aria-label="Funga" @click="showAdsPromptModal = false">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
-        <div class="hb-advice">
-          <h3><i class="fa-solid fa-circle-play"></i> HotBando Platform</h3>
-          <p>Ukiingia utapata uwezo wa kutazama ads, kuona salio halisi la MB na muda uliobaki, na kudhibiti WiFi yako.</p>
-          <div class="hb-advice-actions">
-            <button type="button" class="hb-btn-outline" @click="showAdsPromptModal = false; openAuthModal('login')">Ingia</button>
-            <button type="button" class="hb-btn-fill" @click="showAdsPromptModal = false; openAuthModal('signup')">Jisajili bure</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Real Login / Signup Modal -->
+    <!-- Real Login / Signup Modal (For full social media platform users) -->
     <div v-if="showAuthModal" class="hb-overlay" @click.self="closeAuthModal">
       <div class="hb-modal">
         <div class="hb-modal-head">
@@ -399,7 +487,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
 import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
@@ -422,6 +510,20 @@ const pkgBusy = ref(false)
 const pkgMsg = ref('')
 const pkgErr = ref(false)
 
+// Quick Phone-based Watch Ads flow state
+const showQuickAdModal = ref(false)
+const quickAdStep = ref('phone')
+const quickAdPhone = ref('')
+const quickAdsList = ref([])
+const quickAdIndex = ref(0)
+const quickAdWatchedSeconds = ref(0)
+const quickAdRequiredSeconds = ref(15)
+const quickAdBusy = ref(false)
+const quickAdErr = ref('')
+const quickAdResult = ref(null)
+const quickAdVideoEl = ref(null)
+let quickAdTimer = null
+
 // ClickPesa modal state
 const showCheckout = ref(false)
 const checkoutUrl = ref('')
@@ -438,8 +540,7 @@ const voucherCode = ref('')
 const voucherErr = ref('')
 const voucherResult = ref(null)
 
-// Ads prompt + Auth modal state
-const showAdsPromptModal = ref(false)
+// Auth modal state (only when user explicitly clicks Ingia / Jisajili)
 const showAuthModal = ref(false)
 const authMode = ref('login')
 const authBusy = ref(false)
@@ -453,6 +554,9 @@ const signupPassword = ref('')
 const signupConfirm = ref('')
 
 const featuredPackages = computed(() => packages.value.slice(0, 3))
+const currentQuickAd = computed(() => quickAdsList.value[quickAdIndex.value] || null)
+const quickAdReadyToClaim = computed(() => currentQuickAd.value && quickAdWatchedSeconds.value >= Math.max(1, Math.ceil(quickAdRequiredSeconds.value * 0.8)))
+const quickAdProgressPct = computed(() => Math.min(100, Math.round((quickAdWatchedSeconds.value / Math.max(1, quickAdRequiredSeconds.value)) * 100)))
 
 function normalizePhone(raw) {
   let digits = String(raw || '').trim().replace(/\D/g, '')
@@ -474,13 +578,17 @@ function isPopularPackage(pkg, idx) {
   return Number(pkg?.duration_hours) === 24
 }
 
+function resolveMediaUrl(url) {
+  if (!url) return ''
+  const clean = String(url).trim()
+  if (/^https?:\/\//i.test(clean) || clean.startsWith('/')) return clean
+  return `/uploads/${clean.replace(/^\/+/, '')}`
+}
+
 async function retryWifiCheck() {
   retryingWifi.value = true
   try {
     await store.retrySession(route.query)
-    if (store.isLoggedIn && store.onWifi) {
-      router.replace('/hotspot/dashboard')
-    }
   } finally {
     retryingWifi.value = false
   }
@@ -500,11 +608,11 @@ async function loadPackages() {
 
 onMounted(async () => {
   await store.init(route.query)
-  if (store.isLoggedIn && store.onWifi) {
-    router.replace('/hotspot/dashboard')
-    return
-  }
   await loadPackages()
+})
+
+onUnmounted(() => {
+  if (quickAdTimer) clearInterval(quickAdTimer)
 })
 
 // Quick package purchase handlers
@@ -597,13 +705,111 @@ function closeCheckout() {
   checkoutTracking.value = ''
 }
 
-// Ads flow
+// Quick Watch Ads flow (Phone -> Watch -> Shaking Green Claim Button)
 function chooseAds() {
-  if (store.isLoggedIn) {
-    router.push('/hotspot/dashboard')
+  quickAdStep.value = 'phone'
+  quickAdErr.value = ''
+  quickAdResult.value = null
+  showQuickAdModal.value = true
+}
+
+function closeQuickAdFlow() {
+  if (quickAdTimer) {
+    clearInterval(quickAdTimer)
+    quickAdTimer = null
+  }
+  showQuickAdModal.value = false
+}
+
+async function beginPlayingCurrentQuickAd() {
+  if (quickAdTimer) {
+    clearInterval(quickAdTimer)
+    quickAdTimer = null
+  }
+  const ad = currentQuickAd.value
+  if (!ad) return
+  quickAdWatchedSeconds.value = 0
+  quickAdRequiredSeconds.value = Number(ad.duration || 15)
+  quickAdErr.value = ''
+
+  const startRes = await hotspotPost(`/quick-ads/${ad.id}/start`, { phone_number: quickAdPhone.value })
+  if (startRes?.duration) quickAdRequiredSeconds.value = Number(startRes.duration)
+
+  quickAdTimer = setInterval(() => {
+    if (quickAdStep.value !== 'watch') return
+    if (!ad.is_video || !quickAdVideoEl.value || quickAdVideoEl.value.paused) {
+      quickAdWatchedSeconds.value = Math.min(quickAdRequiredSeconds.value, quickAdWatchedSeconds.value + 1)
+    }
+  }, 1000)
+}
+
+async function submitQuickAdPhone() {
+  const cleanPhone = normalizePhone(quickAdPhone.value)
+  if (!isValidTzPhone(cleanPhone)) {
+    quickAdErr.value = 'Weka namba sahihi ya simu (mfano: 0712345678).'
     return
   }
-  showAdsPromptModal.value = true
+  quickAdPhone.value = cleanPhone
+  quickAdBusy.value = true
+  quickAdErr.value = ''
+
+  try {
+    const res = await hotspotGet('/quick-ads')
+    const list = Array.isArray(res?.ads) ? res.ads : []
+    if (!list.length) {
+      quickAdErr.value = 'Hakuna tangazo linapatikana kwa sasa. Jaribu kifurushi au vocha.'
+      return
+    }
+    quickAdsList.value = list
+    quickAdIndex.value = 0
+    quickAdStep.value = 'watch'
+    await beginPlayingCurrentQuickAd()
+  } catch (e) {
+    quickAdErr.value = e.response?.data?.message || 'Imeshindikana kupakia tangazo.'
+  } finally {
+    quickAdBusy.value = false
+  }
+}
+
+async function nextQuickAd() {
+  if (!quickAdsList.value.length) return
+  quickAdIndex.value = (quickAdIndex.value + 1) % quickAdsList.value.length
+  await beginPlayingCurrentQuickAd()
+}
+
+function onQuickAdVideoProgress() {
+  if (!quickAdVideoEl.value) return
+  const tSec = Number(quickAdVideoEl.value.currentTime || 0)
+  if (tSec > quickAdWatchedSeconds.value) quickAdWatchedSeconds.value = tSec
+}
+
+function onQuickAdVideoEnded() {
+  quickAdWatchedSeconds.value = Math.max(quickAdWatchedSeconds.value, quickAdRequiredSeconds.value)
+}
+
+async function claimQuickAdReward() {
+  if (!currentQuickAd.value || !quickAdReadyToClaim.value || quickAdBusy.value) return
+  quickAdBusy.value = true
+  quickAdErr.value = ''
+  try {
+    const res = await hotspotPost(`/quick-ads/${currentQuickAd.value.id}/complete`, {
+      watched_duration: Math.ceil(quickAdWatchedSeconds.value)
+    }, { timeout: 20000 })
+    if (res?.success) {
+      if (quickAdTimer) {
+        clearInterval(quickAdTimer)
+        quickAdTimer = null
+      }
+      quickAdResult.value = res
+      quickAdStep.value = 'result'
+    } else {
+      quickAdErr.value = res?.message || 'Endelea kutazama tangazo kidogo.'
+    }
+  } catch (e) {
+    quickAdErr.value = e.response?.data?.message || 'Imeshindikana kutoa zawadi ya MB.'
+  } finally {
+    quickAdBusy.value = false
+  }
 }
 
 // Voutcher quick flow
@@ -658,13 +864,6 @@ async function submitVoucherCode() {
     voucherErr.value = e.response?.data?.message || e.response?.data?.error || 'Imeshindikana kuthibitisha vocha.'
     voucherStep.value = 'code'
   }
-}
-
-function openAuthAfterQuick() {
-  showVoucherModal.value = false
-  signupPhone.value = voucherPhone.value
-  loginPhone.value = voucherPhone.value
-  openAuthModal('signup')
 }
 
 // Real Auth Modals (Login / Signup -> /hotspot/dashboard)
@@ -990,7 +1189,7 @@ async function submitSignup() {
 }
 .hb-modal {
   width: 100%;
-  max-width: 430px;
+  max-width: 450px;
   background: #111118;
   border: 1px solid #2a2a36;
   border-radius: 24px;
@@ -1074,6 +1273,41 @@ async function submitSignup() {
 }
 .hb-submit:hover { background: #ea6a24; }
 .hb-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+.hb-green-cta {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  background: #16a34a;
+  color: #fff;
+  border: 1px solid rgba(134, 239, 172, 0.55);
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.35);
+}
+.hb-green-cta:disabled {
+  background: #14532d;
+  opacity: 0.65;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.hb-btn-shake {
+  animation: hbShake 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.45), 0 10px 28px rgba(22, 163, 74, 0.55);
+}
+@keyframes hbShake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  15% { transform: translateX(-5px) rotate(-1.2deg); }
+  30% { transform: translateX(5px) rotate(1.2deg); }
+  45% { transform: translateX(-4px) rotate(-0.8deg); }
+  60% { transform: translateX(4px) rotate(0.8deg); }
+  75% { transform: translateX(-2px) rotate(0deg); }
+}
 .hb-msg {
   margin-top: 10px;
   font-size: 12px;
@@ -1094,17 +1328,4 @@ async function submitSignup() {
 .hb-sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 4px 0; }
 .hb-sum-row .k { color: #8b909a; }
 .hb-sum-row .v { color: #fff; font-weight: 600; text-align: right; }
-.hb-advice {
-  background: linear-gradient(135deg, rgba(255, 122, 48, 0.12), rgba(139, 92, 246, 0.08));
-  border: 1px solid rgba(255, 122, 48, 0.22);
-  border-radius: 16px;
-  padding: 14px;
-  text-align: left;
-}
-.hb-advice h3 { font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
-.hb-advice h3 i { color: #FF7A30; }
-.hb-advice p { font-size: 12px; color: #cfd3da; line-height: 1.6; margin-bottom: 12px; }
-.hb-advice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.hb-btn-outline { height: 42px; border-radius: 12px; border: 1px solid #3a3a48; background: transparent; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
-.hb-btn-fill { height: 42px; border-radius: 12px; border: none; background: #FF7A30; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
 </style>

@@ -55,7 +55,6 @@
       <!-- =================== TAB 1: HOME (REAL SOCIAL RECOMMENDED ADS FEED) =================== -->
       <div id="tab-home" class="tab-page" :class="{ active: activeTab === 'home' }">
         <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between gap-2">
-          <!-- Left: Real Account Balance Pill -->
           <button
             id="balancePill"
             type="button"
@@ -66,10 +65,14 @@
             <span id="balanceText" class="relative z-10 text-[12px] font-bold tracking-tight text-white">{{ balancePillLabel }}</span>
           </button>
 
-          <!-- Center: Wave Quota Indicator (<= 500MB / 20 min) -->
-          <div class="glass-dark rounded-full px-3 py-1 text-[10px] font-bold text-orange-200 border border-white/15">
-            Wave: {{ recommendationWindow.earnedMB || 0 }} / {{ recommendationWindow.capMB || 500 }} MB
-          </div>
+          <button
+            type="button"
+            class="tap-scale glass-dark rounded-full px-3 py-1.5 text-[11px] font-bold text-orange-200 border border-white/15 flex items-center gap-1.5"
+            @click="openAdsGallery"
+          >
+            <i class="fa-solid fa-circle-play text-[#FF7A30]"></i>
+            <span>Wave: {{ recommendationWindow.earnedMB || 0 }}/{{ recommendationWindow.capMB || 500 }} MB</span>
+          </button>
 
           <button
             type="button"
@@ -79,6 +82,34 @@
           >
             <i class="fa-solid fa-magnifying-glass text-xs relative z-10"></i>
           </button>
+        </div>
+
+        <!-- Following | For You Switcher (restored from next_highbrid/index.html) -->
+        <div class="absolute top-[64px] left-0 right-0 z-30 flex items-center justify-center">
+          <div class="relative flex items-center gap-6">
+            <button
+              id="subTabFollowing"
+              type="button"
+              class="tap-scale text-[14px] text-shadow-sm transition pb-1.5"
+              :class="activeSubTab === 'following' ? 'font-bold text-white' : 'font-semibold text-white/75'"
+              @click="activeSubTab = 'following'"
+            >
+              Following
+            </button>
+            <button
+              id="subTabForYou"
+              type="button"
+              class="tap-scale text-[14px] text-shadow-sm transition pb-1.5"
+              :class="activeSubTab === 'foryou' ? 'font-bold text-white' : 'font-semibold text-white/75'"
+              @click="activeSubTab = 'foryou'"
+            >
+              For You
+            </button>
+            <div
+              class="absolute bottom-0 h-[3px] rounded-full bg-white shadow transition-all duration-300"
+              :style="activeSubTab === 'following' ? 'width:46px;left:10px' : 'width:42px;left:96px'"
+            ></div>
+          </div>
         </div>
 
         <!-- Cooldown Screen: 500MB limit reached or wave complete -> wait 20 minutes -->
@@ -120,61 +151,122 @@
             <p class="text-xs text-white/75 leading-relaxed">
               Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.
             </p>
-            <button type="button" class="tap-scale glass-orange px-4 py-2.5 rounded-xl text-xs font-bold" @click="switchTab('packages')">
-              Fungua Vifurushi
-            </button>
+            <div class="flex gap-2 justify-center">
+              <button type="button" class="tap-scale glass-orange px-4 py-2.5 rounded-xl text-xs font-bold" @click="openAdsGallery">
+                see available ads
+              </button>
+              <button type="button" class="tap-scale bg-white/10 px-4 py-2.5 rounded-xl text-xs font-bold" @click="switchTab('packages')">
+                Fungua Vifurushi
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Vertical Snap Scroll of Real DB Recommended Ads -->
+        <!-- Vertical Snap Scroll with Flexible Video Screen -->
         <div v-else class="feed-scroller">
           <section
-            v-for="(ad, idx) in filteredFeedAds"
+            v-for="ad in filteredFeedAds"
             :key="ad.id"
             class="feed-item"
-            style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.4) 0%, #1a0d07 60%, #0b0604 100%);"
+            style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.28) 0%, #120804 60%, #070302 100%);"
           >
-            <!-- Real Video or Image Creative -->
-            <video
-              v-if="ad.is_video && ad.video_url"
-              :ref="el => setFeedVideoRef(ad.id, el)"
-              :src="resolveMediaUrl(ad.video_url)"
-              class="absolute inset-0 w-full h-full object-cover"
-              playsinline
-              controls
-              preload="metadata"
-              @play="startFeedAdWatch(ad)"
-              @timeupdate="onFeedVideoProgress(ad)"
-              @ended="onFeedVideoEnded(ad)"
-            ></video>
-            <img
-              v-else-if="ad.image_url"
-              :src="resolveMediaUrl(ad.image_url)"
-              :alt="ad.title"
-              class="ken-burns"
-            />
-            <div v-else class="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
-              <i class="fa-solid fa-play text-[100px] text-white/60"></i>
+            <!-- Flexible Video / Poster Stage (fits portrait, square, landscape cleanly on mobile & desktop) -->
+            <div class="feed-media-stage">
+              <video
+                v-if="ad.is_video && ad.video_url"
+                :ref="el => setFeedVideoRef(ad.id, el)"
+                :src="resolveMediaUrl(ad.video_url)"
+                class="feed-media-el"
+                playsinline
+                controls
+                preload="metadata"
+                @play="startFeedAdWatch(ad)"
+                @timeupdate="onFeedVideoProgress(ad)"
+                @ended="onFeedVideoEnded(ad)"
+              ></video>
+              <img
+                v-else-if="ad.image_url"
+                :src="resolveMediaUrl(ad.image_url)"
+                :alt="ad.title"
+                class="feed-media-el"
+                @load="startFeedAdWatch(ad)"
+              />
+              <div v-else class="flex flex-col items-center justify-center opacity-25 pointer-events-none">
+                <i class="fa-solid fa-play text-[90px] text-white/60"></i>
+              </div>
             </div>
 
-            <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(18,8,4,0.55) 0%, rgba(0,0,0,0.06) 35%, rgba(0,0,0,0.22) 65%, rgba(18,8,4,0.92) 100%);"></div>
+            <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(18,8,4,0.52) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0.08) 60%, rgba(12,5,2,0.92) 100%);"></div>
 
-            <!-- Bottom-Left Real Sponsor, Creative Details & Green / Orange Action Button -->
-            <div class="absolute left-4 right-20 bottom-[102px] z-20 text-shadow-sm space-y-2">
-              <div class="flex items-center gap-2">
-                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full glass-dark border border-white/15 text-orange-200">
-                  @{{ ad.sponsor_name }}
-                </span>
-                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white">
-                  +{{ ad.reward_mb }} MB Video
+            <!-- Bottom-Left Real Sponsor, Track Equalizer Pill, & Shaking Green / Orange Action Buttons -->
+            <div class="absolute left-4 right-20 bottom-[96px] z-20 text-shadow-sm space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex items-center gap-2 glass-dark px-2.5 py-1 rounded-full border border-white/15">
+                  <div class="flex items-end gap-[2px] h-3">
+                    <div class="eq-bar" style="animation-delay:0s;"></div>
+                    <div class="eq-bar" style="animation-delay:0.2s;"></div>
+                    <div class="eq-bar" style="animation-delay:0.4s;"></div>
+                  </div>
+                  <span class="text-[11px] font-bold text-orange-200">@{{ ad.sponsor_name }}</span>
+                </div>
+                <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white/15 text-white">
+                  +{{ ad.reward_mb }} MB
                 </span>
               </div>
+
               <h3 class="text-[15px] font-extrabold text-white leading-tight">{{ ad.title }}</h3>
               <p v-if="ad.description" class="text-[12px] text-white/85 leading-snug line-clamp-2">{{ ad.description }}</p>
 
-              <!-- Real Action CTA Tiers + Video Claim Row -->
+              <!-- Green Shaking Claim / CTA Row + Orange Golden Action Row -->
               <div class="flex flex-wrap items-center gap-2 pt-1">
-                <!-- Orange Golden Button: Buy / Order / Apply / Install App -> Golden MB + Internet Time -->
+                <!-- GREEN BUTTON: Shakes noticeably once ad is watched so user taps to get MB -->
+                <button
+                  v-if="ad.cta_tier === 'standard_green'"
+                  type="button"
+                  data-testid="standard-green-cta-btn"
+                  :disabled="ctaBusyId === ad.id || feedClaimBusyId === ad.id"
+                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
+                  :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': isFeedAdWatched(ad) }"
+                  @click="handleGreenClaimAndAction(ad)"
+                >
+                  <i :class="ctaIconClass(ad.cta_type)"></i>
+                  <span>
+                    {{
+                      isFeedAdWatched(ad)
+                        ? `Bonyeza Upate +${ad.reward_mb} MB`
+                        : (ad.cta_label || 'Tembelea Sasa')
+                    }}
+                  </span>
+                  <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
+                    +{{ ad.reward_mb }} MB
+                  </span>
+                </button>
+
+                <!-- GREEN MB WATCH REWARD BUTTON (shakes once watched when ad has Orange Golden CTA or no external CTA) -->
+                <button
+                  v-else
+                  type="button"
+                  data-testid="feed-green-claim-btn"
+                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5 shadow-lg"
+                  :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': isFeedAdWatched(ad) }"
+                  :disabled="feedClaimBusyId === ad.id"
+                  @click="claimFeedWatchReward(ad)"
+                >
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span>
+                    {{
+                      feedClaimBusyId === ad.id
+                        ? 'Inakamilisha...'
+                        : (isFeedAdWatched(ad)
+                            ? `Bonyeza Upate +${ad.reward_mb} MB`
+                            : (feedWatchStarted[ad.id]
+                                ? `Tazama (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
+                                : `Anza Tazama (+${ad.reward_mb} MB)`))
+                    }}
+                  </span>
+                </button>
+
+                <!-- ORANGE GOLDEN BUTTON: Buy / Order / Apply / Install App -> Golden MB + Internet Time -->
                 <button
                   v-if="ad.cta_tier === 'golden_orange'"
                   type="button"
@@ -189,46 +281,11 @@
                     Golden +{{ ad.golden_reward_mb }}MB + {{ ad.golden_reward_minutes }}m
                   </span>
                 </button>
-
-                <!-- Green Standard Button: Phone / WhatsApp / Social / External Website -> Standard MB -->
-                <button
-                  v-else-if="ad.cta_tier === 'standard_green'"
-                  type="button"
-                  data-testid="standard-green-cta-btn"
-                  :disabled="ctaBusyId === ad.id"
-                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
-                  @click="handleAdCta(ad)"
-                >
-                  <i :class="ctaIconClass(ad.cta_type)"></i>
-                  <span>{{ ad.cta_label || 'Tembelea' }}</span>
-                  <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
-                    +{{ ad.reward_mb }} MB
-                  </span>
-                </button>
-
-                <!-- Watch-duration reward button for image/video completion -->
-                <button
-                  type="button"
-                  class="tap-scale bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-[11px] px-3 py-2 rounded-full flex items-center gap-1.5"
-                  :disabled="feedClaimBusyId === ad.id"
-                  @click="claimFeedWatchReward(ad)"
-                >
-                  <i class="fa-solid fa-circle-check text-emerald-300"></i>
-                  <span>
-                    {{
-                      feedClaimBusyId === ad.id
-                        ? 'Inakamilisha...'
-                        : (feedWatchStarted[ad.id]
-                            ? `Dai +${ad.reward_mb}MB (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
-                            : `Anza Tazama (${ad.duration}s)`)
-                    }}
-                  </span>
-                </button>
               </div>
             </div>
 
-            <!-- Right-Side Real DB Likes, Comments & Share Stack -->
-            <div class="absolute right-3.5 bottom-[120px] z-20 flex flex-col items-center gap-4">
+            <!-- Right-Side Real DB Likes, Comments, Share & Gallery Stack -->
+            <div class="absolute right-3.5 bottom-[112px] z-20 flex flex-col items-center gap-3.5">
               <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-heart text-lg transition-colors" :class="ad.liked_by_me ? 'text-[#FF5A36]' : 'text-white'"></i>
@@ -243,6 +300,13 @@
                 <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.comments_count) }}</span>
               </button>
 
+              <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="openAdsGallery">
+                <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                  <i class="fa-solid fa-grid-2 fa-table-cells text-base text-orange-300"></i>
+                </div>
+                <span class="text-[10px] font-bold text-white text-shadow-sm">Ads</span>
+              </button>
+
               <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="shareAd(ad)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-share text-lg text-white"></i>
@@ -254,7 +318,7 @@
         </div>
       </div>
 
-      <!-- =================== TAB 2: PACKAGES & VOUCHER =================== -->
+      <!-- =================== TAB 2: PACKAGES & ORANGE TUMIA VOCHA =================== -->
       <div id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2c150c] via-[#1b0f0a] to-[#120906]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
@@ -269,6 +333,40 @@
           </div>
 
           <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
+            <!-- TUMIA VOCHA Container with Company Orange Background -->
+            <div
+              data-testid="tumia-vocha-card"
+              class="rounded-2xl p-4 space-y-2.5 shadow-xl border border-white/25"
+              style="background: linear-gradient(135deg, #FF7A30 0%, #ea6a24 65%, #c9521b 100%);"
+            >
+              <div>
+                <h4 class="text-sm font-extrabold text-white flex items-center gap-1.5">
+                  <i class="fa-solid fa-ticket text-white"></i>
+                  <span>TUMIA VOCHA</span>
+                </h4>
+                <p class="text-[11px] text-white/90">{{ t('Ingiza msimbo wa vocha kupata kifurushi mara moja.', 'Enter your voucher code to activate instantly.') }}</p>
+              </div>
+              <form class="flex gap-2" @submit.prevent="redeemVoucher">
+                <input
+                  v-model="voucherCode"
+                  type="text"
+                  placeholder="HB-XXXX-XXXX-XXXX"
+                  class="flex-1 min-w-0 bg-white/95 text-[#140a05] border border-white rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase placeholder-gray-500 outline-none"
+                  required
+                />
+                <button
+                  type="submit"
+                  class="tap-scale bg-[#140a05] hover:bg-black px-4 py-2 rounded-xl text-xs font-extrabold text-white shrink-0 shadow"
+                  :disabled="voucherBusy"
+                >
+                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
+                </button>
+              </form>
+              <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl font-semibold" :class="voucherErr ? 'bg-red-950/70 text-red-200' : 'bg-emerald-950/70 text-emerald-200'">
+                {{ voucherMsg }}
+              </p>
+            </div>
+
             <div v-if="featuredPackage" class="glass-orange rounded-2xl p-4 relative overflow-hidden">
               <div class="relative z-10">
                 <span class="inline-block text-[9px] font-bold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full mb-1.5">Inapendwa Zaidi</span>
@@ -319,33 +417,6 @@
                   </button>
                 </div>
               </div>
-            </div>
-
-            <!-- Real Voucher Redemption Card -->
-            <div class="glass-card rounded-2xl p-4 space-y-2.5">
-              <div>
-                <h4 class="text-sm font-extrabold text-white"><i class="fa-solid fa-ticket text-orange-300 mr-1.5"></i>{{ t('Tumia Vocha', 'Redeem Voucher') }}</h4>
-                <p class="text-[11px] text-white/60">{{ t('Ingiza msimbo wa vocha kupata kifurushi mara moja.', 'Enter your voucher code to activate instantly.') }}</p>
-              </div>
-              <form class="flex gap-2" @submit.prevent="redeemVoucher">
-                <input
-                  v-model="voucherCode"
-                  type="text"
-                  placeholder="HB-XXXX-XXXX-XXXX"
-                  class="flex-1 min-w-0 bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase placeholder-white/40 outline-none focus:border-[#F08A4B]"
-                  required
-                />
-                <button
-                  type="submit"
-                  class="tap-scale glass-orange px-4 py-2 rounded-xl text-xs font-extrabold text-white shrink-0"
-                  :disabled="voucherBusy"
-                >
-                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
-                </button>
-              </form>
-              <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl" :class="voucherErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
-                {{ voucherMsg }}
-              </p>
             </div>
           </div>
         </div>
@@ -423,7 +494,6 @@
               </div>
             </div>
 
-            <!-- Customer Real Past Soko Orders -->
             <div v-if="sokoOrders.length" class="glass-card rounded-2xl p-3.5 space-y-2">
               <p class="text-xs font-extrabold text-white">Oda Zako za Hivi Karibuni</p>
               <div v-for="o in sokoOrders" :key="o.id" class="flex items-center justify-between text-[11px] py-1.5 border-t border-white/10">
@@ -438,7 +508,7 @@
         </div>
       </div>
 
-      <!-- =================== TAB 4: SETTING (REAL ACCOUNT, STATUS & BALANCE) =================== -->
+      <!-- =================== TAB 4: SETTING (NO ROUTER/MAC INFO SHOWN; SEE AVAILABLE ADS RESTORED) =================== -->
       <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting' }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
           <div class="px-5 pt-8 pb-3 flex items-center justify-between">
@@ -463,21 +533,20 @@
               </div>
               <div class="flex-1 min-w-0">
                 <h3 class="font-extrabold text-base leading-tight truncate">{{ user?.name || store.user?.name || 'Mteja wa HotBando' }}</h3>
-                <p class="text-xs text-white/85 truncate">{{ store.location || 'HotBando Zone' }} · {{ user?.phone_number || store.user?.phone_number || '—' }}</p>
+                <p class="text-xs text-white/85 truncate">{{ user?.phone_number || store.user?.phone_number || '—' }}</p>
                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
                   <span class="bg-white/20 px-2 py-0.5 rounded-full">{{ balancePillLabel }}</span>
-                  <span v-if="store.mac" class="bg-white/20 px-2 py-0.5 rounded-full font-mono">{{ store.mac }}</span>
                 </div>
               </div>
             </div>
 
-            <!-- Real WiFi Switch -->
+            <!-- Real WiFi Switch (No router ID / MAC exposed) -->
             <div class="glass-card rounded-3xl p-4 space-y-3">
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <p class="text-sm font-bold">Hot Bando Wifi</p>
                   <p id="connStatusText" class="text-xs font-medium" :class="connected ? 'text-emerald-300' : 'text-amber-300'">
-                    {{ connected ? '● Imeunganishwa • Router imethibitisha' : (connectionStatusKnown ? '○ Haijaunganishwa • Gusa kuunganisha' : '◌ Inakagua hali ya router...') }}
+                    {{ connected ? '● Imeunganishwa mtandaoni' : (connectionStatusKnown ? '○ Haijaunganishwa • Gusa kuunganisha' : '◌ Inakagua muunganisho...') }}
                   </p>
                 </div>
                 <div
@@ -492,13 +561,6 @@
 
               <div v-if="connMsg" class="text-xs px-3 py-2 rounded-xl" :class="connError ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
                 {{ connMsg }}
-              </div>
-
-              <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-white/70">
-                <span>Router: <b class="text-white font-mono">{{ store.routerID || '—' }}</b></span>
-                <button type="button" class="underline text-orange-300 font-semibold" @click="refreshConnectionStatus()">
-                  {{ t('Kagua tena', 'Check status') }}
-                </button>
               </div>
             </div>
 
@@ -560,6 +622,17 @@
                 </div>
               </div>
 
+              <!-- Restored Available Ads row matching UI_UX-DESIGN/next_highbrid/index.html -->
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Available Ads</p>
+                  <p class="text-xs text-white/60">Tazama matangazo upate MB bure</p>
+                </div>
+                <button type="button" data-testid="see-available-ads-btn" class="tap-scale text-xs font-bold text-orange-300 px-1 underline" @click="openAdsGallery">
+                  see available ads
+                </button>
+              </div>
+
               <div class="pt-3 border-t border-white/10">
                 <button type="button" class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale" @click="logout">
                   <i class="fa-solid fa-power-off mr-1.5"></i> Toka kwenye Akaunti (Logout)
@@ -618,6 +691,171 @@
           <button type="button" :disabled="commentBusy" class="tap-scale glass-orange px-3.5 py-2.5 rounded-full text-xs font-extrabold" @click="postAdComment">
             {{ commentBusy ? '...' : 'Tuma' }}
           </button>
+        </div>
+      </div>
+
+      <!-- =================== RESTORED ADS GALLERY / PLAYER SHEET (#adsGallerySheet from next_highbrid) =================== -->
+      <div id="adsGallerySheet" class="sheet-panel bg-[#0a0a0f] flex flex-col" :class="{ open: activeSheet === 'ads' }" style="height:100%;max-height:100%;border-radius:0;">
+        <div class="ads-gallery-header px-4 pt-8 pb-3 flex items-center justify-between border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur sticky top-0 z-20">
+          <button type="button" class="tap-scale w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center" @click="galleryView === 'grid' ? closeAllSheets() : backToGalleryGrid()">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <div class="text-center flex-1">
+            <p class="text-[10px] uppercase tracking-widest text-orange-300/90 font-semibold">Ads</p>
+            <h2 class="text-lg font-extrabold text-white">Pata MB bure</h2>
+          </div>
+          <button type="button" class="tap-scale w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center" @click="closeAllSheets">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto no-scrollbar pb-8">
+          <!-- COMPACT GALLERY AD PLAYER WITH SHAKING GREEN BUTTON -->
+          <div v-if="galleryView === 'player' && galleryAd">
+            <div class="ads-compact-player mx-4 mt-4 rounded-2xl overflow-hidden bg-black flex items-center justify-center relative" style="max-height: 56dvh; min-height: 240px;">
+              <video
+                v-if="galleryAd.is_video && galleryAd.video_url"
+                ref="galleryVideoEl"
+                :src="resolveMediaUrl(galleryAd.video_url)"
+                class="w-full h-full max-h-[56dvh] object-contain"
+                autoplay
+                playsinline
+                controls
+                @timeupdate="onGalleryVideoProgress"
+                @ended="onGalleryMediaEnded"
+              ></video>
+              <img
+                v-else-if="galleryAd.image_url"
+                :src="resolveMediaUrl(galleryAd.image_url)"
+                :alt="galleryAd.title"
+                class="w-full max-h-[56dvh] object-contain"
+              />
+              <div v-else class="p-6 text-center text-white/75 text-sm">
+                <i class="fa-solid fa-bullhorn text-3xl text-orange-300 mb-3 block"></i>
+                <p>{{ galleryAd.title }}</p>
+              </div>
+
+              <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none">
+                <p class="text-orange-300 font-bold text-xs">@{{ galleryAd.company_name || galleryAd.sponsor_name || 'hotbando' }}</p>
+                <p class="text-white font-semibold text-sm">{{ galleryAd.title }}</p>
+                <p v-if="galleryAd.description" class="text-white/75 text-xs mt-1">{{ galleryAd.description }}</p>
+              </div>
+            </div>
+
+            <div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-semibold text-white">Zawadi ya Tangazo</p>
+                  <p class="text-xs text-white/60">
+                    Umetazama: {{ Math.floor(galleryWatchedSeconds) }}s / {{ galleryRequiredSeconds }}s
+                  </p>
+                </div>
+                <span class="bg-[#FF7A30]/15 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full shrink-0">
+                  <i class="fa-solid fa-database mr-1"></i> +{{ galleryAd.reward_mb || 15 }} MB
+                </span>
+              </div>
+
+              <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                <div class="h-full bg-emerald-500 transition-all duration-300" :style="{ width: galleryProgressPct + '%' }"></div>
+              </div>
+
+              <button
+                type="button"
+                data-testid="gallery-green-claim-btn"
+                class="w-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold py-3.5 rounded-xl tap-scale disabled:opacity-50"
+                :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': galleryReadyToClaim && !galleryCompleting }"
+                :disabled="galleryCompleting || !galleryReadyToClaim"
+                @click="claimGalleryReward"
+              >
+                <i class="fa-solid fa-circle-check mr-2"></i>
+                {{
+                  galleryCompleting
+                    ? 'Inathibitisha na kuunganisha...'
+                    : (galleryReadyToClaim
+                        ? `Bonyeza Hapa Kupata +${galleryAd.reward_mb || 15} MB`
+                        : `Subiri sekunde ${Math.max(0, Math.ceil(galleryRequiredSeconds - galleryWatchedSeconds))}...`)
+                }}
+              </button>
+
+              <p v-if="galleryMsg" class="text-xs p-3 rounded-xl" :class="galleryErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+                {{ galleryMsg }}
+              </p>
+            </div>
+
+            <div class="p-4">
+              <button type="button" class="text-sm text-orange-300 font-semibold" @click="backToGalleryGrid">
+                <i class="fa-solid fa-arrow-left mr-2"></i>Rudi kwenye matangazo yote
+              </button>
+            </div>
+          </div>
+
+          <!-- ADS GRID VIEW -->
+          <div v-else>
+            <div class="mx-3 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-white">Matangazo Uliyotazama Leo</p>
+                <p class="text-[10px] text-white/50">Yamebaki leo: {{ galleryAdsRemaining }}</p>
+              </div>
+              <p class="text-lg font-bold text-purple-400">{{ galleryAdsWatched }}</p>
+            </div>
+
+            <div class="px-3 pt-2.5 flex items-center gap-1.5">
+              <div class="flex-1 min-w-0 flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2.5 py-2">
+                <i class="fa-solid fa-magnifying-glass text-white/40 text-[10px]"></i>
+                <input v-model="gallerySearch" type="text" placeholder="Tafuta tangazo..." class="bg-transparent outline-none w-full min-w-0 text-xs text-white placeholder-white/40" />
+              </div>
+              <select v-model="galleryCategory" class="bg-white/5 border border-white/10 rounded-lg px-2 py-2 text-xs text-white outline-none">
+                <option value="all">Yote</option>
+                <option value="video">Video</option>
+                <option value="image">Picha</option>
+              </select>
+              <button type="button" class="tap-scale w-8 h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 flex items-center justify-center text-xs" @click="galleryListMode = !galleryListMode">
+                <i class="fa-solid" :class="galleryListMode ? 'fa-grip' : 'fa-list'"></i>
+              </button>
+            </div>
+
+            <p class="px-3 pt-3 pb-1.5 text-xs font-semibold text-white">Matangazo Yanayopatikana</p>
+
+            <div v-if="galleryLoading" class="p-6 text-center text-xs text-white/60">Inapakia matangazo...</div>
+            <div v-else-if="!filteredGalleryAds.length" class="p-6 text-center text-xs text-white/60">
+              Hakuna tangazo linapatikana kwa sasa.
+            </div>
+            <div v-else-if="!galleryListMode" class="ads-grid grid grid-cols-3 gap-1 px-1">
+              <button
+                v-for="ad in filteredGalleryAds"
+                :key="ad.id"
+                type="button"
+                class="ads-tile relative aspect-[3/4] rounded-lg overflow-hidden bg-[#111118] border border-white/10 text-left"
+                @click="playGalleryAd(ad)"
+              >
+                <img v-if="!ad.is_video && ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover" />
+                <div v-else class="w-full h-full bg-gradient-to-br from-[#F08A4B]/30 via-[#1a0d07] to-purple-900/40 flex items-center justify-center">
+                  <i class="fa-solid fa-play text-xl text-white/80"></i>
+                </div>
+                <div class="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/90 to-transparent">
+                  <p class="text-[10px] font-bold text-white truncate">{{ ad.title }}</p>
+                  <p class="text-[9px] text-orange-300 font-semibold">+{{ ad.reward_mb || 15 }} MB</p>
+                </div>
+              </button>
+            </div>
+            <div v-else class="px-3 space-y-2">
+              <button
+                v-for="ad in filteredGalleryAds"
+                :key="ad.id"
+                type="button"
+                class="w-full text-left bg-[#111118] border border-[#1e1e2a] rounded-xl p-3 flex items-center justify-between gap-3"
+                @click="playGalleryAd(ad)"
+              >
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-white truncate">{{ ad.title }}</p>
+                  <p class="text-[10px] text-white/60 truncate">{{ ad.company_name || ad.sponsor_name || 'HotBando' }} · {{ ad.duration }}s</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold shrink-0">
+                  +{{ ad.reward_mb || 15 }} MB
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -780,6 +1018,7 @@ const connMsg = ref('')
 const connError = ref(false)
 
 // Social Feed Recommended Ads state (real MySQL data only)
+const activeSubTab = ref('foryou')
 const feedLoading = ref(false)
 const feedAds = ref([])
 const recommendationWindow = ref({ capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 })
@@ -795,6 +1034,24 @@ const feedWatchStarted = ref({})
 const feedWatchSeconds = ref({})
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
+
+// Restored Ads Gallery / Player state (real DB endpoints)
+const galleryView = ref('grid')
+const galleryLoading = ref(false)
+const galleryAds = ref([])
+const galleryAdsWatched = ref(0)
+const galleryAdsRemaining = ref(0)
+const gallerySearch = ref('')
+const galleryCategory = ref('all')
+const galleryListMode = ref(false)
+const galleryAd = ref(null)
+const galleryWatchedSeconds = ref(0)
+const galleryRequiredSeconds = ref(15)
+const galleryCompleting = ref(false)
+const galleryMsg = ref('')
+const galleryErr = ref(false)
+const galleryVideoEl = ref(null)
+let galleryTimer = null
 
 // Real Packages + ClickPesa Checkout state
 const packages = ref([])
@@ -900,8 +1157,28 @@ const navIndicatorStyle = computed(() => {
 
 const filteredFeedAds = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return feedAds.value.filter(ad => !q || `${ad.title} ${ad.description} ${ad.sponsor_name}`.toLowerCase().includes(q))
+  const base = feedAds.value.filter(ad => !q || `${ad.title} ${ad.description} ${ad.sponsor_name}`.toLowerCase().includes(q))
+  if (activeSubTab.value === 'following') {
+    return [...base].sort((a, b) => Number(b.likes_count || 0) - Number(a.likes_count || 0))
+  }
+  return base
 })
+
+const filteredGalleryAds = computed(() => {
+  const q = gallerySearch.value.trim().toLowerCase()
+  return galleryAds.value.filter(ad => {
+    const catOk = galleryCategory.value === 'all' || (galleryCategory.value === 'video' ? ad.is_video : !ad.is_video)
+    const qOk = !q || `${ad.title || ''} ${ad.sponsor_name || ''} ${ad.company_name || ''}`.toLowerCase().includes(q)
+    return catOk && qOk
+  })
+})
+
+const galleryReadyToClaim = computed(() => {
+  if (!galleryAd.value) return false
+  const req = Math.max(1, Math.ceil(Number(galleryRequiredSeconds.value || 15) * 0.8))
+  return galleryWatchedSeconds.value >= req
+})
+const galleryProgressPct = computed(() => Math.min(100, Math.round((galleryWatchedSeconds.value / Math.max(1, galleryRequiredSeconds.value)) * 100)))
 
 const featuredPackage = computed(() => {
   if (!packages.value.length) return null
@@ -980,6 +1257,10 @@ function switchTab(tab) {
 
 function closeAllSheets() {
   activeSheet.value = ''
+  if (galleryTimer) {
+    clearInterval(galleryTimer)
+    galleryTimer = null
+  }
 }
 
 function resolveMediaUrl(url) {
@@ -992,6 +1273,12 @@ function resolveMediaUrl(url) {
 function setFeedVideoRef(adId, el) {
   if (el) feedVideoEls.set(adId, el)
   else feedVideoEls.delete(adId)
+}
+
+function isFeedAdWatched(ad) {
+  if (!ad) return false
+  const minRequired = Math.max(1, Math.ceil(Number(ad.duration || 15) * 0.8))
+  return Number(feedWatchSeconds.value[ad.id] || 0) >= minRequired
 }
 
 async function loadSocialFeed() {
@@ -1044,9 +1331,9 @@ function onFeedVideoEnded(ad) {
 async function claimFeedWatchReward(ad) {
   if (!feedWatchStarted.value[ad.id]) {
     await startFeedAdWatch(ad)
-    return
+    return false
   }
-  if (feedClaimBusyId.value === ad.id) return
+  if (feedClaimBusyId.value === ad.id) return false
   feedClaimBusyId.value = ad.id
   try {
     const r = await hotspotPost('/complete-ad', {
@@ -1057,14 +1344,27 @@ async function claimFeedWatchReward(ad) {
       fireConfetti()
       showToast(r.message || `Umepata +${r.addedMB}MB!`)
       await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
-    } else {
-      showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
+      return true
     }
+    showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
+    return false
   } catch (e) {
     showToast(e.response?.data?.message || 'Imeshindikana kudai zawadi.')
+    return false
   } finally {
     feedClaimBusyId.value = null
   }
+}
+
+async function handleGreenClaimAndAction(ad) {
+  if (!feedWatchStarted.value[ad.id]) {
+    await startFeedAdWatch(ad)
+    return
+  }
+  if (isFeedAdWatched(ad)) {
+    await claimFeedWatchReward(ad)
+  }
+  await handleAdCta(ad)
 }
 
 function openExternalTarget(ctaType, ctaTarget) {
@@ -1103,6 +1403,99 @@ async function handleAdCta(ad) {
     showToast(e.response?.data?.message || 'Hitilafu ya kurekodi hatua.')
   } finally {
     ctaBusyId.value = null
+  }
+}
+
+// Restored Available Ads Gallery (#adsGallerySheet)
+async function openAdsGallery() {
+  activeSheet.value = 'ads'
+  galleryView.value = 'grid'
+  galleryLoading.value = true
+  try {
+    const res = await hotspotGet('/ads-list')
+    galleryAds.value = Array.isArray(res?.ads) ? res.ads : []
+    galleryAdsWatched.value = Number(res?.adsWatchedToday || 0)
+    galleryAdsRemaining.value = Number(res?.adsRemaining || 0)
+  } catch {
+    galleryAds.value = []
+  } finally {
+    galleryLoading.value = false
+  }
+}
+
+function backToGalleryGrid() {
+  if (galleryTimer) {
+    clearInterval(galleryTimer)
+    galleryTimer = null
+  }
+  galleryView.value = 'grid'
+  galleryAd.value = null
+  galleryMsg.value = ''
+}
+
+async function playGalleryAd(ad) {
+  if (galleryTimer) {
+    clearInterval(galleryTimer)
+    galleryTimer = null
+  }
+  galleryMsg.value = ''
+  galleryErr.value = false
+  galleryWatchedSeconds.value = 0
+  galleryAd.value = ad
+  galleryRequiredSeconds.value = Number(ad.duration || 15)
+  galleryView.value = 'player'
+
+  try {
+    const r = await hotspotGet('/get-ad', { params: { ad_id: ad.id } })
+    const fetched = r?.ad || ad
+    galleryAd.value = fetched
+    galleryRequiredSeconds.value = Number(fetched.duration || 15)
+    galleryTimer = setInterval(() => {
+      if (galleryView.value !== 'player') return
+      if (!fetched.is_video || !galleryVideoEl.value || galleryVideoEl.value.paused) {
+        galleryWatchedSeconds.value = Math.min(galleryRequiredSeconds.value, galleryWatchedSeconds.value + 1)
+      }
+    }, 1000)
+  } catch (e) {
+    galleryMsg.value = e.response?.data?.message || 'Imeshindikana kuanzisha tangazo.'
+    galleryErr.value = true
+  }
+}
+
+function onGalleryVideoProgress() {
+  if (!galleryVideoEl.value) return
+  const tSec = Number(galleryVideoEl.value.currentTime || 0)
+  if (tSec > galleryWatchedSeconds.value) galleryWatchedSeconds.value = tSec
+}
+
+function onGalleryMediaEnded() {
+  galleryWatchedSeconds.value = Math.max(galleryWatchedSeconds.value, galleryRequiredSeconds.value)
+}
+
+async function claimGalleryReward() {
+  if (galleryCompleting.value || !galleryAd.value || !galleryReadyToClaim.value) return
+  galleryCompleting.value = true
+  galleryMsg.value = ''
+  galleryErr.value = false
+  try {
+    const res = await hotspotPost('/complete-ad', {
+      ad_id: galleryAd.value.id,
+      watched_duration: Math.ceil(galleryWatchedSeconds.value)
+    })
+    if (res?.success) {
+      fireConfetti()
+      galleryMsg.value = res.message || `Umepata +${res.addedMB} MB bure!`
+      await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
+      setTimeout(() => { backToGalleryGrid() }, 1400)
+    } else {
+      galleryMsg.value = res?.message || 'Imeshindikana kuthibitisha tangazo.'
+      galleryErr.value = true
+    }
+  } catch (e) {
+    galleryMsg.value = e.response?.data?.message || 'Imeshindikana kudai MB bure.'
+    galleryErr.value = true
+  } finally {
+    galleryCompleting.value = false
   }
 }
 
@@ -1533,6 +1926,7 @@ onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (countdownTimer) clearInterval(countdownTimer)
   if (toastTimer) clearTimeout(toastTimer)
+  if (galleryTimer) clearInterval(galleryTimer)
   for (const timer of feedWatchIntervals.values()) clearInterval(timer)
   feedWatchIntervals.clear()
 })
@@ -1615,6 +2009,23 @@ async function logout() {
   display: flex;
 }
 
+.feed-media-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 96px 0 92px;
+  background: #070302;
+}
+.feed-media-el {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
 @media (min-width: 980px) {
   .stage { padding: 20px; }
   .app-shell {
@@ -1635,6 +2046,9 @@ async function logout() {
     pointer-events: auto;
     z-index: 2;
     border-left: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .feed-media-stage {
+    padding: 92px 16px 24px;
   }
   #searchOverlay { left: 42%; right: 0; width: auto; }
   #tab-packages, #tab-soko, #tab-setting {
@@ -1666,6 +2080,21 @@ async function logout() {
   #bottomNav [data-nav="home"] { display: none; }
   #commentsSheet { left: 42%; right: 0; width: auto; max-height: 76%; border-radius: 24px 24px 0 0; }
   #backdrop.comments-backdrop { left: 42%; }
+  #adsGallerySheet { left: 0; right: 58%; width: auto; }
+  .ads-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .ads-compact-player { max-width: 440px; margin-left: auto; margin-right: auto; }
+}
+
+.hb-btn-shake {
+  animation: hbShake 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+@keyframes hbShake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  15% { transform: translateX(-5px) rotate(-1.2deg); }
+  30% { transform: translateX(5px) rotate(1.2deg); }
+  45% { transform: translateX(-4px) rotate(-0.8deg); }
+  60% { transform: translateX(4px) rotate(0.8deg); }
+  75% { transform: translateX(-2px) rotate(0deg); }
 }
 
 .glass-orange {
@@ -1795,17 +2224,15 @@ async function logout() {
   overflow: hidden;
   background: #1a0d07;
 }
-.ken-burns {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  animation: kenBurns 14s ease-in-out infinite alternate;
+.eq-bar {
+  width: 3px;
+  border-radius: 99px;
+  background: #fff;
+  animation: eqBounce 0.9s ease-in-out infinite alternate;
 }
-@keyframes kenBurns {
-  0% { transform: scale(1.02); }
-  100% { transform: scale(1.08); }
+@keyframes eqBounce {
+  0% { height: 5px; }
+  100% { height: 18px; }
 }
 
 #navIndicator {

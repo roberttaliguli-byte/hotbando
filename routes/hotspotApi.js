@@ -195,6 +195,9 @@ router.post('/social-feed/:adId/cta', requireWifi, (req, res, next) => socialAds
 router.get('/soko/products', requireWifi, (req, res, next) => socialAdsController.getSokoProducts(req, res, next));
 router.post('/soko/order', requireWifi, (req, res, next) => socialAdsController.createSokoOrder(req, res, next));
 router.get('/soko/orders', requireWifi, (req, res, next) => socialAdsController.getMySokoOrders(req, res, next));
+router.get('/quick-ads', requireWifi, (req, res, next) => socialAdsController.getQuickAds(req, res, next));
+router.post('/quick-ads/:adId/start', authRateLimit, requireWifi, (req, res, next) => socialAdsController.startQuickAd(req, res, next));
+router.post('/quick-ads/:adId/complete', authRateLimit, requireWifi, (req, res, next) => socialAdsController.completeQuickAd(req, res, next));
 
 // Active internet packages for the subscribe page
 router.get('/packages', async (req, res) => {

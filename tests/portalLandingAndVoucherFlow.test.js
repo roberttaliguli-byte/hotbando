@@ -302,15 +302,25 @@ describe('Captive Portal Quick Voutcher, Quick Package Checkout & UI Integrity',
 
         expect(indexSrc).toContain('Voutcher');
         expect(indexSrc).toContain('tafadhari subili tukiwa tunakuunganisha');
+        expect(indexSrc).toContain('hb-btn-shake');
+        expect(indexSrc).not.toContain('showAdsPromptModal');
+        expect(indexSrc).not.toContain('MandatoryInstallGate');
         expect(indexSrc).not.toContain('0776126464');
         expect(indexSrc).not.toContain('Demo login');
         expect(indexSrc).not.toContain('cdn.tailwindcss.com');
 
+        const dashTemplate = dashSrc.split('<script')[0];
         expect(dashSrc).not.toContain('ensureRouterAccess');
         expect(dashSrc).not.toContain('Simulate Call');
         expect(dashSrc).not.toContain('Juma Bakari');
         expect(dashSrc).not.toContain('84.2 Mbps');
         expect(dashSrc).not.toContain('cdn.tailwindcss.com');
+        expect(dashTemplate).not.toContain('store.routerID');
+        expect(dashTemplate).not.toContain('store.mac');
+        expect(dashTemplate).not.toContain('Router:');
         expect(dashSrc).toContain('Salio limesasishwa na matumizi ya router');
+        expect(dashSrc).toContain('see available ads');
+        expect(dashSrc).toContain('TUMIA VOCHA');
+        expect(dashSrc).toContain('hb-btn-shake');
     });
 });

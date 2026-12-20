@@ -45,6 +45,7 @@ const router = useRouter()
 const store = useHotspotStore()
 
 const publicRoutes = ['hotspot-index', 'hotspot-login', 'hotspot-signup']
+const authRedirectRoutes = ['hotspot-login', 'hotspot-signup']
 const authRoutes = ['hotspot-dashboard', 'hotspot-subscribe', 'hotspot-ads']
 const isPublic = computed(() => publicRoutes.includes(route.name))
 const isFullscreenAuth = computed(() => route.name === 'hotspot-dashboard')
@@ -65,12 +66,12 @@ onMounted(async () => {
     retryTimer = setTimeout(async () => {
       if (unmounted || store.onWifi) return
       await store.retrySession(route.query)
-      if (!unmounted && store.isLoggedIn && store.onWifi && publicRoutes.includes(route.name)) {
+      if (!unmounted && store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
         router.replace('/hotspot/dashboard')
       }
     }, 1200)
   }
-  if (store.isLoggedIn && store.onWifi && publicRoutes.includes(route.name)) {
+  if (store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
     router.replace('/hotspot/dashboard')
   } else if (!store.isLoggedIn && route.name && authRoutes.includes(route.name)) {
     router.replace({ path: '/hotspot/login', query: route.query })
