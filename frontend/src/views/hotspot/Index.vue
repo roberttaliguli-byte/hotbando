@@ -35,8 +35,8 @@
         </button>
 
         <a
-          v-if="store.portalRedirectHint?.url"
-          :href="store.portalRedirectHint.url"
+          v-if="store.portalRedirectHint"
+          :href="store.portalRedirectHint?.url || store.portalRedirectHint"
           class="block w-full py-3 rounded-2xl font-semibold text-sm text-[#f0f0f5] bg-[#1a1a24] border border-[#2a2a36]"
         >
           Fungua ukurasa wa router

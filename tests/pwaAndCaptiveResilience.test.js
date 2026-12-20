@@ -247,4 +247,41 @@ describe('Captive portal session resilience & RouterOS connection retry', () => 
         expect(rsc).not.toContain('hotspot.hotbando.local');
         expect(rsc).toContain('dns-name=""');
     });
+
+    test('portalRouterIdentity persists observed router public IPs across Redis restarts and portal UI handles string hints & retries', async () => {
+        jest.resetModules();
+        jest.dontMock('../utils/portalRouterIdentity');
+        const redisHash = new Map();
+        const mockRedis = {
+            hset: jest.fn(async (_k, field, val) => {
+                redisHash.set(field, val);
+                return 1;
+            }),
+            hget: jest.fn(async (_k, field) => redisHash.get(field) || null),
+            hgetall: jest.fn(async () => Object.fromEntries(redisHash.entries()))
+        };
+        jest.doMock('../config/redis', () => ({
+            isRedisReady: () => true,
+            getRedisClient: () => mockRedis
+        }));
+
+        const portalIdentityA = require('../utils/portalRouterIdentity');
+        portalIdentityA.recordRouterObservedPublicIp('HB-TEST-R1', '197.186.7.122');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(mockRedis.hset).toHaveBeenCalledWith('hb:router_observed_public_ips', 'HB-TEST-R1', expect.stringContaining('197.186.7.122'));
+
+        // Simulate app restart with empty in-memory map
+        portalIdentityA.clearObservedRouterPublicIps();
+        expect(portalIdentityA.isRouterObservedPublicIp('HB-TEST-R1', '197.186.7.122')).toBe(false);
+        await expect(portalIdentityA.isRouterObservedPublicIpAsync('HB-TEST-R1', '197.186.7.122')).resolves.toBe(true);
+        await expect(portalIdentityA.findRouterByObservedPublicIpAsync('197.186.7.122')).resolves.toBe('HB-TEST-R1');
+
+        const indexVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Index.vue'), 'utf8');
+        expect(indexVue).not.toContain('v-if="store.portalRedirectHint?.url"');
+        expect(indexVue).toContain(':href="store.portalRedirectHint?.url || store.portalRedirectHint"');
+
+        const layoutVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/layouts/HotspotLayout.vue'), 'utf8');
+        expect(layoutVue).toContain('MAX_UNAVAILABLE_RETRIES');
+        expect(layoutVue).toContain('scheduleUnavailableRetry');
+    });
 });

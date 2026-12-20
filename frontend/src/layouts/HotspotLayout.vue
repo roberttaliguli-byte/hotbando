@@ -51,7 +51,27 @@ const isPublic = computed(() => publicRoutes.includes(route.name))
 const isFullscreenAuth = computed(() => route.name === 'hotspot-dashboard')
 
 let retryTimer = null
+let retryAttempts = 0
+const MAX_UNAVAILABLE_RETRIES = 6
 let unmounted = false
+
+function scheduleUnavailableRetry() {
+  if (unmounted || store.onWifi || store.identityStatus !== 'unavailable') return
+  if (retryAttempts >= MAX_UNAVAILABLE_RETRIES) return
+  retryAttempts += 1
+  retryTimer = setTimeout(async () => {
+    if (unmounted || store.onWifi) return
+    await store.retrySession(route.query)
+    if (unmounted) return
+    if (store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
+      router.replace('/hotspot/dashboard')
+      return
+    }
+    if (!store.onWifi && store.identityStatus === 'unavailable') {
+      scheduleUnavailableRetry()
+    }
+  }, 2000)
+}
 
 // A captive portal reports navigator.onLine === false until the device is
 // authorised, and pagehide fires on every normal navigation/reload. Keep the
@@ -63,13 +83,8 @@ onMounted(async () => {
     if (store.tryGatewayRebound()) return
   }
   if (!store.onWifi && store.identityStatus === 'unavailable') {
-    retryTimer = setTimeout(async () => {
-      if (unmounted || store.onWifi) return
-      await store.retrySession(route.query)
-      if (!unmounted && store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
-        router.replace('/hotspot/dashboard')
-      }
-    }, 1200)
+    retryAttempts = 0
+    scheduleUnavailableRetry()
   }
   if (store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
     router.replace('/hotspot/dashboard')

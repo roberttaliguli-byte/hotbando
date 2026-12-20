@@ -38,6 +38,7 @@ const http = require('http');
 const helmet = require('helmet');
 const db = require('./config/database');
 const { connectRedis, disconnectRedis } = require('./config/redis');
+const { hydrateObservedRouterPublicIps } = require('./utils/portalRouterIdentity');
 const { securityHeaders, sanitizeBody, rateLimit, csrfProtection } = require('./middleware/security');
 const { setupCollectorTunnel } = require('./utils/collectorTunnel');
 const requestContext = require('./middleware/requestContext');
@@ -841,6 +842,10 @@ async function startServer({ listen = true, registerSignals = true, dbRetryOptio
     const dbReady = dbInit.status === 'fulfilled' && dbInit.value?.ready !== false;
     const redisRequired = String(process.env.REDIS_REQUIRED || '').toLowerCase() === 'true';
     const redisReady = (redisInit.status === 'fulfilled' && redisInit.value !== false) || !redisRequired;
+
+    if (redisInit.status === 'fulfilled' && redisInit.value !== false) {
+        hydrateObservedRouterPublicIps().catch(() => {});
+    }
 
     if (!redisReady) {
         logger.warn('Starting with Redis unavailable', { required: redisRequired });

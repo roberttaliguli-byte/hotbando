@@ -5,7 +5,8 @@ const db = require('../config/database');
 const hotspotController = require('../controllers/hotspotController');
 const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
-const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = require('../utils/portalRouterIdentity');
+const portalRouterIdentity = require('../utils/portalRouterIdentity');
+const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = portalRouterIdentity;
 const { authRateLimit } = require('../middleware/security');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
 const socialAdsController = require('../controllers/socialAdsController');
@@ -98,6 +99,19 @@ router.get('/session', async (req, res) => {
         const queryHotspotIp = (rawQueryIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(rawQueryIp))
             ? rawQueryIp
             : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null);
+        const checkObservedRouterIp = async (routerId, clientIp) => {
+            if (typeof portalRouterIdentity.isRouterObservedPublicIpAsync === 'function') {
+                return portalRouterIdentity.isRouterObservedPublicIpAsync(routerId, clientIp);
+            }
+            return isRouterObservedPublicIp(routerId, clientIp);
+        };
+        const findObservedRouterByIp = async (clientIp) => {
+            if (typeof portalRouterIdentity.findRouterByObservedPublicIpAsync === 'function') {
+                return portalRouterIdentity.findRouterByObservedPublicIpAsync(clientIp);
+            }
+            return findRouterByObservedPublicIp(clientIp);
+        };
+
         let observedMac = null;
         let matchedHotspotIp = null;
         let hotspotClientAliases = [];
@@ -105,7 +119,7 @@ router.get('/session', async (req, res) => {
             try {
                 observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, req.ip);
                 if (!observedMac && reportedMac && queryHotspotIp &&
-                    isRouterObservedPublicIp(registeredRouter.router_id, req.ip)) {
+                    await checkObservedRouterIp(registeredRouter.router_id, req.ip)) {
                     observedMac = await mikrotikService.resolveClientMAC(registeredRouter.router_id, queryHotspotIp);
                     if (observedMac) matchedHotspotIp = queryHotspotIp;
                 }
@@ -133,9 +147,9 @@ router.get('/session', async (req, res) => {
         const identityVerified = !!(registeredRouter && mac);
         const alreadyCameFromRouter = !!(registeredRouter && reportedMac && queryHotspotIp);
         const observedHintRouterId = (!identityVerified && !alreadyCameFromRouter)
-            ? (registeredRouter && isRouterObservedPublicIp(registeredRouter.router_id, req.ip)
+            ? (registeredRouter && await checkObservedRouterIp(registeredRouter.router_id, req.ip)
                 ? registeredRouter.router_id
-                : findRouterByObservedPublicIp(req.ip))
+                : await findObservedRouterByIp(req.ip))
             : null;
         const portalRedirectHint = observedHintRouterId ? 'http://10.5.50.1/status' : null;
         req.session.mac = identityVerified ? mac : null;

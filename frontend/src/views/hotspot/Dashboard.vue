@@ -160,10 +160,10 @@
           <section
             v-for="ad in filteredFeedAds"
             :key="ad.id"
-            class="feed-item"
+            class="feed-item flex flex-col"
             style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.28) 0%, #120804 60%, #070302 100%);"
           >
-            <!-- Flexible Video / Poster Stage (fits portrait, square, landscape cleanly on mobile & desktop) -->
+            <!-- Flexible Video / Poster Stage (sits cleanly above bottom caption & controls so nothing steps on each other) -->
             <div class="feed-media-stage">
               <video
                 v-if="ad.is_video && ad.video_url"
@@ -189,10 +189,10 @@
               </div>
             </div>
 
-            <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(18,8,4,0.52) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0.08) 60%, rgba(12,5,2,0.92) 100%);"></div>
+            <div class="pointer-events-none absolute inset-x-0 top-0 h-28" style="background: linear-gradient(180deg, rgba(18,8,4,0.72) 0%, rgba(0,0,0,0) 100%);"></div>
 
-            <!-- Bottom-Left Real Sponsor, Track Equalizer Pill, & Shaking Green / Orange Action Buttons -->
-            <div class="absolute left-4 right-20 bottom-[96px] z-20 text-shadow-sm space-y-2">
+            <!-- Bottom Dock: Dedicated space below video so title, collapsible Read-more description, and CTA buttons never overlap video controls or nav -->
+            <div class="relative z-20 shrink-0 px-4 pr-20 pt-2.5 pb-[92px] md:pb-6 bg-gradient-to-t from-[#090402] via-[#120804]/95 to-transparent text-shadow-sm space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="inline-flex items-center gap-2 glass-dark px-2.5 py-1 rounded-full border border-white/15">
                   <div class="flex items-end gap-[2px] h-3">
@@ -208,7 +208,18 @@
               </div>
 
               <h3 class="text-[15px] font-extrabold text-white leading-tight">{{ ad.title }}</h3>
-              <p v-if="ad.description" class="text-[12px] text-white/85 leading-snug line-clamp-2">{{ ad.description }}</p>
+              <p v-if="ad.description" class="text-[12px] text-white/85 leading-snug">
+                <span>{{ isAdDescExpanded(ad.id) || !isDescLong(ad.description) ? ad.description : truncatedDesc(ad.description) }}</span>
+                <button
+                  v-if="isDescLong(ad.description)"
+                  type="button"
+                  data-testid="feed-desc-toggle"
+                  class="ml-1.5 font-extrabold text-orange-300 hover:text-orange-200 underline"
+                  @click="toggleAdDesc(ad.id)"
+                >
+                  {{ isAdDescExpanded(ad.id) ? 'Show less' : '.... Read more' }}
+                </button>
+              </p>
 
               <!-- Green Buttons APPEAR & SHAKE ONLY AFTER the ad finishes; Orange Golden Action stays available for Offer actions -->
               <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -273,8 +284,8 @@
               </div>
             </div>
 
-            <!-- Right-Side Real DB Likes, Comments & Share Stack (Ads button removed per client) -->
-            <div class="absolute right-3.5 bottom-[112px] z-20 flex flex-col items-center gap-4">
+            <!-- Right-Side Real DB Likes, Comments & Share Stack (pushed higher so it never crowds bottom content) -->
+            <div data-testid="feed-right-actions" class="absolute right-3.5 bottom-[228px] md:bottom-[195px] z-20 flex flex-col items-center gap-4">
               <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-heart text-lg transition-colors" :class="ad.liked_by_me ? 'text-[#FF5A36]' : 'text-white'"></i>
@@ -1115,6 +1126,8 @@ const ctaBusyId = ref(null)
 const feedClaimBusyId = ref(null)
 const feedWatchStarted = ref({})
 const feedWatchSeconds = ref({})
+const expandedDescAds = ref({})
+const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
 
@@ -1407,6 +1420,27 @@ function isFeedAdWatched(ad) {
   if (!ad) return false
   const minRequired = Math.max(1, Math.ceil(Number(ad.duration || 15) * 0.8))
   return Number(feedWatchSeconds.value[ad.id] || 0) >= minRequired
+}
+
+function isDescLong(text) {
+  return String(text || '').trim().length > FEED_DESC_LIMIT
+}
+
+function isAdDescExpanded(adId) {
+  return !!expandedDescAds.value[adId]
+}
+
+function toggleAdDesc(adId) {
+  expandedDescAds.value = {
+    ...expandedDescAds.value,
+    [adId]: !expandedDescAds.value[adId]
+  }
+}
+
+function truncatedDesc(text) {
+  const clean = String(text || '').trim()
+  if (clean.length <= FEED_DESC_LIMIT) return clean
+  return clean.slice(0, FEED_DESC_LIMIT).trimEnd()
 }
 
 async function loadSocialFeed() {
@@ -2139,12 +2173,14 @@ async function logout() {
 }
 
 .feed-media-stage {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 96px 0 92px;
+  padding: 98px 8px 8px;
   background: #070302;
 }
 .feed-media-el {
@@ -2177,7 +2213,7 @@ async function logout() {
     border-left: 1px solid rgba(255, 255, 255, 0.12);
   }
   .feed-media-stage {
-    padding: 92px 16px 24px;
+    padding: 92px 16px 10px;
   }
   #searchOverlay { left: 42%; right: 0; width: auto; }
   #tab-packages, #tab-soko, #tab-setting {
