@@ -5,7 +5,10 @@ const models = require('../utils/routerModels');
 const logger = require('../utils/logger');
 const { encrypt, decrypt } = require('../utils/encryption');
 
-const SESSION_TTL_MS = 15 * 60 * 1000;
+// RouterOS enrollment is a manual, multi-step operation: CA trust setup, NTP
+// sync (up to 180s) and terminal paste can take several minutes. 30 minutes
+// leaves room for a full retry without leaving a long-lived enrollment secret.
+const SESSION_TTL_MS = 30 * 60 * 1000;
 const GENERIC_INVALID_SESSION = 'Provisioning credential is invalid, expired, revoked, or already used';
 
 function hashToken(value) {

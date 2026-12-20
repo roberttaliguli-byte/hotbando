@@ -17,7 +17,7 @@ const DB_CONNECT_TIMEOUT_MS = Math.max(500, parseInt(process.env.DB_CONNECT_TIME
 const DB_POOL_SIZE = Math.max(1, parseInt(process.env.DB_POOL_SIZE || '10', 10) || 10);
 const DB_QUEUE_LIMIT = Math.max(0, parseInt(process.env.DB_QUEUE_LIMIT || '0', 10) || 0);
 
-const pool = mysql.createPool({
+const poolOptions = {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '3306', 10),
     user: process.env.DB_USER || 'root',
@@ -28,9 +28,15 @@ const pool = mysql.createPool({
     queueLimit: DB_QUEUE_LIMIT,
     connectTimeout: DB_CONNECT_TIMEOUT_MS,
     charset: 'utf8mb4',
+    // mysql2 serializes JS Dates using this offset. It must match the session
+    // time_zone below: otherwise a Date written at UTC 16:00 is stored as
+    // 16:00 while SQL NOW() reports 19:00, making live sessions look expired.
+    timezone: DB_SESSION_TIMEZONE,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
-});
+};
+
+const pool = mysql.createPool(poolOptions);
 
 // The app writes dates in its own clock (TZ=Africa/Dar_es_Salaam). Keep each
 // connection's session clock on the same offset so NOW() in SQL matches them.
@@ -369,5 +375,7 @@ promisePool.isRetryableDbError = isRetryableDbError;
 promisePool.classifyDbError = classifyDbError;
 promisePool.sanitizeDbMessage = sanitizeDbMessage;
 promisePool.closePool = closePool;
+promisePool.sessionTimeZone = DB_SESSION_TIMEZONE;
+promisePool.poolOptions = poolOptions;
 
 module.exports = promisePool;

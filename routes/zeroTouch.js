@@ -364,12 +364,16 @@ router.post('/prepare', enrollRateLimit, async (req, res) => {
         return res.set('Cache-Control', 'no-store, private')
             .type('text/plain').send('# HOTBANDO-PREPARATION-VERIFIED-V1\n');
     } catch (error) {
+        let safeMessage = 'Preparation could not be verified for this enrollment session';
+        if (error.code === 'HB_ROUTEROS_VERSION_UNSUPPORTED') safeMessage = error.message;
+        else if (error.code === 'HB_PREPARATION_SESSION_EXPIRED') {
+            safeMessage = 'This enrollment session expired. Return to the admin page and generate a fresh preparation script.';
+        }
         return sendRouterError(req, res, 'Router preparation verification failed', error, {
             level: 'warn', status: error.code === 'HB_ROUTEROS_VERSION_UNSUPPORTED' ? 422 : 401,
             errorCode: error.code || (error instanceof TypeError ? 'HB_ROUTER_PREPARATION_INPUT_INVALID' : 'HB_ROUTER_PREPARATION_REJECTED'),
             routerProtocol: true,
-            safeMessage: error.message === 'RouterOS 7.19 or newer is required for certificate-verified enrollment'
-                ? error.message : 'Preparation could not be verified for this enrollment session'
+            safeMessage
         });
     }
 });

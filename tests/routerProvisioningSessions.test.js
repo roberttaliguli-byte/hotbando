@@ -4,7 +4,7 @@ jest.mock('../utils/encryption', () => ({ encrypt: value => `enc:${value}`, decr
 const db = require('../config/database');
 const sessions = require('../services/routerProvisioningSessions');
 
-const SESSION_TTL_MINIMUM = 14 * 60 * 1000;
+const SESSION_TTL_MINIMUM = 29 * 60 * 1000;
 
 beforeEach(() => {
     db.execute.mockReset();
