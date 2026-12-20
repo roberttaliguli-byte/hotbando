@@ -267,7 +267,17 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
         expect(dashSrc).toContain('hb-btn-shake');
         expect(dashSrc).toContain('see available ads');
         expect(dashSrc).toContain('tumia-vocha-card');
+        expect(dashSrc).toContain('border-b-[#22c55e]');
         expect(dashSrc).toContain('#FF7A30');
+        expect(dashSrc.indexOf('tumia-vocha-card')).toBeGreaterThan(dashSrc.indexOf('v-for="pkg in packages"'));
+        expect(dashSrc).toContain('isFeedAdWatched(ad) && ad.cta_tier === \'standard_green\'');
+        expect(dashSrc).toContain('Ads Watched Today');
+        expect(dashSrc).toContain('ads-grid-view');
+        expect(dashSrc).toContain('ads-list-view');
+        expect(dashSrc).toContain('More from this account');
+        const feedScrollerSection = dashSrc.slice(dashSrc.indexOf('class="feed-scroller"'), dashSrc.indexOf('id="tab-packages"'));
+    expect(feedScrollerSection).not.toContain('openAdsGallery');
+    expect(feedScrollerSection).not.toContain('>Ads<');
         expect(dashSrc).not.toContain('@hotbando.dar');
         expect(dashSrc).not.toContain('@kunda.vibes');
         expect(dashSrc).not.toContain('@bongo.stream');

@@ -65,14 +65,7 @@
             <span id="balanceText" class="relative z-10 text-[12px] font-bold tracking-tight text-white">{{ balancePillLabel }}</span>
           </button>
 
-          <button
-            type="button"
-            class="tap-scale glass-dark rounded-full px-3 py-1.5 text-[11px] font-bold text-orange-200 border border-white/15 flex items-center gap-1.5"
-            @click="openAdsGallery"
-          >
-            <i class="fa-solid fa-circle-play text-[#FF7A30]"></i>
-            <span>Wave: {{ recommendationWindow.earnedMB || 0 }}/{{ recommendationWindow.capMB || 500 }} MB</span>
-          </button>
+          <h1 class="text-[17px] font-extrabold tracking-tight text-white text-shadow-md truncate">Hot Bando Wifi</h1>
 
           <button
             type="button"
@@ -217,53 +210,49 @@
               <h3 class="text-[15px] font-extrabold text-white leading-tight">{{ ad.title }}</h3>
               <p v-if="ad.description" class="text-[12px] text-white/85 leading-snug line-clamp-2">{{ ad.description }}</p>
 
-              <!-- Green Shaking Claim / CTA Row + Orange Golden Action Row -->
+              <!-- Green Buttons APPEAR & SHAKE ONLY AFTER the ad finishes; Orange Golden Action stays available for Offer actions -->
               <div class="flex flex-wrap items-center gap-2 pt-1">
-                <!-- GREEN BUTTON: Shakes noticeably once ad is watched so user taps to get MB -->
+                <div
+                  v-if="!isFeedAdWatched(ad)"
+                  class="inline-flex items-center gap-1.5 bg-black/55 border border-white/15 text-white/85 text-[11px] font-semibold px-3 py-1.5 rounded-full"
+                >
+                  <i class="fa-solid fa-clock text-orange-300 text-[10px]"></i>
+                  <span>
+                    {{
+                      feedWatchStarted[ad.id]
+                        ? `Tazama mpaka mwisho (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
+                        : `Gusa play kutazama tangazo (${ad.duration}s)`
+                    }}
+                  </span>
+                </div>
+
+                <!-- GREEN CTA BUTTON: Appears & shakes AFTER ad finishes (phone/whatsapp/social/website) -->
                 <button
-                  v-if="ad.cta_tier === 'standard_green'"
+                  v-if="isFeedAdWatched(ad) && ad.cta_tier === 'standard_green'"
                   type="button"
                   data-testid="standard-green-cta-btn"
                   :disabled="ctaBusyId === ad.id || feedClaimBusyId === ad.id"
-                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
-                  :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': isFeedAdWatched(ad) }"
+                  class="tap-scale hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
                   @click="handleGreenClaimAndAction(ad)"
                 >
                   <i :class="ctaIconClass(ad.cta_type)"></i>
-                  <span>
-                    {{
-                      isFeedAdWatched(ad)
-                        ? `Bonyeza Upate +${ad.reward_mb} MB`
-                        : (ad.cta_label || 'Tembelea Sasa')
-                    }}
-                  </span>
+                  <span>{{ ad.cta_label || 'Tembelea Sasa' }} · Pata +{{ ad.reward_mb }} MB</span>
                   <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
                     +{{ ad.reward_mb }} MB
                   </span>
                 </button>
 
-                <!-- GREEN MB WATCH REWARD BUTTON (shakes once watched when ad has Orange Golden CTA or no external CTA) -->
+                <!-- GREEN MB WATCH REWARD BUTTON: Appears & shakes AFTER ad finishes when ad isn't standard_green -->
                 <button
-                  v-else
+                  v-else-if="isFeedAdWatched(ad)"
                   type="button"
                   data-testid="feed-green-claim-btn"
-                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5 shadow-lg"
-                  :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': isFeedAdWatched(ad) }"
+                  class="tap-scale hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5 shadow-lg"
                   :disabled="feedClaimBusyId === ad.id"
                   @click="claimFeedWatchReward(ad)"
                 >
                   <i class="fa-solid fa-circle-check"></i>
-                  <span>
-                    {{
-                      feedClaimBusyId === ad.id
-                        ? 'Inakamilisha...'
-                        : (isFeedAdWatched(ad)
-                            ? `Bonyeza Upate +${ad.reward_mb} MB`
-                            : (feedWatchStarted[ad.id]
-                                ? `Tazama (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
-                                : `Anza Tazama (+${ad.reward_mb} MB)`))
-                    }}
-                  </span>
+                  <span>{{ feedClaimBusyId === ad.id ? 'Inakamilisha...' : `Bonyeza Upate +${ad.reward_mb} MB` }}</span>
                 </button>
 
                 <!-- ORANGE GOLDEN BUTTON: Buy / Order / Apply / Install App -> Golden MB + Internet Time -->
@@ -284,8 +273,8 @@
               </div>
             </div>
 
-            <!-- Right-Side Real DB Likes, Comments, Share & Gallery Stack -->
-            <div class="absolute right-3.5 bottom-[112px] z-20 flex flex-col items-center gap-3.5">
+            <!-- Right-Side Real DB Likes, Comments & Share Stack (Ads button removed per client) -->
+            <div class="absolute right-3.5 bottom-[112px] z-20 flex flex-col items-center gap-4">
               <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-heart text-lg transition-colors" :class="ad.liked_by_me ? 'text-[#FF5A36]' : 'text-white'"></i>
@@ -298,13 +287,6 @@
                   <i class="fa-solid fa-comment-dots text-lg text-white"></i>
                 </div>
                 <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.comments_count) }}</span>
-              </button>
-
-              <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="openAdsGallery">
-                <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
-                  <i class="fa-solid fa-grid-2 fa-table-cells text-base text-orange-300"></i>
-                </div>
-                <span class="text-[10px] font-bold text-white text-shadow-sm">Ads</span>
               </button>
 
               <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="shareAd(ad)">
@@ -333,40 +315,6 @@
           </div>
 
           <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
-            <!-- TUMIA VOCHA Container with Company Orange Background -->
-            <div
-              data-testid="tumia-vocha-card"
-              class="rounded-2xl p-4 space-y-2.5 shadow-xl border border-white/25"
-              style="background: linear-gradient(135deg, #FF7A30 0%, #ea6a24 65%, #c9521b 100%);"
-            >
-              <div>
-                <h4 class="text-sm font-extrabold text-white flex items-center gap-1.5">
-                  <i class="fa-solid fa-ticket text-white"></i>
-                  <span>TUMIA VOCHA</span>
-                </h4>
-                <p class="text-[11px] text-white/90">{{ t('Ingiza msimbo wa vocha kupata kifurushi mara moja.', 'Enter your voucher code to activate instantly.') }}</p>
-              </div>
-              <form class="flex gap-2" @submit.prevent="redeemVoucher">
-                <input
-                  v-model="voucherCode"
-                  type="text"
-                  placeholder="HB-XXXX-XXXX-XXXX"
-                  class="flex-1 min-w-0 bg-white/95 text-[#140a05] border border-white rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase placeholder-gray-500 outline-none"
-                  required
-                />
-                <button
-                  type="submit"
-                  class="tap-scale bg-[#140a05] hover:bg-black px-4 py-2 rounded-xl text-xs font-extrabold text-white shrink-0 shadow"
-                  :disabled="voucherBusy"
-                >
-                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
-                </button>
-              </form>
-              <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl font-semibold" :class="voucherErr ? 'bg-red-950/70 text-red-200' : 'bg-emerald-950/70 text-emerald-200'">
-                {{ voucherMsg }}
-              </p>
-            </div>
-
             <div v-if="featuredPackage" class="glass-orange rounded-2xl p-4 relative overflow-hidden">
               <div class="relative z-10">
                 <span class="inline-block text-[9px] font-bold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full mb-1.5">Inapendwa Zaidi</span>
@@ -417,6 +365,41 @@
                   </button>
                 </div>
               </div>
+            </div>
+
+            <!-- TUMIA VOCHA Container at the BOTTOM LAST with Company Orange Background & Bottom Green Line -->
+            <div
+              data-testid="tumia-vocha-card"
+              class="rounded-2xl p-4 space-y-2.5 shadow-xl border border-white/25"
+              style="background: linear-gradient(135deg, #FF7A30 0%, #ea6a24 65%, #c9521b 100%);"
+            >
+              <div>
+                <h4 class="text-sm font-extrabold text-white flex items-center gap-1.5">
+                  <i class="fa-solid fa-ticket text-white"></i>
+                  <span>TUMIA VOCHA</span>
+                </h4>
+                <p class="text-[11px] text-white/95">{{ t('Ingiza msimbo wa vocha hapa chini kupata kifurushi mara moja.', 'Enter your voucher code below to activate instantly.') }}</p>
+              </div>
+              <form class="flex gap-2" @submit.prevent="redeemVoucher">
+                <input
+                  v-model="voucherCode"
+                  type="text"
+                  data-testid="tumia-vocha-input"
+                  placeholder="HB-XXXX-XXXX-XXXX"
+                  class="flex-1 min-w-0 bg-white text-[#140a05] border border-white/80 border-b-4 border-b-[#22c55e] rounded-xl px-3 py-2.5 text-xs font-mono font-bold uppercase placeholder-gray-500 outline-none focus:border-b-[#16a34a]"
+                  required
+                />
+                <button
+                  type="submit"
+                  class="tap-scale bg-[#140a05] hover:bg-black px-4 py-2.5 rounded-xl text-xs font-extrabold text-white shrink-0 shadow border-b-4 border-b-[#22c55e]"
+                  :disabled="voucherBusy"
+                >
+                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
+                </button>
+              </form>
+              <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl font-semibold" :class="voucherErr ? 'bg-red-950/75 text-red-200' : 'bg-emerald-950/75 text-emerald-200'">
+                {{ voucherMsg }}
+              </p>
             </div>
           </div>
         </div>
@@ -694,9 +677,9 @@
         </div>
       </div>
 
-      <!-- =================== RESTORED ADS GALLERY / PLAYER SHEET (#adsGallerySheet from next_highbrid) =================== -->
+      <!-- =================== RESTORED ADS GALLERY / PLAYER SHEET (#adsGallerySheet matching UI_UX-DESIGN/next_highbrid/index.html) =================== -->
       <div id="adsGallerySheet" class="sheet-panel bg-[#0a0a0f] flex flex-col" :class="{ open: activeSheet === 'ads' }" style="height:100%;max-height:100%;border-radius:0;">
-        <div class="ads-gallery-header px-4 pt-8 pb-3 flex items-center justify-between border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur sticky top-0 z-20">
+        <div class="ads-gallery-header px-4 pt-10 pb-3 flex items-center justify-between border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur sticky top-0 z-20">
           <button type="button" class="tap-scale w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center" @click="galleryView === 'grid' ? closeAllSheets() : backToGalleryGrid()">
             <i class="fa-solid fa-chevron-left"></i>
           </button>
@@ -709,15 +692,60 @@
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto no-scrollbar pb-8">
-          <!-- COMPACT GALLERY AD PLAYER WITH SHAKING GREEN BUTTON -->
-          <div v-if="galleryView === 'player' && galleryAd">
-            <div class="ads-compact-player mx-4 mt-4 rounded-2xl overflow-hidden bg-black flex items-center justify-center relative" style="max-height: 56dvh; min-height: 240px;">
+        <div class="flex-1 overflow-y-auto no-scrollbar pb-8" id="adsGalleryBody">
+          <!-- SPONSOR PROFILE VIEW (exact match to next_highbrid/index.html #adsProfileView) -->
+          <div v-if="galleryView === 'profile' && gallerySponsorProfile">
+            <div class="p-4">
+              <div class="flex items-center gap-4">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-br from-[#FF7A30] to-[#8b5cf6] flex items-center justify-center text-2xl font-extrabold text-white border-2 border-white/10 shrink-0">
+                  {{ gallerySponsorProfile.avatar }}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h3 class="text-white font-extrabold text-lg truncate">@{{ gallerySponsorProfile.name }}</h3>
+                  <p class="text-xs text-white/60 mt-1">Official HotBando sponsor offers</p>
+                  <div class="flex gap-4 mt-3 text-xs text-white/70">
+                    <span><b class="text-white">{{ gallerySponsorAds.length }}</b> posts</span>
+                    <span><b class="text-white">{{ gallerySponsorProfile.views }}</b> total views</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="px-1">
+              <p class="px-3 pb-2 text-xs font-semibold text-white/60">Videos &amp; Banners</p>
+              <div class="grid grid-cols-3 gap-1">
+                <button
+                  v-for="ad in gallerySponsorAds"
+                  :key="ad.id"
+                  type="button"
+                  class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group"
+                  @click="playGalleryAd(ad)"
+                >
+                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
+                  <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" />
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10"></div>
+                  <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">{{ ad.is_video ? 'Video' : 'Banner' }}</div>
+                  <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-end justify-between gap-1">
+                    <span class="text-[9px] text-white/90 truncate">{{ formatDurationLabel(ad.duration) }}</span>
+                    <span class="text-[9px] text-white font-semibold"><i class="fa-solid fa-play mr-0.5"></i>{{ ad.reward_mb || 15 }} MB</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+            <div class="p-4">
+              <button type="button" class="text-sm text-orange-300 font-semibold" @click="backToGalleryGrid">
+                <i class="fa-solid fa-arrow-left mr-2"></i>Back to ads
+              </button>
+            </div>
+          </div>
+
+          <!-- COMPACT GALLERY PLAYER VIEW (exact match to next_highbrid/index.html #adsPlayerView) -->
+          <div v-else-if="galleryView === 'player' && galleryAd">
+            <div class="ads-compact-player mx-4 mt-4 rounded-2xl overflow-hidden bg-black aspect-[9/14] max-h-[58vh] flex items-center justify-center relative">
               <video
                 v-if="galleryAd.is_video && galleryAd.video_url"
                 ref="galleryVideoEl"
                 :src="resolveMediaUrl(galleryAd.video_url)"
-                class="w-full h-full max-h-[56dvh] object-contain"
+                class="w-full h-full object-contain"
                 autoplay
                 playsinline
                 controls
@@ -728,30 +756,35 @@
                 v-else-if="galleryAd.image_url"
                 :src="resolveMediaUrl(galleryAd.image_url)"
                 :alt="galleryAd.title"
-                class="w-full max-h-[56dvh] object-contain"
+                class="w-full h-full object-contain"
               />
               <div v-else class="p-6 text-center text-white/75 text-sm">
                 <i class="fa-solid fa-bullhorn text-3xl text-orange-300 mb-3 block"></i>
                 <p>{{ galleryAd.title }}</p>
               </div>
 
-              <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none">
-                <p class="text-orange-300 font-bold text-xs">@{{ galleryAd.company_name || galleryAd.sponsor_name || 'hotbando' }}</p>
+              <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/85 to-transparent">
+                <button type="button" class="flex items-center gap-2 mb-2" @click="openGallerySponsorProfile(galleryAd)">
+                  <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold border border-white/20 text-white">
+                    {{ sponsorInitial(galleryAd) }}
+                  </div>
+                  <span class="text-white font-bold text-sm">@{{ sponsorDisplayName(galleryAd) }}</span>
+                </button>
                 <p class="text-white font-semibold text-sm">{{ galleryAd.title }}</p>
-                <p v-if="galleryAd.description" class="text-white/75 text-xs mt-1">{{ galleryAd.description }}</p>
+                <p v-if="galleryAd.description" class="text-white/70 text-xs mt-1">{{ galleryAd.description }}</p>
               </div>
             </div>
 
             <div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 space-y-3">
               <div class="flex items-center justify-between gap-3">
                 <div>
-                  <p class="text-sm font-semibold text-white">Zawadi ya Tangazo</p>
-                  <p class="text-xs text-white/60">
-                    Umetazama: {{ Math.floor(galleryWatchedSeconds) }}s / {{ galleryRequiredSeconds }}s
+                  <p class="text-sm font-semibold text-white">Earn free data</p>
+                  <p class="text-xs text-white/50">
+                    {{ galleryAd.is_video ? 'Video' : 'Banner' }} · {{ formatDurationLabel(galleryAd.duration) }} · {{ Math.floor(galleryWatchedSeconds) }}s / {{ galleryRequiredSeconds }}s
                   </p>
                 </div>
-                <span class="bg-[#FF7A30]/15 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full shrink-0">
-                  <i class="fa-solid fa-database mr-1"></i> +{{ galleryAd.reward_mb || 15 }} MB
+                <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full flex-shrink-0">
+                  <i class="fa-solid fa-database mr-1"></i> {{ galleryAd.reward_mb || 15 }} MB
                 </span>
               </div>
 
@@ -759,100 +792,150 @@
                 <div class="h-full bg-emerald-500 transition-all duration-300" :style="{ width: galleryProgressPct + '%' }"></div>
               </div>
 
+              <!-- Green button appears & shakes ONLY after the ad finishes watching -->
+              <div v-if="!galleryReadyToClaim" class="text-center text-xs text-white/60 py-2">
+                Tazama tangazo mpaka mwisho ({{ Math.max(0, Math.ceil(galleryRequiredSeconds - galleryWatchedSeconds)) }}s zimebaki)...
+              </div>
               <button
+                v-else
                 type="button"
                 data-testid="gallery-green-claim-btn"
-                class="w-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold py-3.5 rounded-xl tap-scale disabled:opacity-50"
-                :class="{ 'hb-btn-shake ring-4 ring-emerald-400/50': galleryReadyToClaim && !galleryCompleting }"
-                :disabled="galleryCompleting || !galleryReadyToClaim"
+                class="w-full hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold py-3.5 rounded-xl tap-scale disabled:opacity-50"
+                :disabled="galleryCompleting"
                 @click="claimGalleryReward"
               >
                 <i class="fa-solid fa-circle-check mr-2"></i>
-                {{
-                  galleryCompleting
-                    ? 'Inathibitisha na kuunganisha...'
-                    : (galleryReadyToClaim
-                        ? `Bonyeza Hapa Kupata +${galleryAd.reward_mb || 15} MB`
-                        : `Subiri sekunde ${Math.max(0, Math.ceil(galleryRequiredSeconds - galleryWatchedSeconds))}...`)
-                }}
+                {{ galleryCompleting ? 'Inathibitisha na kuunganisha...' : `Bonyeza Hapa Kupata +${galleryAd.reward_mb || 15} MB` }}
               </button>
 
-              <p v-if="galleryMsg" class="text-xs p-3 rounded-xl" :class="galleryErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+              <p v-if="galleryMsg" class="text-sm p-3 rounded-xl" :class="galleryErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
                 {{ galleryMsg }}
               </p>
             </div>
 
+            <p v-if="galleryMoreAds.length" class="px-4 pt-5 pb-2 text-sm font-semibold text-white">More from this account</p>
+            <div v-if="galleryMoreAds.length" class="grid grid-cols-3 gap-1 px-1">
+              <button
+                v-for="mAd in galleryMoreAds"
+                :key="mAd.id"
+                type="button"
+                class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group"
+                @click="playGalleryAd(mAd)"
+              >
+                <video v-if="mAd.is_video && mAd.video_url" :src="resolveMediaUrl(mAd.video_url)" muted preload="metadata" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
+                <img v-else-if="mAd.image_url" :src="resolveMediaUrl(mAd.image_url)" :alt="mAd.title" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" />
+                <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10"></div>
+                <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">{{ mAd.is_video ? 'Video' : 'Banner' }}</div>
+                <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-end justify-between gap-1">
+                  <span class="text-[9px] text-white/90 truncate">{{ formatDurationLabel(mAd.duration) }}</span>
+                  <span class="text-[9px] text-white font-semibold"><i class="fa-solid fa-play mr-0.5"></i>{{ mAd.reward_mb || 15 }} MB</span>
+                </div>
+              </button>
+            </div>
+
             <div class="p-4">
               <button type="button" class="text-sm text-orange-300 font-semibold" @click="backToGalleryGrid">
-                <i class="fa-solid fa-arrow-left mr-2"></i>Rudi kwenye matangazo yote
+                <i class="fa-solid fa-arrow-left mr-2"></i>Back to all ads
               </button>
             </div>
           </div>
 
-          <!-- ADS GRID VIEW -->
+          <!-- ADS HOME GRID / LIST VIEW (exact match to next_highbrid/index.html #adsHomeView) -->
           <div v-else>
-            <div class="mx-3 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-xl p-3 flex items-center justify-between">
+            <div class="mx-3 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-xl p-2.5 flex items-center justify-between">
               <div>
-                <p class="text-xs font-semibold text-white">Matangazo Uliyotazama Leo</p>
-                <p class="text-[10px] text-white/50">Yamebaki leo: {{ galleryAdsRemaining }}</p>
+                <p class="text-xs font-semibold text-white">Ads Watched Today</p>
+                <p class="text-[10px] text-white/50">Tazama matangazo kupata data bure ({{ galleryAdsRemaining }} yamebaki)</p>
               </div>
               <p class="text-lg font-bold text-purple-400">{{ galleryAdsWatched }}</p>
             </div>
 
             <div class="px-3 pt-2.5 flex items-center gap-1.5">
-              <div class="flex-1 min-w-0 flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2.5 py-2">
+              <div class="flex-1 min-w-0 flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5">
                 <i class="fa-solid fa-magnifying-glass text-white/40 text-[10px]"></i>
-                <input v-model="gallerySearch" type="text" placeholder="Tafuta tangazo..." class="bg-transparent outline-none w-full min-w-0 text-xs text-white placeholder-white/40" />
+                <input v-model="gallerySearch" type="text" placeholder="Search ads..." class="bg-transparent outline-none w-full min-w-0 text-[10px] text-white placeholder-white/40" />
               </div>
-              <select v-model="galleryCategory" class="bg-white/5 border border-white/10 rounded-lg px-2 py-2 text-xs text-white outline-none">
-                <option value="all">Yote</option>
+              <select v-model="galleryCategory" class="bg-white/5 border border-white/10 rounded-lg px-1.5 py-1.5 text-[10px] text-white outline-none max-w-[82px]">
+                <option value="all">All</option>
                 <option value="video">Video</option>
-                <option value="image">Picha</option>
+                <option value="image">Banner</option>
               </select>
-              <button type="button" class="tap-scale w-8 h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 flex items-center justify-center text-xs" @click="galleryListMode = !galleryListMode">
-                <i class="fa-solid" :class="galleryListMode ? 'fa-grip' : 'fa-list'"></i>
+              <button
+                type="button"
+                data-testid="ads-view-toggle-btn"
+                class="tap-scale shrink-0 w-7 h-7 rounded-lg bg-white/5 border border-white/10 text-white/80 flex items-center justify-center text-[10px]"
+                title="Switch view"
+                @click="galleryListMode = !galleryListMode"
+              >
+                <i class="fa-solid" :class="galleryListMode ? 'fa-table-cells' : 'fa-list'"></i>
               </button>
             </div>
 
-            <p class="px-3 pt-3 pb-1.5 text-xs font-semibold text-white">Matangazo Yanayopatikana</p>
+            <p class="px-3 pt-3 pb-1.5 text-xs font-semibold text-white">
+              Available Ads ({{ filteredGalleryAds.length.toLocaleString() }})
+            </p>
 
             <div v-if="galleryLoading" class="p-6 text-center text-xs text-white/60">Inapakia matangazo...</div>
-            <div v-else-if="!filteredGalleryAds.length" class="p-6 text-center text-xs text-white/60">
-              Hakuna tangazo linapatikana kwa sasa.
+            <div v-else-if="!filteredGalleryAds.length" class="col-span-full text-xs text-white/50 py-6 text-center">
+              Hakuna matangazo yaliyopatikana.
             </div>
-            <div v-else-if="!galleryListMode" class="ads-grid grid grid-cols-3 gap-1 px-1">
+
+            <!-- GRID VIEW (exact 3-col / 4-col desktop square cards) -->
+            <div v-else-if="!galleryListMode" data-testid="ads-grid-view" class="ads-grid grid grid-cols-3 gap-1 px-1">
               <button
-                v-for="ad in filteredGalleryAds"
+                v-for="ad in visibleGalleryAds"
                 :key="ad.id"
                 type="button"
-                class="ads-tile relative aspect-[3/4] rounded-lg overflow-hidden bg-[#111118] border border-white/10 text-left"
+                class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group text-left"
                 @click="playGalleryAd(ad)"
               >
-                <img v-if="!ad.is_video && ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover" />
+                <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
+                <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" />
                 <div v-else class="w-full h-full bg-gradient-to-br from-[#F08A4B]/30 via-[#1a0d07] to-purple-900/40 flex items-center justify-center">
                   <i class="fa-solid fa-play text-xl text-white/80"></i>
                 </div>
-                <div class="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/90 to-transparent">
-                  <p class="text-[10px] font-bold text-white truncate">{{ ad.title }}</p>
-                  <p class="text-[9px] text-orange-300 font-semibold">+{{ ad.reward_mb || 15 }} MB</p>
+                <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10"></div>
+                <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">
+                  {{ ad.is_video ? 'Video' : 'Banner' }}
+                </div>
+                <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-end justify-between gap-1">
+                  <span class="text-[9px] text-white/90 truncate">{{ sponsorDisplayName(ad) }}</span>
+                  <span class="text-[9px] text-white font-semibold shrink-0"><i class="fa-solid fa-play mr-0.5"></i>{{ ad.reward_mb || 15 }} MB</span>
                 </div>
               </button>
             </div>
-            <div v-else class="px-3 space-y-2">
-              <button
-                v-for="ad in filteredGalleryAds"
+
+            <!-- LIST VIEW (exact card layout matching renderAdsList in next_highbrid/index.html) -->
+            <div v-else data-testid="ads-list-view" class="px-3 space-y-2">
+              <div
+                v-for="ad in visibleGalleryAds"
                 :key="ad.id"
-                type="button"
-                class="w-full text-left bg-[#111118] border border-[#1e1e2a] rounded-xl p-3 flex items-center justify-between gap-3"
+                class="bg-[#111118] border border-[#1e1e2a] rounded-xl p-2 flex gap-2 cursor-pointer"
                 @click="playGalleryAd(ad)"
               >
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-white truncate">{{ ad.title }}</p>
-                  <p class="text-[10px] text-white/60 truncate">{{ ad.company_name || ad.sponsor_name || 'HotBando' }} · {{ ad.duration }}s</p>
+                <div class="relative w-20 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-[#0d0d14]">
+                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover"></video>
+                  <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover" />
+                  <div v-else class="w-full h-full flex items-center justify-center"><i class="fa-solid fa-play text-xs text-white/60"></i></div>
+                  <span class="absolute bottom-1 right-1 bg-black/70 text-white text-[9px] px-1 rounded">{{ formatDurationLabel(ad.duration) }}</span>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold shrink-0">
-                  +{{ ad.reward_mb || 15 }} MB
-                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <button type="button" class="text-[10px] text-orange-300 font-semibold hover:underline" @click.stop="openGallerySponsorProfile(ad)">
+                      @{{ sponsorDisplayName(ad) }}
+                    </button>
+                    <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[9px] font-semibold px-1 py-0.5 rounded">{{ ad.is_video ? 'Video' : 'Banner' }}</span>
+                  </div>
+                  <p class="text-xs font-semibold text-white truncate mt-0.5">{{ ad.title }}</p>
+                  <p v-if="ad.description" class="text-[10px] text-white/50 mt-0.5 truncate">{{ ad.description }}</p>
+                  <p class="text-[10px] text-white/60 mt-0.5">Earn <span class="text-orange-300 font-semibold">{{ ad.reward_mb || 15 }} MB</span> free</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="visibleGalleryAds.length < filteredGalleryAds.length" class="px-3 pt-3 pb-5 text-center">
+              <button type="button" class="tap-scale px-4 py-2 rounded-lg border border-white/15 bg-white/[0.05] text-[11px] font-semibold text-white/80" @click="galleryVisibleCount += 48">
+                Load more · {{ Math.min(filteredGalleryAds.length - visibleGalleryAds.length, 48) }} more
               </button>
             </div>
           </div>
@@ -1044,6 +1127,8 @@ const galleryAdsRemaining = ref(0)
 const gallerySearch = ref('')
 const galleryCategory = ref('all')
 const galleryListMode = ref(false)
+const galleryVisibleCount = ref(48)
+const gallerySponsorProfile = ref(null)
 const galleryAd = ref(null)
 const galleryWatchedSeconds = ref(0)
 const galleryRequiredSeconds = ref(15)
@@ -1168,9 +1253,25 @@ const filteredGalleryAds = computed(() => {
   const q = gallerySearch.value.trim().toLowerCase()
   return galleryAds.value.filter(ad => {
     const catOk = galleryCategory.value === 'all' || (galleryCategory.value === 'video' ? ad.is_video : !ad.is_video)
-    const qOk = !q || `${ad.title || ''} ${ad.sponsor_name || ''} ${ad.company_name || ''}`.toLowerCase().includes(q)
+    const qOk = !q || `${ad.title || ''} ${ad.description || ''} ${ad.sponsor_name || ''} ${ad.company_name || ''}`.toLowerCase().includes(q)
     return catOk && qOk
   })
+})
+
+const visibleGalleryAds = computed(() => filteredGalleryAds.value.slice(0, galleryVisibleCount.value))
+
+const gallerySponsorAds = computed(() => {
+  if (!gallerySponsorProfile.value) return []
+  const target = gallerySponsorProfile.value.name
+  return galleryAds.value.filter(ad => sponsorDisplayName(ad) === target)
+})
+
+const galleryMoreAds = computed(() => {
+  if (!galleryAd.value) return []
+  const target = sponsorDisplayName(galleryAd.value)
+  const sameSponsor = galleryAds.value.filter(ad => ad.id !== galleryAd.value.id && sponsorDisplayName(ad) === target)
+  const list = sameSponsor.length ? sameSponsor : galleryAds.value.filter(ad => ad.id !== galleryAd.value.id)
+  return list.slice(0, 12)
 })
 
 const galleryReadyToClaim = computed(() => {
@@ -1220,6 +1321,33 @@ function formatCooldown(secs) {
   const m = Math.floor(s / 60)
   const r = s % 60
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function sponsorDisplayName(ad) {
+  return String(ad?.company_name || ad?.sponsor_name || 'hotbando').trim()
+}
+
+function sponsorInitial(ad) {
+  return sponsorDisplayName(ad).slice(0, 1).toUpperCase() || 'H'
+}
+
+function formatDurationLabel(secs) {
+  const s = Math.max(0, parseInt(secs || 0, 10))
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return `${m}:${String(rem).padStart(2, '0')}`
+}
+
+function openGallerySponsorProfile(ad) {
+  const name = sponsorDisplayName(ad)
+  const adsOfSponsor = galleryAds.value.filter(a => sponsorDisplayName(a) === name)
+  const totalViews = adsOfSponsor.reduce((sum, a) => sum + Number(a.views_count || 0), 0)
+  gallerySponsorProfile.value = {
+    name,
+    avatar: name.slice(0, 1).toUpperCase() || 'H',
+    views: totalViews.toLocaleString()
+  }
+  galleryView.value = 'profile'
 }
 
 function ctaIconClass(type) {
@@ -1430,6 +1558,7 @@ function backToGalleryGrid() {
   }
   galleryView.value = 'grid'
   galleryAd.value = null
+  gallerySponsorProfile.value = null
   galleryMsg.value = ''
 }
 
