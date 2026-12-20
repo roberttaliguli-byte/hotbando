@@ -1,10 +1,20 @@
 <template>
   <div
-    v-if="!isInstalled"
+    v-if="!isInstalled || manualModalOpen"
     data-testid="mandatory-install-gate"
     class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0b0604]/95 backdrop-blur-2xl overflow-y-auto"
   >
-    <div class="w-full max-w-md rounded-3xl p-6 border border-white/25 bg-gradient-to-b from-[#2c150c]/95 via-[#180c07]/95 to-[#100703]/98 shadow-2xl text-white">
+    <div class="w-full max-w-md rounded-3xl p-6 border border-white/25 bg-gradient-to-b from-[#2c150c]/95 via-[#180c07]/95 to-[#100703]/98 shadow-2xl text-white relative">
+      <button
+        v-if="manualModalOpen"
+        type="button"
+        data-testid="close-install-modal-btn"
+        aria-label="Close"
+        class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 text-xs"
+        @click="manualModalOpen = false"
+      >
+        <i class="fa-solid fa-xmark"></i>
+      </button>
       <div class="flex items-center gap-3.5 mb-4">
         <img src="/logo.png" alt="HotBando" class="w-14 h-14 rounded-2xl border border-white/20 shrink-0" />
         <div class="min-w-0">
@@ -110,6 +120,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 const emit = defineEmits(['installed'])
 
 const isInstalled = ref(false)
+const manualModalOpen = ref(false)
 const canInstall = ref(false)
 const installing = ref(false)
 const isIos = ref(false)
@@ -176,10 +187,28 @@ function onPrompt(e) {
 function onAppInstalled() {
   try { localStorage.setItem('hb_pwa_installed', '1') } catch {}
   isInstalled.value = true
+  manualModalOpen.value = false
   canInstall.value = false
   deferredPrompt = null
   window.deferredPrompt = null
   emit('installed')
+}
+
+async function openInstallFromSettings() {
+  installFeedback.value = ''
+  const standaloneDisplay = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches
+  const iosStandalone = window.navigator && window.navigator.standalone === true
+  if (!standaloneDisplay && !iosStandalone) {
+    try { localStorage.removeItem('hb_pwa_installed') } catch {}
+  }
+  const prompt = deferredPrompt || window.deferredPrompt
+  if (prompt && typeof prompt.prompt === 'function' && !isEmbeddedWebView.value) {
+    canInstall.value = true
+    manualModalOpen.value = true
+    await installNow()
+    return
+  }
+  manualModalOpen.value = true
 }
 
 async function installNow() {
@@ -254,11 +283,13 @@ onMounted(async () => {
   window.addEventListener('beforeinstallprompt', onPrompt)
   window.addEventListener('appinstallavailable', onPrompt)
   window.addEventListener('appinstalled', onAppInstalled)
+  window.addEventListener('hb-open-install-prompt', openInstallFromSettings)
 })
 
 onUnmounted(() => {
   window.removeEventListener('beforeinstallprompt', onPrompt)
   window.removeEventListener('appinstallavailable', onPrompt)
   window.removeEventListener('appinstalled', onAppInstalled)
+  window.removeEventListener('hb-open-install-prompt', openInstallFromSettings)
 })
 </script>

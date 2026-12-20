@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { checkDeviceAccountLimit, recordDeviceAccountBinding } = require('./deviceAccountLimit');
 
 /**
  * Normalize Tanzanian local or international phone strings into 0XXXXXXXXX.
@@ -28,7 +29,7 @@ function phoneLookupVariants(local0Phone) {
  * Resolve an existing active customer by phone, or create a passwordless
  * quick-portal guest row that cannot log in with a password until registered.
  */
-async function findOrCreateQuickPortalCustomer(db, { rawPhone, routerID = null, location = null, clientIP = null }) {
+async function findOrCreateQuickPortalCustomer(db, { rawPhone, routerID = null, mac = null, location = null, clientIP = null }) {
   const normalizedPhone = normalizePortalPhone(rawPhone);
   if (!normalizedPhone) {
     return { error: 'Weka namba sahihi ya simu (mfano: 0712345678).' };
@@ -45,7 +46,28 @@ async function findOrCreateQuickPortalCustomer(db, { rawPhone, routerID = null, 
     if (existing.role !== 'customer' || Number(existing.is_active) === 0) {
       return { error: 'Namba hii haiwezi kutumika kwa huduma ya haraka ya mteja.' };
     }
+    if (mac) {
+      const limitCheck = await checkDeviceAccountLimit(db, {
+        mac,
+        userId: existing.id,
+        phoneNumber: normalizedPhone
+      });
+      if (!limitCheck.allowed) {
+        return { error: limitCheck.message, status: 429 };
+      }
+      await recordDeviceAccountBinding(db, { mac, userId: existing.id, phoneNumber: normalizedPhone });
+    }
     return { user: existing, normalizedPhone, isNew: false };
+  }
+
+  if (mac) {
+    const limitCheck = await checkDeviceAccountLimit(db, {
+      mac,
+      phoneNumber: normalizedPhone
+    });
+    if (!limitCheck.allowed) {
+      return { error: limitCheck.message, status: 429 };
+    }
   }
 
   // Non-bcrypt prefix prevents password login until the user registers via /register.
@@ -73,6 +95,9 @@ async function findOrCreateQuickPortalCustomer(db, { rawPhone, routerID = null, 
     verification_code: 'QUICK',
     is_active: 1
   };
+  if (mac && createdUser?.id) {
+    await recordDeviceAccountBinding(db, { mac, userId: createdUser.id, phoneNumber: normalizedPhone });
+  }
   return { user: createdUser, normalizedPhone, isNew: true };
 }
 

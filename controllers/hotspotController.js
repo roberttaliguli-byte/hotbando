@@ -5,11 +5,18 @@ const mikrotikService = require('../utils/mikrotik');
 const bcrypt = require('bcryptjs');
 const { extendUserPackage } = require('../utils/packageEntitlement');
 const Campaign = require('../models/Campaign');
-const { LIVE_AD_SQL, MAX_DAILY_AD_REWARD_BYTES } = require('../utils/adPolicy');
+const {
+    LIVE_AD_SQL,
+    MAX_DAILY_AD_REWARD_BYTES,
+    AD_COOLDOWN_MINUTES,
+    PREPARING_NEW_ADS_MESSAGE,
+    buildAdRecommendationWindow
+} = require('../utils/adPolicy');
 const { claimPendingGrants } = require('../utils/pendingGrants');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
 const { resolveEffectiveAdDuration } = require('../utils/mediaDuration');
 const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
+const { checkDeviceAccountLimit, recordDeviceAccountBinding } = require('../utils/deviceAccountLimit');
 
 // Utility functions
 function normalizePhoneNumber(raw) {
@@ -100,6 +107,7 @@ async function bindCustomerPortalDevice(executor, userId, mac, routerID, { markF
             [cleanMac, routerID, userId]
         );
     }
+    await recordDeviceAccountBinding(executor, { mac: cleanMac, userId });
 }
 
 // Get real client MAC address from various sources.
@@ -290,6 +298,14 @@ const hotspotController = {
             const bindRouter = currentRouterID || null;
 
             if (currentIdentity && bindMAC && bindRouter) {
+                const limitCheck = await checkDeviceAccountLimit(db, {
+                    mac: bindMAC,
+                    userId: user.id,
+                    phoneNumber: user.phone_number
+                });
+                if (!limitCheck.allowed) {
+                    return res.status(400).json({ error: limitCheck.message });
+                }
                 const cleanHex = bindMAC.replace(/[^0-9A-F]/gi, '').toLowerCase();
                 await db.execute(
                     `UPDATE users
@@ -301,6 +317,7 @@ const hotspotController = {
                     `UPDATE users SET mac_address = ?, last_router_id = ?, location = ?, ip_address = ?, updated_at = NOW() WHERE id = ?`,
                     [bindMAC, bindRouter, currentLocation, currentIP, user.id]
                 );
+                await recordDeviceAccountBinding(db, { mac: bindMAC, userId: user.id, phoneNumber: user.phone_number });
             }
 
             if (bindRouter && await claimPendingGrants(db, user.id)) {
@@ -410,6 +427,14 @@ const hotspotController = {
             const freeBytes = 0;
 
             if (clientMAC) {
+                const limitCheck = await checkDeviceAccountLimit(db, {
+                    mac: clientMAC,
+                    userId: quickGuestRow?.id || null,
+                    phoneNumber: normalizedPhone
+                });
+                if (!limitCheck.allowed) {
+                    return res.status(400).json({ error: limitCheck.message });
+                }
                 const cleanHex = clientMAC.replace(/[^0-9A-F]/gi, '').toLowerCase();
                 await db.execute(
                     `UPDATE users
@@ -437,6 +462,9 @@ const hotspotController = {
                     [name, normalizedPhone, hashedPassword, clientMAC, location, routerID, clientIP, freeBytes, now, now]
                 );
                 targetUserId = result.insertId;
+            }
+            if (clientMAC && targetUserId) {
+                await recordDeviceAccountBinding(db, { mac: clientMAC, userId: targetUserId, phoneNumber: normalizedPhone });
             }
             
             const [newUsers] = await db.execute(
@@ -756,29 +784,59 @@ const hotspotController = {
 
             // LEFT JOIN: platform-owned ads (sponsor_id NULL) must be visible too.
             const [ads] = await db.execute(
-                `SELECT a.*, u.name AS sponsor_name, u.company_name FROM ads a LEFT JOIN users u ON a.sponsor_id = u.id WHERE a.approved = 1 AND a.is_active = 1 AND a.deleted_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > NOW()) ORDER BY a.created_at DESC, a.id DESC`
+                `SELECT a.*, u.name AS sponsor_name, u.company_name FROM ads a LEFT JOIN users u ON a.sponsor_id = u.id WHERE a.approved = 1 AND a.is_active = 1 AND a.deleted_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > NOW()) ORDER BY a.likes_count DESC, a.created_at DESC, a.id DESC`
             );
+
+            let windowViews = [];
+            let windowCtaEvents = [];
+            try {
+                const [wv] = await db.execute(
+                    `SELECT ad_id, data_earned, created_at FROM ad_views WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE) ORDER BY created_at ASC`,
+                    [user.id, AD_COOLDOWN_MINUTES]
+                );
+                windowViews = Array.isArray(wv) ? wv : [];
+            } catch (_) {}
+            try {
+                const [wc] = await db.execute(
+                    `SELECT ad_id, cta_tier, reward_bytes_granted, reward_minutes_granted, created_at FROM ad_cta_events WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE) ORDER BY created_at ASC`,
+                    [user.id, AD_COOLDOWN_MINUTES]
+                );
+                windowCtaEvents = Array.isArray(wc) ? wc : [];
+            } catch (_) {}
+
+            const formattedAds = ads.map(ad => {
+                const rewardBytes = Number(ad.reward_bytes) > 0 ? Number(ad.reward_bytes) : fallbackRewardBytes;
+                const { effectiveDuration } = resolveEffectiveAdDuration(ad);
+                return {
+                    id: ad.id,
+                    title: ad.title,
+                    description: ad.description,
+                    image_url: ad.image_url,
+                    video_url: ad.video_url,
+                    duration: effectiveDuration,
+                    reward_mb: Math.round(rewardBytes / (1024 * 1024)),
+                    reward_bytes: rewardBytes,
+                    golden_reward_bytes: Number(ad.golden_reward_bytes || 0),
+                    cta_tier: ad.cta_tier || 'standard_green',
+                    is_video: !!ad.video_url,
+                    sponsor_name: ad.sponsor_name,
+                    company_name: ad.company_name,
+                    views_count: ad.views_count
+                };
+            });
+
+            const { waveAds, recommendationWindow } = buildAdRecommendationWindow({
+                ads: formattedAds,
+                windowViews,
+                windowCtaEvents,
+                includeWatchedInWave: true
+            });
 
             res.json({
                 success: true,
-                ads: ads.map(ad => {
-                    const rewardBytes = Number(ad.reward_bytes) > 0 ? Number(ad.reward_bytes) : fallbackRewardBytes;
-                    const { effectiveDuration } = resolveEffectiveAdDuration(ad);
-                    return {
-                        id: ad.id,
-                        title: ad.title,
-                        description: ad.description,
-                        image_url: ad.image_url,
-                        video_url: ad.video_url,
-                        duration: effectiveDuration,
-                        reward_mb: Math.round(rewardBytes / (1024 * 1024)),
-                        reward_bytes: rewardBytes,
-                        is_video: !!ad.video_url,
-                        sponsor_name: ad.sponsor_name,
-                        company_name: ad.company_name,
-                        views_count: ad.views_count
-                    };
-                }),
+                ads: waveAds,
+                recommendationWindow,
+                preparingMessage: recommendationWindow.preparingMessage || (recommendationWindow.cooldownActive ? PREPARING_NEW_ADS_MESSAGE : null),
                 adsWatchedToday: todayViews[0].count,
                 adsRemaining: Math.max(0, dailyAdLimit - todayViews[0].count),
                 resetIn: secondsUntilMidnight()
@@ -947,11 +1005,16 @@ const hotspotController = {
 
                 if (!earlyReject) {
                     const [recentViews] = await conn.execute(
-                        'SELECT id FROM ad_views WHERE user_id = ? AND ad_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1',
-                        [user.id, ad_id]
+                        'SELECT id FROM ad_views WHERE user_id = ? AND ad_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE) LIMIT 1',
+                        [user.id, ad_id, AD_COOLDOWN_MINUTES]
                     );
                     if (recentViews.length > 0) {
-                        earlyReject = { success: false, message: 'Umeshatizama tangazo hili hivi karibuni. Subiri kidogo.' };
+                        earlyReject = {
+                            success: false,
+                            watchedAlready: true,
+                            addedMB: 0,
+                            message: `Tangazo hili umeshalitazama tayari (watched already). ${PREPARING_NEW_ADS_MESSAGE}`
+                        };
                     }
                 }
 
@@ -1681,11 +1744,12 @@ const hotspotController = {
             const resolved = await findOrCreateQuickPortalCustomer(db, {
                 rawPhone,
                 routerID,
+                mac: target?.mac || null,
                 location: req.session?.location || null,
                 clientIP: req.ip || null
             });
             if (resolved.error) {
-                return res.status(400).json({ success: 'error', message: resolved.error });
+                return res.status(resolved.status || 400).json({ success: 'error', message: resolved.error });
             }
 
             const outcome = await hotspotController._redeemVoucherForCustomer(req, resolved.user, vouchers[0], voucherCode);

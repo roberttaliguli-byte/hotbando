@@ -4,6 +4,7 @@ const mikrotikService = require('../utils/mikrotik');
 const { extendUserPackage } = require('../utils/packageEntitlement');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
 const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
+const { recordDeviceAccountBinding } = require('../utils/deviceAccountLimit');
 const {
     LIVE_AD_SQL,
     MAX_AD_WINDOW_BYTES,
@@ -36,6 +37,7 @@ async function bindPortalDevice(executor, userId, mac, routerID) {
         'UPDATE users SET mac_address = ?, last_router_id = ?, last_free_used = COALESCE(last_free_used, NOW()), updated_at = NOW() WHERE id = ?',
         [mac, routerID, userId]
     );
+    await recordDeviceAccountBinding(executor, { mac, userId });
 }
 
 /**
@@ -657,11 +659,12 @@ exports.startQuickAd = async (req, res) => {
         const resolved = await findOrCreateQuickPortalCustomer(db, {
             rawPhone,
             routerID,
+            mac: identity?.mac || null,
             location: req.session?.location || null,
             clientIP: req.ip || null
         });
         if (resolved.error) {
-            return res.status(400).json({ success: false, message: resolved.error });
+            return res.status(resolved.status || 400).json({ success: false, message: resolved.error });
         }
 
         const [ads] = await db.execute(`SELECT * FROM ads WHERE id = ? AND ${LIVE_AD_SQL} LIMIT 1`, [adId]);

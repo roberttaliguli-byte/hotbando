@@ -141,15 +141,16 @@ async function withConsumedSession({ secret, serialNumber, routerId = null, sess
         const session = rows[0];
         if (!session) throw new Error(GENERIC_INVALID_SESSION);
         if (session.target_model) {
-            let expected;
-            let reported;
-            try {
-                expected = models.resolveModel(session.target_model);
-                reported = models.resolveModel(model);
-            } catch (_) {
-                throw new Error(GENERIC_INVALID_SESSION);
-            }
-            if (expected.id !== reported.id) throw new Error(GENERIC_INVALID_SESSION);
+            const matches = typeof models.matchesSelectedModel === 'function'
+                ? models.matchesSelectedModel(session.target_model, model)
+                : (() => {
+                    try {
+                        return models.resolveModel(session.target_model).id === models.resolveModel(model).id;
+                    } catch (_) {
+                        return false;
+                    }
+                })();
+            if (!matches) throw new Error(GENERIC_INVALID_SESSION);
         }
         const [consumeResult] = await connection.execute(
             `UPDATE router_provisioning_sessions
@@ -214,6 +215,7 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
         throw error;
     }
     const tokenHash = hashToken(preparationToken);
+    const allowsFlexibleWireless = reportedModel && reportedModel.toLowerCase() !== 'rb3011uias' ? 1 : 0;
     const [updateResult] = await db.execute(
         `UPDATE router_provisioning_sessions
          SET preparation_verified_at = COALESCE(preparation_verified_at, NOW()),
@@ -224,11 +226,12 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
          WHERE session_id = ? AND preparation_token_hash = ? AND target_serial_normalized = ?
            AND state = 'issued' AND revoked_at IS NULL AND expires_at > NOW()
            AND (preparation_verified_at IS NULL OR preparation_serial_normalized = ?)
-           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?))
-           AND (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?)))`,
+           AND (target_model IS NULL OR LOWER(target_model) = LOWER(?) OR target_model = 'MIKROTIK-WIRELESS')
+           AND (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?)))
+           AND (target_model <> 'MIKROTIK-WIRELESS' OR ? = 1)`,
         [serial, safeValue(identity, 255), safeValue(model, 255), safeValue(firmwareVersion, 100),
             version.slice(0, 100), sessionId, tokenHash, serial, serial, reportedModel,
-            meetsDefault719 ? 1 : 0, reportedModel || '']
+            meetsDefault719 ? 1 : 0, reportedModel || '', allowsFlexibleWireless]
     );
     if (Number(updateResult?.affectedRows ?? updateResult?.rowCount ?? 0) === 0) {
         const [diagnosticRows] = await db.execute(
@@ -237,10 +240,10 @@ async function verifyPreparation({ sessionId, preparationToken, serialNumber, id
                     (preparation_token_hash = ?) AS token_matches,
                     (target_serial_normalized = ?) AS target_serial_matches,
                     (preparation_verified_at IS NULL OR preparation_serial_normalized = ?) AS prior_serial_matches,
-                    (target_model IS NULL OR LOWER(target_model) = LOWER(?)) AS model_matches,
+                    (target_model IS NULL OR LOWER(target_model) = LOWER(?) OR (target_model = 'MIKROTIK-WIRELESS' AND ? = 1)) AS model_matches,
                     (? = 1 OR (target_model IS NOT NULL AND LOWER(target_model) = LOWER(?))) AS version_allowed
              FROM router_provisioning_sessions WHERE session_id = ?`,
-            [tokenHash, serial, serial, reportedModel, meetsDefault719 ? 1 : 0, reportedModel || '', sessionId]
+            [tokenHash, serial, serial, reportedModel, allowsFlexibleWireless, meetsDefault719 ? 1 : 0, reportedModel || '', sessionId]
         );
         const row = diagnosticRows?.[0];
         const details = {

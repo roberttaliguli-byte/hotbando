@@ -342,4 +342,67 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
         expect(completeRes.body).toMatchObject({ success: true, addedMB: 20, phone: '0712009001', routerConnected: true });
         expect(session.hotbando_user).toBeUndefined();
     });
+
+    test('Settings Install App button, <500MB wave Watched-already ads gallery, and max-3 accounts per MAC limit', async () => {
+        const { checkDeviceAccountLimit } = require('../utils/deviceAccountLimit');
+        const MB = 1024 * 1024;
+
+        // 1. Wave recommendation with includeWatchedInWave keeps watched ads marked watched_already without double earning
+        const ads = [
+            { id: 10, reward_bytes: 200 * MB, cta_tier: 'standard_green', golden_reward_bytes: 0 },
+            { id: 11, reward_bytes: 200 * MB, cta_tier: 'standard_green', golden_reward_bytes: 0 },
+            { id: 12, reward_bytes: 200 * MB, cta_tier: 'standard_green', golden_reward_bytes: 0 }
+        ];
+        const wave = buildAdRecommendationWindow({
+            ads,
+            windowViews: [{ ad_id: 10, data_earned: 200 * MB, created_at: new Date().toISOString() }],
+            windowCtaEvents: [],
+            includeWatchedInWave: true
+        });
+        expect(wave.waveAds.map(a => ({ id: a.id, watched: a.watched_already }))).toEqual([
+            { id: 11, watched: false },
+            { id: 10, watched: true }
+        ]);
+        expect(wave.recommendationWindow.recommendedTotalMB).toBeLessThan(500);
+
+        const allDone = buildAdRecommendationWindow({
+            ads: [ads[0]],
+            windowViews: [{ ad_id: 10, data_earned: 200 * MB, created_at: new Date().toISOString() }],
+            windowCtaEvents: [],
+            includeWatchedInWave: true
+        });
+        expect(allDone.recommendationWindow.preparingMessage).toContain('We are preparing some new ads for you on the way');
+
+        // 2. Device MAC limit rejects 4th distinct phone/account while allowing existing 3
+        const macDb = {
+            execute: jest.fn(async () => [[
+                { user_id: 1, phone_number: '0711111111' },
+                { user_id: 2, phone_number: '0722222222' },
+                { user_id: 3, phone_number: '0733333333' }
+            ]])
+        };
+        const existingAllowed = await checkDeviceAccountLimit(macDb, {
+            mac: 'D6:90:AF:3A:D8:CF',
+            phoneNumber: '0722222222'
+        });
+        expect(existingAllowed.allowed).toBe(true);
+
+        const fourthBlocked = await checkDeviceAccountLimit(macDb, {
+            mac: 'D6:90:AF:3A:D8:CF',
+            phoneNumber: '0744444444'
+        });
+        expect(fourthBlocked.allowed).toBe(false);
+        expect(fourthBlocked.message).toMatch(/Too many accounts for this device/i);
+
+        // 3. Frontend Settings Install App button + Watched-already gallery UI
+        const dashSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const gateSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/components/MandatoryInstallGate.vue'), 'utf8');
+        expect(dashSrc).toContain('settings-install-app-btn');
+        expect(dashSrc).toContain('Install App');
+        expect(dashSrc).toContain('Watched already');
+        expect(dashSrc).toContain('ads-preparing-banner');
+        expect(dashSrc).toContain('We are preparing some new ads for you on the way, wait for a few minutes');
+        expect(gateSrc).toContain('hb-open-install-prompt');
+        expect(gateSrc).toContain('close-install-modal-btn');
+    });
 });

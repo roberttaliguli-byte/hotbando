@@ -119,11 +119,12 @@ exports.initiatePayment = async (req, res) => {
       const resolved = await findOrCreateQuickPortalCustomer(db, {
         rawPhone: phoneNumber,
         routerID: portalIdentity.routerID,
+        mac: portalIdentity.mac || null,
         location: req.session?.location || null,
         clientIP: req.ip || null
       });
       if (resolved.error) {
-        return res.status(400).json({ error: resolved.error });
+        return res.status(resolved.status || 400).json({ error: resolved.error });
       }
       quickPortalCustomerId = resolved.user.id;
     }

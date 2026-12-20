@@ -55,14 +55,18 @@ function normalizeAdCta(input = {}) {
     };
 }
 
+const PREPARING_NEW_ADS_MESSAGE = 'We are preparing some new ads for you on the way, wait for a few minutes.';
+
 /**
- * Select a recommended wave of ads whose cumulative reward stays <= 500 MB,
- * enforcing a 20-minute cooldown once 500 MB or all current ads are earned.
+ * Select a recommended wave of ads whose cumulative reward stays < 500 MB
+ * (strictly capped below 500 MB of watch rewards), enforcing a 20-minute
+ * cooldown once the wave cap or all current wave ads are watched.
  */
 function buildAdRecommendationWindow({
     ads = [],
     windowViews = [],
     windowCtaEvents = [],
+    includeWatchedInWave = false,
     nowMs = Date.now()
 }) {
     const earnedViewBytes = windowViews.reduce((s, r) => s + Number(r.data_earned || 0), 0);
@@ -78,6 +82,9 @@ function buildAdRecommendationWindow({
     const earliestWindowMs = timestamps.length ? Math.min(...timestamps) : null;
     const remainingBudgetBytes = Math.max(0, MAX_AD_WINDOW_BYTES - earnedWindowBytes);
 
+    const watchedAdsInWindow = ads
+        .filter(ad => watchedAdIds.has(Number(ad.id)))
+        .map(ad => ({ ...ad, watched_already: true }));
     const candidates = ads.filter(ad => !watchedAdIds.has(Number(ad.id)));
     const recommendedAds = [];
     let packedBytes = 0;
@@ -87,8 +94,12 @@ function buildAdRecommendationWindow({
         const goldenBytes = ad.cta_tier === 'golden_orange' ? Number(ad.golden_reward_bytes || 0) : 0;
         const potentialBytes = Math.max(1024 * 1024, baseBytes + goldenBytes);
 
-        if (packedBytes + potentialBytes <= remainingBudgetBytes || (recommendedAds.length === 0 && remainingBudgetBytes >= baseBytes && baseBytes > 0)) {
-            recommendedAds.push(ad);
+        const fitsWaveTotal = earnedWindowBytes + packedBytes + baseBytes < MAX_AD_WINDOW_BYTES
+            && packedBytes + potentialBytes <= remainingBudgetBytes;
+        const fitsSingleLead = recommendedAds.length === 0 && remainingBudgetBytes >= baseBytes && baseBytes > 0 && earnedWindowBytes + baseBytes < MAX_AD_WINDOW_BYTES;
+
+        if (fitsWaveTotal || fitsSingleLead) {
+            recommendedAds.push({ ...ad, watched_already: false });
             packedBytes += potentialBytes;
         }
     }
@@ -100,17 +111,26 @@ function buildAdRecommendationWindow({
     const cooldownSeconds = cooldownActive && cooldownEndMs !== null
         ? Math.max(0, Math.ceil((cooldownEndMs - nowMs) / 1000))
         : 0;
+    const isCooldownRunning = cooldownActive && cooldownSeconds > 0;
+    const allWatched = isCooldownRunning || (recommendedAds.length === 0 && watchedAdsInWindow.length > 0);
+
+    const waveAds = includeWatchedInWave
+        ? [...(isCooldownRunning ? [] : recommendedAds), ...watchedAdsInWindow]
+        : (isCooldownRunning ? [] : recommendedAds);
 
     return {
-        recommendedAds: cooldownActive ? [] : recommendedAds,
+        recommendedAds: isCooldownRunning ? [] : recommendedAds,
+        waveAds,
         recommendationWindow: {
             capMB: Math.round(MAX_AD_WINDOW_BYTES / (1024 * 1024)),
             earnedMB: Number((earnedWindowBytes / (1024 * 1024)).toFixed(2)),
             remainingMB: Number((remainingBudgetBytes / (1024 * 1024)).toFixed(2)),
             recommendedTotalMB: Number((packedBytes / (1024 * 1024)).toFixed(2)),
             cooldownMinutes: AD_COOLDOWN_MINUTES,
-            cooldownActive: cooldownActive && cooldownSeconds > 0,
+            cooldownActive: isCooldownRunning,
             cooldownSeconds,
+            allWatched,
+            preparingMessage: allWatched ? PREPARING_NEW_ADS_MESSAGE : null,
             nextAvailableAt: cooldownActive && cooldownEndMs ? new Date(cooldownEndMs).toISOString() : null,
         }
     };
@@ -165,6 +185,7 @@ module.exports = {
     MAX_DAILY_AD_REWARD_BYTES,
     MAX_AD_WINDOW_BYTES,
     AD_COOLDOWN_MINUTES,
+    PREPARING_NEW_ADS_MESSAGE,
     STANDARD_GREEN_TYPES,
     GOLDEN_ORANGE_TYPES,
     PURGE_AFTER_HOURS,

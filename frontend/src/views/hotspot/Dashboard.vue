@@ -532,6 +532,16 @@
                   <span class="bg-white/20 px-2 py-0.5 rounded-full">{{ balancePillLabel }}</span>
                 </div>
               </div>
+              <button
+                type="button"
+                data-testid="settings-install-app-btn"
+                class="tap-scale shrink-0 px-3 py-2 rounded-2xl text-[11px] font-extrabold text-white border border-white/40 shadow-lg flex items-center gap-1.5"
+                style="background: linear-gradient(135deg, #FF7A30 0%, #ea6a24 100%);"
+                @click="triggerSettingsInstallApp"
+              >
+                <i class="fa-solid fa-download text-[10px]"></i>
+                <span>Install App</span>
+              </button>
             </div>
 
             <!-- Real WiFi Switch (No router ID / MAC exposed) -->
@@ -803,8 +813,18 @@
                 <div class="h-full bg-emerald-500 transition-all duration-300" :style="{ width: galleryProgressPct + '%' }"></div>
               </div>
 
-              <!-- Green button appears & shakes ONLY after the ad finishes watching -->
-              <div v-if="!galleryReadyToClaim" class="text-center text-xs text-white/60 py-2">
+              <!-- Green button appears & shakes ONLY after the ad finishes watching (rewatch shows Watched already without earning) -->
+              <div
+                v-if="galleryAd.watched_already || galleryWindow.cooldownActive"
+                data-testid="gallery-watched-already-note"
+                class="rounded-xl bg-white/10 border border-white/15 px-3 py-3 text-center space-y-1"
+              >
+                <p class="text-xs font-extrabold text-orange-300">Watched already (0 MB)</p>
+                <p class="text-[11px] text-white/75 leading-relaxed">
+                  {{ galleryWindow.preparingMessage || 'We are preparing some new ads for you on the way, wait for a few minutes.' }}
+                </p>
+              </div>
+              <div v-else-if="!galleryReadyToClaim" class="text-center text-xs text-white/60 py-2">
                 Tazama tangazo mpaka mwisho ({{ Math.max(0, Math.ceil(galleryRequiredSeconds - galleryWatchedSeconds)) }}s zimebaki)...
               </div>
               <button
@@ -856,9 +876,25 @@
             <div class="mx-3 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-xl p-2.5 flex items-center justify-between">
               <div>
                 <p class="text-xs font-semibold text-white">Ads Watched Today</p>
-                <p class="text-[10px] text-white/50">Tazama matangazo kupata data bure ({{ galleryAdsRemaining }} yamebaki)</p>
+                <p class="text-[10px] text-white/50">Wave cap &lt;500MB · Zilizobaki: {{ galleryUnwatchedCount }}</p>
               </div>
               <p class="text-lg font-bold text-purple-400">{{ galleryAdsWatched }}</p>
+            </div>
+
+            <div
+              v-if="galleryAllWatched || galleryWindow.cooldownActive || galleryWindow.preparingMessage"
+              data-testid="ads-preparing-banner"
+              class="mx-3 mt-2.5 rounded-xl bg-[#FF7A30]/15 border border-[#FF7A30]/35 px-3 py-2.5 text-xs text-orange-100 flex items-start gap-2.5"
+            >
+              <i class="fa-solid fa-hourglass-half text-orange-300 mt-0.5 shrink-0"></i>
+              <div class="min-w-0 flex-1">
+                <p class="font-bold text-orange-200">
+                  {{ galleryWindow.preparingMessage || 'We are preparing some new ads for you on the way, wait for a few minutes.' }}
+                </p>
+                <p v-if="galleryWindow.cooldownSeconds > 0" class="text-[10px] text-orange-200/80 mt-0.5">
+                  Unaweza kuendelea kutazama matangazo yaliyo alama ya <b>Watched already</b> bila malipo ya MB hadi awamu mpya itakapofika.
+                </p>
+              </div>
             </div>
 
             <div class="px-3 pt-2.5 flex items-center gap-1.5">
@@ -887,8 +923,9 @@
             </p>
 
             <div v-if="galleryLoading" class="p-6 text-center text-xs text-white/60">Inapakia matangazo...</div>
-            <div v-else-if="!filteredGalleryAds.length" class="col-span-full text-xs text-white/50 py-6 text-center">
-              Hakuna matangazo yaliyopatikana.
+            <div v-else-if="!filteredGalleryAds.length" class="col-span-full text-xs text-orange-200/85 py-8 px-4 text-center space-y-2">
+              <i class="fa-solid fa-hourglass-half text-2xl text-orange-300 block mx-auto"></i>
+              <p class="font-bold">{{ galleryWindow.preparingMessage || 'We are preparing some new ads for you on the way, wait for a few minutes.' }}</p>
             </div>
 
             <!-- GRID VIEW (exact 3-col / 4-col desktop square cards) -->
@@ -909,9 +946,14 @@
                 <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">
                   {{ ad.is_video ? 'Video' : 'Banner' }}
                 </div>
+                <div v-if="ad.watched_already" class="absolute top-1.5 right-1.5 text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-white/25 text-white backdrop-blur-sm">
+                  Watched already
+                </div>
                 <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-end justify-between gap-1">
                   <span class="text-[9px] text-white/90 truncate">{{ sponsorDisplayName(ad) }}</span>
-                  <span class="text-[9px] text-white font-semibold shrink-0"><i class="fa-solid fa-play mr-0.5"></i>{{ ad.reward_mb || 15 }} MB</span>
+                  <span class="text-[9px] text-white font-semibold shrink-0">
+                    <i class="fa-solid fa-play mr-0.5"></i>{{ ad.watched_already ? '0 MB' : `${ad.reward_mb || 15} MB` }}
+                  </span>
                 </div>
               </button>
             </div>
@@ -931,15 +973,19 @@
                   <span class="absolute bottom-1 right-1 bg-black/70 text-white text-[9px] px-1 rounded">{{ formatDurationLabel(ad.duration) }}</span>
                 </div>
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
                     <button type="button" class="text-[10px] text-orange-300 font-semibold hover:underline" @click.stop="openGallerySponsorProfile(ad)">
                       @{{ sponsorDisplayName(ad) }}
                     </button>
                     <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[9px] font-semibold px-1 py-0.5 rounded">{{ ad.is_video ? 'Video' : 'Banner' }}</span>
+                    <span v-if="ad.watched_already" class="bg-white/15 text-white/90 text-[9px] font-bold px-1.5 py-0.5 rounded">Watched already</span>
                   </div>
                   <p class="text-xs font-semibold text-white truncate mt-0.5">{{ ad.title }}</p>
                   <p v-if="ad.description" class="text-[10px] text-white/50 mt-0.5 truncate">{{ ad.description }}</p>
-                  <p class="text-[10px] text-white/60 mt-0.5">Earn <span class="text-orange-300 font-semibold">{{ ad.reward_mb || 15 }} MB</span> free</p>
+                  <p class="text-[10px] text-white/60 mt-0.5">
+                    <span v-if="ad.watched_already" class="text-white/55">Watched already · Rewatch without MB</span>
+                    <span v-else>Earn <span class="text-orange-300 font-semibold">{{ ad.reward_mb || 15 }} MB</span> free</span>
+                  </p>
                 </div>
               </div>
             </div>
@@ -1135,6 +1181,7 @@ const feedWatchIntervals = new Map()
 const galleryView = ref('grid')
 const galleryLoading = ref(false)
 const galleryAds = ref([])
+const galleryWindow = ref({ capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0, allWatched: false, preparingMessage: '' })
 const galleryAdsWatched = ref(0)
 const galleryAdsRemaining = ref(0)
 const gallerySearch = ref('')
@@ -1272,6 +1319,8 @@ const filteredGalleryAds = computed(() => {
 })
 
 const visibleGalleryAds = computed(() => filteredGalleryAds.value.slice(0, galleryVisibleCount.value))
+const galleryUnwatchedCount = computed(() => galleryAds.value.filter(ad => !ad.watched_already).length)
+const galleryAllWatched = computed(() => galleryAds.value.length > 0 && galleryUnwatchedCount.value === 0)
 
 const gallerySponsorAds = computed(() => {
   if (!gallerySponsorProfile.value) return []
@@ -1568,6 +1617,12 @@ async function handleAdCta(ad) {
   }
 }
 
+function triggerSettingsInstallApp() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hb-open-install-prompt'))
+  }
+}
+
 // Restored Available Ads Gallery (#adsGallerySheet)
 async function openAdsGallery() {
   activeSheet.value = 'ads'
@@ -1576,6 +1631,16 @@ async function openAdsGallery() {
   try {
     const res = await hotspotGet('/ads-list')
     galleryAds.value = Array.isArray(res?.ads) ? res.ads : []
+    const rw = res?.recommendationWindow || {}
+    galleryWindow.value = {
+      capMB: Number(rw.capMB || 500),
+      earnedMB: Number(rw.earnedMB || 0),
+      remainingMB: Number(rw.remainingMB ?? 500),
+      cooldownActive: !!rw.cooldownActive,
+      cooldownSeconds: Number(rw.cooldownSeconds || 0),
+      allWatched: !!rw.allWatched,
+      preparingMessage: res?.preparingMessage || rw.preparingMessage || ''
+    }
     galleryAdsWatched.value = Number(res?.adsWatchedToday || 0)
     galleryAdsRemaining.value = Number(res?.adsRemaining || 0)
   } catch {
