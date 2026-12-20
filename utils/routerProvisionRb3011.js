@@ -1,9 +1,9 @@
 /**
  * Isolated, controlled provisioning scripts for RB3011UiAS.
  *
- * This model has NO built-in radio. The wired AP attaches to ether2, which is
- * moved out of the factory bridge into bridge-hotbando. ether1 remains the
- * untouched DHCP WAN; ether3-ether10 and sfp1 remain on the factory bridge.
+ * This model has NO built-in radio. External access points attach to any port
+ * except ether1; ether2-ether10 and sfp1 are moved out of the factory bridge
+ * into bridge-hotbando. ether1 remains the untouched DHCP WAN from the ISP.
  * No /interface wireless or /interface wifi command is emitted here.
  */
 
@@ -24,6 +24,9 @@ const [HOTSPOT_NET_BASE, HOTSPOT_PREFIX_LEN] = HOTSPOT_CIDR.split('/');
 const HOTSPOT_NET_PREFIX = HOTSPOT_NET_BASE.replace(/\.\d+$/, '');
 const HOTSPOT_DNS = process.env.HOTSPOT_DNS || '8.8.8.8';
 const BOARD_NAME = 'RB3011UiAS';
+// Every physical port except the ISP WAN becomes a wired AP/client port.
+const CLIENT_PORTS = Object.freeze(['ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']);
+const CLIENT_PORT_COMMENT = 'HotBando client AP port';
 const ISRG_ROOT_X1_FINGERPRINT = '96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6';
 const ISRG_ROOT_X1_PEM_ESCAPED = [
     '-----BEGIN CERTIFICATE-----',
@@ -225,7 +228,7 @@ function generateRb3011ProvisionScript({
 
     return `# ============================================================================
 # HotBando controlled configuration — ${box} only
-# Dedicated wired AP: ether2 -> bridge-hotbando. WAN ether1 is untouched.
+# Wired APs: ether2-ether10 and sfp1 -> bridge-hotbando. ISP WAN ether1 is untouched.
 # Generated ${new Date().toISOString()} for ${id}, WG ${wgIp}
 # No wireless/wifi command is emitted by this model-specific script.
 # ============================================================================
@@ -238,28 +241,29 @@ ${trustSetup()}
 :foreach hbRoute in=$hbDefaultRoutes do={ :if ([/ip route get $hbRoute disabled] = false and [/ip route get $hbRoute active] = true) do={ :set hbActiveDefault true } }
 :if ($hbActiveDefault = false) do={ :error "HotBando requires an active IPv4 default route; no configuration changed" }
 :if ([:len [/interface find where name="ether1"]] != 1) do={ :error "ether1 WAN is missing; no configuration changed" }
-:if ([:len [/interface find where name="ether2"]] != 1) do={ :error "ether2 wired AP port is missing; no configuration changed" }
 :if ([:len [/interface bridge find where name="bridge"]] != 1) do={ :error "Factory bridge is missing; no configuration changed" }
+:local hbClientPorts {${CLIENT_PORTS.map((port) => `"${port}"`).join(';')}}
 
 # Ownership preflight — refuse to touch operator-owned resources.
 :local hbHotspotBridges [/interface bridge find where name="bridge-hotbando"]
 :if ([:len $hbHotspotBridges] > 1) do={ :error "Multiple bridge-hotbando bridges exist" }
 :if ([:len $hbHotspotBridges] = 1 and [/interface bridge get $hbHotspotBridges comment] != "HotBando hotspot bridge") do={ :error "bridge-hotbando exists without HotBando ownership" }
-:local hbEther2BridgePorts [/interface bridge port find where interface="ether2"]
-:if ([:len $hbEther2BridgePorts] > 1) do={ :error "ether2 has multiple bridge memberships" }
-:local hbEther2MoveRequired false
-:if ([:len $hbEther2BridgePorts] = 1) do={
-  :local hbE2Port [:pick $hbEther2BridgePorts 0]
-  :local hbE2Bridge [/interface bridge port get $hbE2Port bridge]
-  :local hbE2Comment [/interface bridge port get $hbE2Port comment]
-  :if ($hbE2Bridge = "bridge-hotbando" and $hbE2Comment = "HotBando wired AP port") do={
-    :put "ether2 is already HotBando-owned"
-  } else={
-    :if ($hbE2Bridge = "bridge" and $hbE2Comment = "defconf") do={
-      :set hbEther2MoveRequired true
-    } else={ :error "ether2 bridge membership is operator-owned; left unchanged" }
+:if ([:len [/interface bridge port find where interface="ether1" and bridge="bridge-hotbando"]] > 0) do={ :error "ether1 must remain the ISP WAN; left unchanged" }
+:foreach hbClientPort in=$hbClientPorts do={
+  :if ([:len [/interface find where name=$hbClientPort]] != 1) do={ :error ("HotBando client port " . $hbClientPort . " is missing; no configuration changed") }
+  :local hbClientBridgePorts [/interface bridge port find where interface=$hbClientPort]
+  :if ([:len $hbClientBridgePorts] > 1) do={ :error ($hbClientPort . " has multiple bridge memberships") }
+  :if ([:len $hbClientBridgePorts] = 1) do={
+    :local hbClientPortId [:pick $hbClientBridgePorts 0]
+    :local hbClientBridge [/interface bridge port get $hbClientPortId bridge]
+    :local hbClientComment [/interface bridge port get $hbClientPortId comment]
+    :if ($hbClientBridge = "bridge-hotbando" and $hbClientComment = "${CLIENT_PORT_COMMENT}") do={
+      :put ($hbClientPort . " is already HotBando-owned")
+    } else={
+      :if ($hbClientBridge != "bridge" or $hbClientComment != "defconf") do={ :error ($hbClientPort . " bridge membership is operator-owned; left unchanged") }
+    }
   }
-} else={ :set hbEther2MoveRequired true }
+}
 :local hbPoolConflicts [/ip pool find where name="hotbando-pool" and comment!="HotBando client pool"]
 :if ([:len $hbPoolConflicts] > 0) do={ :error "Unowned hotbando-pool exists" }
 :local hbDhcpConflicts [/ip dhcp-server find where name="hotbando-dhcp" and comment!="HotBando DHCP"]
@@ -315,10 +319,15 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 :local hbApiUser [/user find where name="hotbando-api"]
 :if ([:len $hbApiUser] = 0) do={ /user add name="hotbando-api" group="hotbando-api" password="${sanitize(MIKROTIK_API_PASSWORD)}" comment="HotBando API (least privilege)" } else={ /user set $hbApiUser group="hotbando-api" password="${sanitize(MIKROTIK_API_PASSWORD)}" comment="HotBando API (least privilege)" }` : `# HotBando API user not created: MIKROTIK_API_PASSWORD is not configured`}
 
-# Hotspot bridge + dedicated ether2 AP port. ether3-ether10 and sfp1 are never moved.
+# Hotspot bridge + every non-WAN port as a wired AP/client port. ether1 is never moved.
 :if ([:len $hbHotspotBridges] = 0) do={ /interface bridge add name=bridge-hotbando disabled=no comment="HotBando hotspot bridge" }
-:if ($hbEther2MoveRequired = true) do={
-  :if ([:len $hbEther2BridgePorts] = 0) do={ /interface bridge port add bridge="bridge-hotbando" interface="ether2" comment="HotBando wired AP port" } else={ /interface bridge port set $hbEther2BridgePorts bridge="bridge-hotbando" comment="HotBando wired AP port" }
+:foreach hbClientPort in=$hbClientPorts do={
+  :local hbClientBridgePorts [/interface bridge port find where interface=$hbClientPort]
+  :if ([:len $hbClientBridgePorts] = 0) do={
+    /interface bridge port add bridge="bridge-hotbando" interface=$hbClientPort comment="${CLIENT_PORT_COMMENT}"
+  } else={
+    /interface bridge port set $hbClientBridgePorts bridge="bridge-hotbando" comment="${CLIENT_PORT_COMMENT}"
+  }
 }
 
 # WireGuard management tunnel.
@@ -469,10 +478,15 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :do { /file remove hotspot/alogin.html } on-error={}
 /file add name="hotspot/alogin.html" contents=$hbDashboardHtml
 
-# Post-conditions: anything unexpected restores ether2 to the factory bridge.
+# Post-conditions: anything unexpected restores client ports to the factory bridge.
 :local hbFinalBridge [/interface bridge find where name="bridge-hotbando" and comment="HotBando hotspot bridge" and disabled=no]
-:local hbFinalEther2 [/interface bridge port find where interface="ether2" and bridge="bridge-hotbando" and comment="HotBando wired AP port"]
-:local hbFactoryEther2 [/interface bridge port find where interface="ether2" and bridge="bridge"]
+:local hbFinalClientPorts 0
+:foreach hbClientPort in=$hbClientPorts do={
+  :if ([:len [/interface bridge port find where interface=$hbClientPort and bridge="bridge-hotbando" and comment="${CLIENT_PORT_COMMENT}"]] = 1 and [:len [/interface bridge port find where interface=$hbClientPort and bridge="bridge"]] = 0) do={
+    :set hbFinalClientPorts ($hbFinalClientPorts + 1)
+  }
+}
+:local hbWanOnHotspot [/interface bridge port find where interface="ether1" and bridge="bridge-hotbando"]
 :local hbFinalAddress [/ip address find where interface="bridge-hotbando" and address="${HOTSPOT_IP}/${HOTSPOT_PREFIX_LEN}" and comment="HotBando hotspot gateway"]
 :local hbFinalPool [/ip pool find where name="hotbando-pool" and comment="HotBando client pool"]
 :local hbFinalDhcp [/ip dhcp-server find where name="hotbando-dhcp" and interface="bridge-hotbando" and address-pool="hotbando-pool" and disabled=no and comment="HotBando DHCP"]
@@ -486,7 +500,7 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :local hbFinalPeer [/interface wireguard peers find where interface="wg-hotbando" and public-key="${sanitize(wireguard.serverPublicKey)}"]
 :local hbFinalRoute [/ip route find where dst-address="0.0.0.0/0" and disabled=no and active=yes]
 :if ([:len $hbFinalBridge] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: hotspot bridge" }
-:if ([:len $hbFinalEther2] != 1 or [:len $hbFactoryEther2] != 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: ether2 AP port" }
+:if ([:len $hbFinalClientPorts] != [:len $hbClientPorts] or [:len $hbWanOnHotspot] > 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: client AP ports / ether1 WAN" }
 :if ([:len $hbFinalAddress] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: hotspot address" }
 :if ([:len $hbFinalPool] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: pool" }
 :if ([:len $hbFinalDhcp] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: DHCP" }
@@ -497,12 +511,11 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :if ([:len $hbFinalRadius] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: RADIUS" }
 :if ([:len $hbFinalWg] != 1 or [:len $hbFinalPeer] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: WireGuard" }
 :if ([:len $hbFinalRoute] = 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error "HB check: default route" }
-:foreach hbLanPort in={"ether3";"ether4";"ether5";"ether6";"ether7";"ether8";"ether9";"ether10";"sfp1"} do={
-  :if ([:len [/interface bridge port find where interface=$hbLanPort and bridge="bridge"]] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :log error ("HB check: LAN port " . $hbLanPort) }
-}
 :if ($hbCheckErrors > 0) do={
-  :if ($hbEther2MoveRequired = true) do={ :do { /interface bridge port set [find interface="ether2" and bridge="bridge-hotbando" and comment="HotBando wired AP port"] bridge="bridge" comment="defconf" } on-error={} }
-  :error ("RB3011UiAS controlled configuration failed " . $hbCheckErrors . " post-check(s); ether2 was restored to the factory bridge")
+  :foreach hbClientPort in=$hbClientPorts do={
+    :do { /interface bridge port set [find interface=$hbClientPort and bridge="bridge-hotbando" and comment="${CLIENT_PORT_COMMENT}"] bridge="bridge" comment="defconf" } on-error={}
+  }
+  :error ("RB3011UiAS controlled configuration failed " . $hbCheckErrors . " post-check(s); client AP ports were restored to the factory bridge")
 }
 
 # Watchdog + verified completion. Installed only after the post-checks pass.

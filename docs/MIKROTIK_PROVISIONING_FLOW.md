@@ -25,7 +25,7 @@
    - Delivery fails closed (`HB-WG-HOST-PROVISIONING-FAILED`) unless host confirms peer application.
 5. **Stage 4 (Router Configuration Import — model-bound `generateProvisionScript`):**
    - `hotbando-poll` receives `# HOTBANDO-PROVISION-V1` package (`< 58,000` bytes). A session bound to `RB3011UiAS` is served only by `generateRb3011ProvisionScript`; the generic generator is untouched for other boards.
-   - For `RB3011UiAS`: `ether1` remains the DHCP WAN, `ether2` becomes the dedicated wired AP port on `bridge-hotbando`, `ether3`–`ether10` and `sfp1` stay on the factory `bridge`, and no `/interface wireless` or `/interface wifi` command is emitted.
+   - For `RB3011UiAS`: `ether1` remains the DHCP WAN from the ISP, `ether2`–`ether10` and `sfp1` become wired AP/client ports on `bridge-hotbando`, and no `/interface wireless` or `/interface wifi` command is emitted. External APs can be connected to any port except `ether1`.
    - Imported sections:
      1.Preflight conflicts & ROS 7 gate
      2.WAN route + `wanIface` detection + `bridge-hotbando` creation
