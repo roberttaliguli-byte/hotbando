@@ -402,7 +402,51 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
         expect(dashSrc).toContain('Watched already');
         expect(dashSrc).toContain('ads-preparing-banner');
         expect(dashSrc).toContain('We are preparing some new ads for you on the way, wait for a few minutes');
+        expect(dashSrc).toContain('hb-open-install-prompt');
         expect(gateSrc).toContain('hb-open-install-prompt');
         expect(gateSrc).toContain('close-install-modal-btn');
+        expect(dashSrc).toContain('cooldown-earned-data-box');
+        expect(dashSrc).toContain('cooldown-connect-free-btn');
+        expect(dashSrc).toContain('Tumia Free Data Yako Sasa');
+    });
+
+    test('Customer with earned free_bytes can connect and use free internet during the 20-minute ad cooldown', async () => {
+        const hotspotController = require('../controllers/hotspotController');
+        const req = {
+            ip: '41.59.10.20',
+            headers: {},
+            body: {},
+            session: {
+                hotbando_user: { id: 77, name: 'Mteja Free', free_bytes: 30 * 1024 * 1024, usage_until: null },
+                portalIdentityVerified: true,
+                portalClientIP: '41.59.10.20',
+                onWifi: true,
+                routerID: 'HB-RB2011',
+                mac: '4E:7E:8C:EA:3C:FB'
+            }
+        };
+        const res = {
+            statusCode: 200,
+            body: null,
+            status(code) { this.statusCode = code; return this; },
+            json(payload) { this.body = payload; return this; }
+        };
+
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT router_id FROM mikrotiks WHERE router_id = \?/i.test(sql)) return [[{ router_id: 'HB-RB2011' }]];
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+                return [[{ id: 77, name: 'Mteja Free', free_bytes: 30 * 1024 * 1024, usage_until: null }]];
+            }
+            return [[]];
+        });
+        jest.spyOn(mikrotikService, 'addUserToRouter').mockResolvedValueOnce(true);
+
+        await hotspotController.connect(req, res);
+        expect(res.body).toMatchObject({
+            success: true,
+            type: 'free',
+            bytes: 30 * 1024 * 1024,
+            routerConnected: true
+        });
     });
 });

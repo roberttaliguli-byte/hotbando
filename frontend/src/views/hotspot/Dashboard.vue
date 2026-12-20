@@ -105,31 +105,80 @@
           </div>
         </div>
 
-        <!-- Cooldown Screen: 500MB limit reached or wave complete -> wait 20 minutes -->
+        <!-- Cooldown Screen: 500MB limit reached or wave complete -> wait 20 minutes (earned Free Data stays usable!) -->
         <div
           v-if="recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
           data-testid="ad-cooldown-card"
-          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]"
+          class="h-full flex items-center justify-center p-5 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906] overflow-y-auto"
         >
-          <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
-            <div class="w-16 h-16 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
+          <div class="glass-card rounded-3xl p-5 max-w-sm w-full text-center space-y-3.5 my-auto">
+            <div class="w-14 h-14 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
               <i class="fa-solid fa-hourglass-half"></i>
             </div>
-            <h2 class="text-xl font-extrabold text-white">Subiri Dakika 20</h2>
+            <h2 class="text-lg font-extrabold text-white">Subiri Dakika 20</h2>
             <p class="text-xs text-white/80 leading-relaxed">
-              Umekamilisha awamu yako ya matangazo yenye kiwango cha juu cha <b>{{ recommendationWindow.capMB || 500 }} MB</b> (umepata <b>{{ recommendationWindow.earnedMB }} MB</b>). Matangazo mapya yatapendekezwa baada ya:
+              Umekamilisha awamu yako ya matangazo (umepata <b>{{ recommendationWindow.earnedMB }} MB</b>). Matangazo mapya yatapendekezwa baada ya:
             </p>
             <div class="text-3xl font-black font-mono text-orange-300 tracking-wider">
               {{ formatCooldown(cooldownSecondsLeft) }}
             </div>
-            <div class="flex gap-2.5 pt-2">
-              <button type="button" class="flex-1 py-2.5 rounded-xl bg-white/10 text-xs font-bold" @click="switchTab('packages')">
+
+            <!-- Active Earned Free Data card while waiting 20 mins -->
+            <div
+              v-if="Number(freeMB) > 0 || remainingSeconds > 0"
+              data-testid="cooldown-earned-data-box"
+              class="rounded-2xl bg-emerald-500/15 border border-emerald-400/35 p-3.5 text-left space-y-2.5"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-[11px] font-extrabold text-emerald-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-wifi"></i>
+                    <span>Free Data yako iko tayari kutumika!</span>
+                  </p>
+                  <p class="text-[11px] text-white/80 mt-0.5">
+                    Una salio la <b>{{ freeMB }} MB</b>{{ paidMB && paidMB !== '0.00' ? ` + ${paidMB} MB` : '' }}. Endelea kutumia intaneti ukiwa unasubiri matangazo mapya.
+                  </p>
+                </div>
+                <span class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/25 text-emerald-200 text-[11px] font-extrabold">
+                  {{ balancePillLabel }}
+                </span>
+              </div>
+
+              <button
+                v-if="!connected"
+                type="button"
+                data-testid="cooldown-connect-free-btn"
+                :disabled="connBusy"
+                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-lg tap-scale disabled:opacity-60"
+                @click="toggleConnection"
+              >
+                <i class="fa-solid" :class="connBusy ? 'fa-circle-notch fa-spin' : 'fa-bolt'"></i>
+                <span>{{ connBusy ? 'Inaunganisha intaneti...' : 'Tumia Free Data Yako Sasa' }}</span>
+              </button>
+              <div
+                v-else
+                data-testid="cooldown-connected-badge"
+                class="w-full py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <i class="fa-solid fa-circle-check text-emerald-300"></i>
+                <span>Intaneti iko hewani — Endelea kuitumia ukisubiri</span>
+              </div>
+              <p v-if="connMsg" class="text-[11px]" :class="connError ? 'text-red-300' : 'text-emerald-200'">
+                {{ connMsg }}
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold tap-scale" @click="switchTab('packages')">
                 Nunua Kifurushi
               </button>
-              <button type="button" class="flex-1 py-2.5 rounded-xl glass-orange text-xs font-bold" @click="loadSocialFeed()">
-                Kagua Tena
+              <button type="button" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold tap-scale" @click="openAdsGallery">
+                See Available Ads
               </button>
             </div>
+            <button type="button" class="w-full py-2.5 rounded-xl glass-orange text-xs font-bold tap-scale" @click="loadSocialFeed()">
+              Kagua Matangazo Mapya
+            </button>
           </div>
         </div>
 
@@ -1554,7 +1603,7 @@ async function claimFeedWatchReward(ad) {
     if (r?.success) {
       fireConfetti()
       showToast(r.message || `Umepata +${r.addedMB}MB!`)
-      await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
+      await Promise.allSettled([loadData({ background: true }), loadSocialFeed(), refreshConnectionStatus({ background: true })])
       return true
     }
     showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
@@ -1603,7 +1652,7 @@ async function handleAdCta(ad) {
     if (res?.success) {
       if (res.grantedMB > 0 || res.grantedMinutes > 0) {
         fireConfetti()
-        await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
+        await Promise.allSettled([loadData({ background: true }), loadSocialFeed(), refreshConnectionStatus({ background: true })])
       }
       showToast(res.message || 'Hatua imekamilika!')
       openExternalTarget(ad.cta_type, ad.cta_target)
