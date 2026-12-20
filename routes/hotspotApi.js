@@ -7,13 +7,7 @@ const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
 const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
-const { fulfillOrder } = require('../services/paymentFulfillment');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
-
-// Dashboard-poll fulfillment guard: once this process has tried to fulfill a
-// given order reference we never retry it here (the webhook, status poll and
-// reconciler all remain recovery paths). Prevents hammering the DB every 15s.
-const dashboardFulfillmentAttempts = new Set();
 
 function publicSessionUser(user) {
     if (!user) return null;
@@ -198,7 +192,10 @@ async function requireWifi(req, res, next) {
     next();
 }
 
-// JSON dashboard data
+// JSON dashboard data. Read-only by design: page loads, refreshes and
+// background polls must never grant connectivity. Fulfillment happens only
+// through the webhook, payment status checks, reconciler or an explicit user
+// action (connect, voucher redemption, advert completion).
 router.get('/dashboard', requireWifi, async (req, res) => {
     if (!req.session.hotbando_user) {
         return res.status(401).json({ error: 'Umelazimika kuingia kwenye akaunti yako.' });
@@ -213,36 +210,8 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             return res.status(401).json({ error: 'Akaunti haipatikani.' });
         }
         req.session.hotbando_user = publicSessionUser(freshUsers[0]);
-        let user = req.session.hotbando_user;
+        const user = req.session.hotbando_user;
         const now = new Date();
-        // Fallback: try to activate recent successful payment if no active package
-        if (user?.id) {
-            try {
-                let usageUntilCheck = user.usage_until ? new Date(user.usage_until) : null;
-                if (usageUntilCheck && isNaN(usageUntilCheck.getTime())) usageUntilCheck = null;
-                const hasActiveCheck = usageUntilCheck ? now < usageUntilCheck : false;
-                if (!hasActiveCheck && Number(user.free_bytes || 0) <= 0) {
-                    const [txs] = await db.execute(
-                        "SELECT order_reference, amount, extra_data, processed FROM clickpesa_transactions WHERE user_id = ? AND purpose = 'package_purchase' AND status IN ('SUCCESS','SETTLED','COMPLETED') ORDER BY id DESC LIMIT 1",
-                        [user.id]
-                    );
-                    if (txs.length && !txs[0].processed && !dashboardFulfillmentAttempts.has(txs[0].order_reference)) {
-                        dashboardFulfillmentAttempts.add(txs[0].order_reference);
-                        try {
-                            // fulfillOrder runs in its OWN transaction and connects
-                            // the device to the router AFTER commit, so an
-                            // unreachable router can no longer freeze this poll.
-                            await fulfillOrder(txs[0].order_reference, { amount: txs[0].amount, currency: 'TZS' });
-                            const [freshUsers2] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
-                            if (freshUsers2.length) {
-                                req.session.hotbando_user = publicSessionUser(freshUsers2[0]);
-                                user = req.session.hotbando_user;
-                            }
-                        } catch (e) {}
-                    }
-                }
-            } catch (e) {}
-        }
         let usageUntil = user.usage_until ? new Date(user.usage_until) : null;
         if (usageUntil && isNaN(usageUntil.getTime())) usageUntil = null;
         const isActive = usageUntil ? now < usageUntil : false;

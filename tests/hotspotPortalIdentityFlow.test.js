@@ -14,6 +14,7 @@ jest.mock('../controllers/hotspotController', () => ({
 
 const db = require('../config/database');
 const mikrotikService = require('../utils/mikrotik');
+const { fulfillOrder } = require('../services/paymentFulfillment');
 const hotspotApi = require('../routes/hotspotApi');
 
 function makeApp(session) {
@@ -90,5 +91,55 @@ describe('current portal identity flow', () => {
             .get('/api/hotspot/session?router_id=router-b&mac=CC:CC:CC:CC:CC:CC')
             .set('x-forwarded-for', '10.0.0.20');
         expect(response.body).toMatchObject({ routerID: 'router-b', mac: '', onWifi: false, identityStatus: 'unavailable' });
+    });
+
+    test('dashboard refresh and background polls never fulfill a payment or authorize the device', async () => {
+        const sqlCalls = [];
+        db.execute.mockImplementation(async (sql, params) => {
+            sqlCalls.push(String(sql));
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+                return [[{
+                    id: 5,
+                    name: 'No Package',
+                    phone_number: '0711000005',
+                    package: 'KARIBU HOT BANDO',
+                    moneyspent: 0,
+                    free_bytes: 0,
+                    paid_bytes_remaining: 0,
+                    paid_data_limit_bytes: 0,
+                    usage_until: null,
+                    last_router_id: 'router-b',
+                    mac_address: 'BB:BB:BB:BB:BB:BB'
+                }]];
+            }
+            if (/clickpesa_transactions/i.test(sql)) {
+                return [[{ order_reference: 'HB-REF-PENDING', amount: 5000, processed: 0 }]];
+            }
+            if (/FROM ad_views/i.test(sql)) return [[{ count: 0 }]];
+            if (/FROM system_settings/i.test(sql)) return [[{ setting_value: '8' }]];
+            return [[]];
+        });
+
+        const session = {
+            portalIdentityVerified: true,
+            portalClientIP: '10.0.0.20',
+            onWifi: true,
+            routerID: 'router-b',
+            mac: 'BB:BB:BB:BB:BB:BB',
+            hotbando_user: { id: 5, name: 'No Package' }
+        };
+
+        // Simulate an initial load, a refresh and a background poll.
+        for (let i = 0; i < 3; i += 1) {
+            const response = await request(makeApp(session))
+                .get('/api/hotspot/dashboard')
+                .set('x-forwarded-for', '10.0.0.20');
+            expect(response.status).toBe(200);
+            expect(response.body).toMatchObject({ isActive: false, freeMB: '0.00', paidMB: '0.00' });
+        }
+
+        expect(fulfillOrder).not.toHaveBeenCalled();
+        expect(sqlCalls.some(sql => /clickpesa_transactions/i.test(sql))).toBe(false);
+        expect(mikrotikService.resolveClientMAC).not.toHaveBeenCalled();
     });
 });

@@ -59,6 +59,21 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         const routerSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
         expect(routerSrc).toContain('hotspot.tryGatewayRebound()');
     });
+
+    test('hotspot dashboard load, refresh and polling only read status and never call connect', () => {
+        const source = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const onMounted = source.match(/onMounted\(async \(\) => \{[\s\S]*?\n\}\)/)?.[0] || '';
+        const visibilityHandler = source.match(/function handleVisibilityChange\(\) \{[\s\S]*?\n\}/)?.[0] || '';
+        const pollTimer = source.match(/pollTimer = setInterval\(\(\) => \{[\s\S]*?\n  \}, 45000\)/)?.[0] || '';
+
+        expect(onMounted).toContain('loadData()');
+        expect(visibilityHandler).toContain('loadData({ background: true })');
+        expect(pollTimer).toContain('loadData({ background: true })');
+
+        for (const block of [onMounted, visibilityHandler, pollTimer]) {
+            expect(block).not.toMatch(/hotspotPost|toggleConnection|connect\(/);
+        }
+    });
 });
 
 describe('Captive portal session resilience & RouterOS connection retry', () => {
