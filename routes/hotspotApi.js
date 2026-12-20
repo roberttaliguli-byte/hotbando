@@ -22,6 +22,39 @@ function normalizeClientIP(value) {
     return String(value || '').trim().replace(/^::ffff:/i, '').toLowerCase();
 }
 
+const BALANCE_FRESHNESS_WINDOW_SECONDS = 120;
+
+// Balances live in the users table, but they are debited by FreeRADIUS
+// accounting. Report when that accounting was last persisted for this device
+// so the UI never presents an unsynced account balance as live usage.
+async function readBalanceFreshness(userId, mac) {
+    const unverified = {
+        balanceSource: 'account_balance',
+        balanceSyncedAt: null,
+        balanceFreshness: 'unverified'
+    };
+    if (!userId || !mac) return unverified;
+    try {
+        const [rows] = await db.execute(
+            `SELECT last_accounting_at FROM radius_usage_sessions
+              WHERE user_id = ? AND (mac_address = ? OR REPLACE(UPPER(mac_address), '-', ':') = ?)
+              ORDER BY last_accounting_at DESC LIMIT 1`,
+            [userId, mac, mac]
+        );
+        const raw = rows[0]?.last_accounting_at;
+        const syncedAt = raw ? new Date(raw) : null;
+        if (!syncedAt || Number.isNaN(syncedAt.getTime())) return unverified;
+        const ageSeconds = Math.max(0, (Date.now() - syncedAt.getTime()) / 1000);
+        return {
+            balanceSource: 'radius_accounting',
+            balanceSyncedAt: syncedAt.toISOString(),
+            balanceFreshness: ageSeconds <= BALANCE_FRESHNESS_WINDOW_SECONDS ? 'recent' : 'stale'
+        };
+    } catch (_) {
+        return unverified;
+    }
+}
+
 // Establish device session (mirrors GET /hotspot)
 router.get('/session', async (req, res) => {
     try {
@@ -233,6 +266,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
 
         const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
         const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
+        const balanceFreshness = await readBalanceFreshness(user.id, macAddr);
         const paidBytesRemaining = Number(user.paid_bytes_remaining || 0);
         const paidDataLimitBytes = Number(user.paid_data_limit_bytes || 0);
         const paidMB = isActive
@@ -258,7 +292,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             location: req.session.location,
             routerID: routerId,
             ssidshow: req.session.ssidshow,
-            mac: macAddr || '00:00:00:00:00:00',
+            mac: macAddr,
             mac_address: macAddr,
             last_router_id: routerId,
             clientIP: req.session.clientIP || req.ip,
@@ -273,9 +307,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             adsRemaining,
             dailyAdLimit,
             canWatchAds: adsRemaining > 0,
-            routerStatus: routerId ? 'registered' : 'registered',
-            connectedUsers: null,
-            routerMessage: 'Umeunganishwa kwenye mtandao wa HotBando.'
+            ...balanceFreshness
         });
     } catch (error) {
         console.error('❌ API dashboard error:', error);
@@ -299,6 +331,7 @@ router.get('/usage', requireWifi, async (req, res) => {
         }
         const fresh = users[0];
         req.session.hotbando_user = { ...req.session.hotbando_user, ...fresh };
+        const balanceFreshness = await readBalanceFreshness(user.id, req.session.mac);
         const now = new Date();
         let usageUntil = fresh.usage_until ? new Date(fresh.usage_until) : null;
         if (usageUntil && isNaN(usageUntil.getTime())) usageUntil = null;
@@ -320,7 +353,8 @@ router.get('/usage', requireWifi, async (req, res) => {
             remainingSeconds: Math.round(remainingSeconds),
             remainingTime: formatRemainingTime(remainingSeconds),
             package: fresh.package,
-            moneyspent: fresh.moneyspent
+            moneyspent: fresh.moneyspent,
+            ...balanceFreshness
         });
     } catch (error) {
         console.error('❌ API usage error:', error);

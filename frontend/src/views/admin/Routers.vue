@@ -296,7 +296,7 @@
               <div>Router: <span class="text-white">{{ enrollmentVerification?.router_name || enrollmentVerification?.router_id }}</span></div>
               <div>Model: <span class="text-white">{{ activeEnrollment?.modelId || enrollmentVerification?.target_model || '—' }}</span></div>
               <div>Serial: <span class="text-white">{{ enrollmentVerification?.serial_number }}</span></div>
-              <div>Controlled script: <span class="text-white">ether1 WAN untouched · ether2 wired AP → bridge-hotbando · no radio commands</span></div>
+              <div>Controlled script: <span class="text-white">ether1 WAN untouched · ether2 admin management · ether3–ether10 + sfp1 wired AP → bridge-hotbando · no radio commands</span></div>
               <div>Registration: <span class="text-white">{{ enrollmentVerification?.registration_verified ? 'Verified' : 'Not verified' }}</span></div>
               <div>Owner approval: <span class="text-white">{{ enrollmentVerification?.setup_status === 'pending' ? 'Pending' : ['configuring', 'configured'].includes(enrollmentVerification?.setup_status) ? 'Approved' : 'Not verified' }}</span></div>
               <div>Provisioning: <span class="text-white">{{ enrollmentVerification?.setup_status === 'configuring' ? 'In progress' : enrollmentVerification?.setup_status === 'configured' ? 'Configured' : enrollmentVerification?.setup_status === 'failed' ? 'Failed' : enrollmentVerification?.setup_status || 'Not started' }}</span></div>

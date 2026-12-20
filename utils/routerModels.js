@@ -10,18 +10,19 @@
 const MODELS = Object.freeze({
     RB3011UiAS: Object.freeze({
         id: 'RB3011UiAS',
-        label: 'RB3011UiAS (wired APs on all non-WAN ports)',
+        label: 'RB3011UiAS (ether2 admin management, APs on other non-WAN ports)',
         boardNames: Object.freeze(['RB3011UiAS']),
         boardName: 'RB3011UiAS',
         scriptProfile: 'rb3011-wired-ap',
         minRouterOsVersion: '7.18',
         wanInterface: 'ether1',
+        managementInterface: 'ether2',
         apInterface: 'bridge-hotbando',
-        apInterfaces: Object.freeze(['ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']),
+        apInterfaces: Object.freeze(['ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']),
         lanBridge: 'bridge',
         hotspotBridge: 'bridge-hotbando',
         hasBuiltInWifi: false,
-        summary: 'No built-in radio. ether1 stays DHCP WAN from the ISP; ether2-ether10 and sfp1 become wired AP/hotspot ports on bridge-hotbando. Supports RouterOS 7.18+.'
+        summary: 'No built-in radio. ether1 stays DHCP WAN; ether2 is an isolated local admin/configuration port; ether3-ether10 and sfp1 become wired AP/hotspot ports on bridge-hotbando. Supports RouterOS 7.18+.'
     })
 });
 
@@ -32,6 +33,7 @@ function listModels() {
         summary: model.summary,
         minRouterOsVersion: model.minRouterOsVersion,
         wanInterface: model.wanInterface,
+        managementInterface: model.managementInterface || null,
         apInterface: model.apInterface,
         apInterfaces: model.apInterfaces ? [...model.apInterfaces] : [],
         lanBridge: model.lanBridge,

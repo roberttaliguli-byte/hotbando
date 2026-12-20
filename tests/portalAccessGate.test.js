@@ -217,12 +217,72 @@ describe('Captive portal enforcement, zero free signup, and RouterOS RADIUS gati
         expect(dash.body.isActive).toBe(false);
         expect(dash.body.freeMB).toBe('0.00');
         expect(dash.body.paidMB).toBe('0.00');
+        expect(dash.body.routerStatus).toBeUndefined();
+        expect(dash.body.routerMessage).toBeUndefined();
+        expect(dash.body.connectedUsers).toBeUndefined();
+        expect(dash.body.mac).toBe('AA:14:36:52:C5:94');
+        expect(dash.body.balanceFreshness).toBe('unverified');
 
         const usage = await request(app).get('/api/hotspot/usage').set('x-forwarded-for', '41.59.10.20');
         expect(usage.status).toBe(200);
         expect(usage.body.isActive).toBe(false);
         expect(usage.body.freeMB).toBe('0.00');
         expect(usage.body.paidMB).toBe('0.00');
+        expect(usage.body.balanceFreshness).toBe('unverified');
+    });
+
+    test('dashboard labels balance freshness from RADIUS accounting and never claims a live connection', async () => {
+        let accountingAt = new Date().toISOString();
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+                return [[{
+                    id: 99,
+                    name: 'Balance User',
+                    phone_number: '0700000000',
+                    package: 'KARIBU HOT BANDO',
+                    moneyspent: 0,
+                    free_bytes: 5 * 1024 * 1024,
+                    paid_bytes_remaining: 0,
+                    paid_data_limit_bytes: 0,
+                    usage_start: null,
+                    usage_until: null
+                }]];
+            }
+            if (/FROM radius_usage_sessions/i.test(sql)) return [[{ last_accounting_at: accountingAt }]];
+            if (/FROM ad_views/i.test(sql)) return [[{ count: 0 }]];
+            if (/FROM system_settings/i.test(sql)) return [[{ setting_value: '8' }]];
+            return [[]];
+        });
+
+        const app = express();
+        app.set('trust proxy', 1);
+        app.use((req, _res, next) => {
+            req.session = {
+                portalIdentityVerified: true,
+                portalClientIP: '41.59.10.20',
+                onWifi: true,
+                routerID: 'HB-RB2011',
+                mac: 'AA:14:36:52:C5:94',
+                hotbando_user: { id: 99, name: 'Balance User' }
+            };
+            next();
+        });
+        app.use('/api/hotspot', hotspotApi);
+
+        const recent = await request(app).get('/api/hotspot/dashboard').set('x-forwarded-for', '41.59.10.20');
+        expect(recent.status).toBe(200);
+        expect(recent.body.balanceSource).toBe('radius_accounting');
+        expect(recent.body.balanceFreshness).toBe('recent');
+        expect(recent.body.balanceSyncedAt).toBeTruthy();
+        expect(recent.body.routerStatus).toBeUndefined();
+        expect(recent.body.routerMessage).toBeUndefined();
+        expect(recent.body.connectedUsers).toBeUndefined();
+
+        accountingAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        const stale = await request(app).get('/api/hotspot/dashboard').set('x-forwarded-for', '41.59.10.20');
+        expect(stale.status).toBe(200);
+        expect(stale.body.balanceFreshness).toBe('stale');
+        expect(stale.body.freeMB).toBe('5.00');
     });
 
     test('provisioning disables add-mac-cookie, grants write to hotbando-api, and keeps RB2011 package under 58000 bytes', () => {

@@ -64,7 +64,8 @@ describe('MikroTik model registry', () => {
     test('only explicit, known models can be selected', () => {
         expect(models.listModels()).toEqual([expect.objectContaining({
             id: 'RB3011UiAS', hasBuiltInWifi: false, apInterface: 'bridge-hotbando', wanInterface: 'ether1',
-            apInterfaces: ['ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']
+            managementInterface: 'ether2',
+            apInterfaces: ['ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']
         })]);
         expect(models.resolveModel('rb3011uias').id).toBe('RB3011UiAS');
         expect(() => models.resolveModel('')).toThrow(/Select a MikroTik model/);
@@ -116,9 +117,14 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(script).toContain('# HOTBANDO-PREPARATION-VERIFIED-V1');
     });
 
-    test('controlled configuration uses every non-WAN port as a wired AP, separates WireGuard endpoint vs tunnel IP, and adds DoT/fasttrack safety', () => {
+    test('controlled configuration reserves ether2 for admin management, uses other non-WAN ports as wired APs, and adds DoT/fasttrack safety', () => {
         const script = rb3011.generateRb3011ProvisionScript(base);
-        expect(script).toContain(':local hbClientPorts {"ether2";"ether3";"ether4";"ether5";"ether6";"ether7";"ether8";"ether9";"ether10";"sfp1"}');
+        expect(script).toContain(':local hbClientPorts {"ether3";"ether4";"ether5";"ether6";"ether7";"ether8";"ether9";"ether10";"sfp1"}');
+        expect(script).toContain('/ip address add address=192.168.99.1/24 interface="ether2"');
+        expect(script).toContain('/ip pool add name="hotbando-mgmt-pool" ranges=192.168.99.10-192.168.99.254');
+        expect(script).toContain('/ip dhcp-server add name="hotbando-mgmt-dhcp" interface="ether2"');
+        expect(script).toContain('HotBando admin management isolation');
+        expect(script).not.toContain('/interface bridge port add bridge="bridge-hotbando" interface="ether2"');
         expect(script).toContain('bridge-hotbando');
         expect(script).toContain('HotBando client AP port');
         expect(script).not.toContain('HotBando wired AP port');
@@ -143,8 +149,12 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(script).toContain(':foreach hbClientPort in=$hbClientPorts do={');
         expect(script).toContain(':local hbWanOnHotspot [/interface bridge port find where interface="ether1" and bridge="bridge-hotbando"]');
         expect(script).toContain('HB check: client AP ports / ether1 WAN');
-        expect(script).toContain('client AP ports were restored to the factory bridge');
+        expect(script).toContain('client AP ports and ether2 were restored to the factory bridge');
         expect(script).toContain('/interface bridge port set [find interface=$hbClientPort and bridge="bridge-hotbando" and comment="HotBando client AP port"] bridge="bridge" comment="defconf"');
+        expect(script).not.toContain('hbClientPorts {"ether2"');
+        expect(script).toContain(':local hbFinalMgmtBridgePorts [/interface bridge port find where interface="ether2"]');
+        expect(script).toContain('/interface bridge port add bridge="bridge" interface="ether2" comment="defconf"');
+        expect(script).toContain('HB check: admin management port');
         expect(script).toContain('[/ip route get $hbFinalRouteId disabled] = false and [/ip route get $hbFinalRouteId active] = true');
         expect(script).not.toContain('dst-address="0.0.0.0/0" and disabled=no and active=yes');
         expect(balanced(script)).toBe(true);

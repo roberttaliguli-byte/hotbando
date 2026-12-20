@@ -70,6 +70,7 @@
         </div>
       </div>
     </div>
+    <p class="px-4 mt-2 text-[11px] text-white/50">{{ balanceNote }}</p>
 
     <!-- Quick actions -->
     <div class="grid grid-cols-3 gap-3 px-4 py-4">
@@ -139,6 +140,9 @@ const freeMB = ref(0)
 const paidMB = ref('0.00')
 const adsRemaining = ref(0)
 const adsWatchedToday = ref(0)
+const balanceSource = ref('account_balance')
+const balanceSyncedAt = ref(null)
+const balanceFreshness = ref('unverified')
 const connected = ref(false)
 const connectionStatusKnown = ref(false)
 const connMsg = ref('')
@@ -148,6 +152,19 @@ const alertType = ref('info')
 const notifications = ref([])
 const showNotifications = ref(false)
 const unreadCount = computed(() => notifications.value.filter(item => !item.is_read).length)
+const balanceNote = computed(() => {
+  if (balanceFreshness.value === 'recent') {
+    const synced = balanceSyncedAt.value ? new Date(balanceSyncedAt.value) : null
+    const when = synced && !Number.isNaN(synced.getTime())
+      ? synced.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : 'hivi karibuni'
+    return `Salio limesasishwa na matumizi ya router saa ${when}.`
+  }
+  if (balanceFreshness.value === 'stale') {
+    return 'Salio linaonyesha taarifa ya mwisho iliyopokelewa kutoka router; matumizi ya hivi karibuni yanaweza kuchelewa kuonekana.'
+  }
+  return 'Salio linaloonyeshwa linatokana na akaunti yako; halijathibitishwa bado na matumizi ya router.'
+})
 let lowBundleNotified = false
 let connectedNotified = false
 let outOfBundleNotified = false
@@ -165,8 +182,11 @@ function checkAlert() {
       lowBundleNotified = true
     }
   } else if (!hasBundle && !hasFree) {
-    alertMsg.value = 'Huna data. Nunua kifurushi au tazama matangazo kupata internet bure.'
-    alertType.value = 'danger'
+    const balanceUnconfirmed = balanceFreshness.value !== 'recent'
+    alertMsg.value = balanceUnconfirmed
+      ? 'Salio halijathibitishwa na matumizi ya hivi karibuni ya router. Subiri kusasishwa au angalia tena muunganisho.'
+      : 'Huna data. Nunua kifurushi au tazama matangazo kupata internet bure.'
+    alertType.value = balanceUnconfirmed ? 'warn' : 'danger'
     lowBundleNotified = false
     connectedNotified = false
     outOfBundleNotified = true
@@ -175,7 +195,9 @@ function checkAlert() {
       ? connected.value
         ? `Umeunganishwa kwenye HotBando. Una ${remainingTime.value} iliyobaki kwenye kifurushi chako.`
         : `Vocha yako bado inatumika. Tunathibitisha muunganisho wa router…`
-      : `Kifurushi kimeisha. Bado una ${freeMB.value} MB za bure; tazama matangazo kupata data zaidi.`
+      : balanceFreshness.value === 'recent'
+        ? `Kifurushi kimeisha. Bado una ${freeMB.value} MB za bure; tazama matangazo kupata data zaidi.`
+        : 'Kifurushi kimeisha. Salio la bure halijathibitishwa na matumizi ya hivi karibuni ya router.'
     alertType.value = 'info'
     lowBundleNotified = false
     outOfBundleNotified = false
@@ -238,6 +260,9 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
       paidMB.value = r.paidMB ?? '0.00'
       adsRemaining.value = r.adsRemaining || 0
       adsWatchedToday.value = r.adsWatchedToday || 0
+      balanceSource.value = r.balanceSource || 'account_balance'
+      balanceSyncedAt.value = r.balanceSyncedAt || null
+      balanceFreshness.value = r.balanceFreshness || 'unverified'
       hasLoaded.value = true
       loadError.value = null
       loading.value = false
@@ -320,6 +345,9 @@ async function loadUsage() {
     paidMB.value = r.paidMB ?? paidMB.value
     remainingTime.value = r.remainingTime || remainingTime.value
     remainingSeconds.value = r.remainingSeconds || 0
+    balanceSource.value = r.balanceSource || balanceSource.value
+    balanceSyncedAt.value = r.balanceSyncedAt || null
+    balanceFreshness.value = r.balanceFreshness || 'unverified'
     checkAlert()
   } catch (e) { /* ignore polling errors */ }
 }

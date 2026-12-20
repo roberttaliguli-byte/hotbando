@@ -26,7 +26,7 @@
 - **WAN (`ether1`):** Active (`R`), in `interface list WAN`, DHCP client `defconf` bound at `192.168.1.153/24`, gateway `192.168.1.1`, active default route `DAd 0.0.0.0/0 gateway=192.168.1.1 immediate-gw=192.168.1.1%ether1 vrf-interface=ether1`.
 - **Operator Management Port (`ether3`):** Active slave (`RS`) on `bridge` (`comment=defconf`, `192.168.88.1/24`, DHCP pool `192.168.88.10-192.168.88.254`). **CRITICAL:** `ether2..ether10` and `sfp1` MUST stay on `bridge` so operator management over `ether3` is never disrupted.
 - **HotSpot Target Radio (`wlan1`):** Running slave (`RS`) on `bridge` with `comment=defconf`, MAC `08:55:31:F0:34:47`, `ssid="MikroTik-F03447"`. Preflight explicitly allows migrating `wlan1` from `bridge` (`defconf`) to `bridge-hotbando` (`HotBando wireless port`) only after DHCP, HotSpot, NAT, DNS redirect, firewall input rules, and RADIUS checks succeed.
-- **RB3011UiAS enrollment override:** The selected `RB3011UiAS` has no `wlan1` and no built-in radio. Its controlled configuration intentionally moves `ether2`–`ether10` and `sfp1` to `bridge-hotbando` for external APs; management is via the WireGuard tunnel. The `ether3` operator-management note above applies to the earlier radio-equipped discovery device only.
+- **RB3011UiAS enrollment override:** The selected `RB3011UiAS` has no `wlan1` and no built-in radio. Its controlled configuration reserves `ether2` as a dedicated local admin/configuration management port (default `192.168.99.1/24` with DHCP, isolated from guests) and moves `ether3`–`ether10` plus `sfp1` to `bridge-hotbando` for external APs; remote management remains via the WireGuard tunnel. The `ether3` operator-management note above applies to the earlier radio-equipped discovery device only.
 
 ---
 

@@ -8,6 +8,8 @@
 
 This document is the exact plan for deploying the application code at commit `383f632` (model-first enrollment, isolated RB3011UiAS wired-AP script) to the production droplet. The local branch also carries docs-only commits on top of `383f632`; they are not needed in the image. A temporary ref at `383f632` is used for the bundle so the deployed revision is unambiguous. Nothing below has been run against the server.
 
+**Superseded port note:** Later revisions reserve `ether2` for local admin/configuration management and use only `ether3`–`ether10` plus `sfp1` for wired APs. The `ether2 wired AP` verification strings below are historical to this plan.
+
 ---
 
 ## 1. Read-only facts established before writing this plan

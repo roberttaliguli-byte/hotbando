@@ -1,10 +1,11 @@
 /**
  * Isolated, controlled provisioning scripts for RB3011UiAS.
  *
- * This model has NO built-in radio. External access points attach to any port
- * except ether1; ether2-ether10 and sfp1 are moved out of the factory bridge
- * into bridge-hotbando. ether1 remains the untouched DHCP WAN from the ISP.
- * No /interface wireless or /interface wifi command is emitted here.
+ * This model has NO built-in radio. ether1 remains the untouched DHCP WAN.
+ * ether2 is a dedicated local admin/configuration management port on its own
+ * isolated network. ether3-ether10 and sfp1 are moved out of the factory bridge
+ * into bridge-hotbando for external APs. No /interface wireless or /interface
+ * wifi command is emitted here.
  */
 
 const crypto = require('crypto');
@@ -24,9 +25,28 @@ const [HOTSPOT_NET_BASE, HOTSPOT_PREFIX_LEN] = HOTSPOT_CIDR.split('/');
 const HOTSPOT_NET_PREFIX = HOTSPOT_NET_BASE.replace(/\.\d+$/, '');
 const HOTSPOT_DNS = process.env.HOTSPOT_DNS || '8.8.8.8';
 const BOARD_NAME = 'RB3011UiAS';
-// Every physical port except the ISP WAN becomes a wired AP/client port.
-const CLIENT_PORTS = Object.freeze(['ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']);
+// ether1 is the ISP WAN. ether2 is reserved for local admin/configuration
+// management; the remaining ports carry external APs on bridge-hotbando.
+const MANAGEMENT_PORT = 'ether2';
+const CLIENT_PORTS = Object.freeze(['ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'ether9', 'ether10', 'sfp1']);
 const CLIENT_PORT_COMMENT = 'HotBando client AP port';
+const MGMT_NET_RAW = process.env.HOTBANDO_MGMT_SUBNET || '192.168.99.0/24';
+const MGMT_CIDR = MGMT_NET_RAW.includes('/') ? MGMT_NET_RAW : `${MGMT_NET_RAW}/24`;
+const [MGMT_NET_BASE, MGMT_PREFIX_LEN] = MGMT_CIDR.split('/');
+const MGMT_NET_PREFIX = MGMT_NET_BASE.replace(/\.\d+$/, '');
+const MGMT_IP = process.env.HOTBANDO_MGMT_IP || `${MGMT_NET_PREFIX}.1`;
+if (!MGMT_IP.startsWith(`${MGMT_NET_PREFIX}.`)) {
+    throw new Error('HOTBANDO_MGMT_IP must be inside HOTBANDO_MGMT_SUBNET');
+}
+const MGMT_DHCP_START = process.env.HOTBANDO_MGMT_DHCP_START || `${MGMT_NET_PREFIX}.10`;
+const MGMT_DHCP_END = process.env.HOTBANDO_MGMT_DHCP_END || `${MGMT_NET_PREFIX}.254`;
+const MGMT_ADDRESS_COMMENT = 'HotBando admin management gateway';
+const MGMT_POOL_NAME = 'hotbando-mgmt-pool';
+const MGMT_POOL_COMMENT = 'HotBando admin management pool';
+const MGMT_DHCP_NAME = 'hotbando-mgmt-dhcp';
+const MGMT_DHCP_COMMENT = 'HotBando admin management DHCP';
+const MGMT_INPUT_COMMENT = 'HotBando admin management input';
+const MGMT_ISOLATION_COMMENT = 'HotBando admin management isolation';
 const ISRG_ROOT_X1_FINGERPRINT = '96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6';
 const ISRG_ROOT_X1_PEM_ESCAPED = [
     '-----BEGIN CERTIFICATE-----',
@@ -228,7 +248,7 @@ function generateRb3011ProvisionScript({
 
     return `# ============================================================================
 # HotBando controlled configuration — ${box} only
-# Wired APs: ether2-ether10 and sfp1 -> bridge-hotbando. ISP WAN ether1 is untouched.
+# ether1 ISP WAN untouched; ether2 dedicated admin management; ether3-ether10 + sfp1 -> bridge-hotbando.
 # Generated ${new Date().toISOString()} for ${id}, WG ${wgIp}
 # No wireless/wifi command is emitted by this model-specific script.
 # ============================================================================
@@ -243,7 +263,26 @@ ${trustSetup()}
 :if ($hbActiveDefault = false) do={ :error "HotBando requires an active IPv4 default route; no configuration changed" }
 :if ([:len [/interface find where name="ether1"]] != 1) do={ :error "ether1 WAN is missing; no configuration changed" }
 :if ([:len [/interface bridge find where name="bridge"]] != 1) do={ :error "Factory bridge is missing; no configuration changed" }
+:if ([:len [/interface find where name="${MANAGEMENT_PORT}"]] != 1) do={ :error ("${MANAGEMENT_PORT} admin management port is missing; no configuration changed") }
 :local hbClientPorts {${CLIENT_PORTS.map((port) => `"${port}"`).join(';')}}
+:local hbMgmtBridgePorts [/interface bridge port find where interface="${MANAGEMENT_PORT}"]
+:if ([:len $hbMgmtBridgePorts] > 1) do={ :error ("${MANAGEMENT_PORT} has multiple bridge memberships") }
+:if ([:len $hbMgmtBridgePorts] = 1) do={
+  :local hbMgmtBridgeId [:pick $hbMgmtBridgePorts 0]
+  :local hbMgmtBridge [/interface bridge port get $hbMgmtBridgeId bridge]
+  :local hbMgmtComment [/interface bridge port get $hbMgmtBridgeId comment]
+  :if (($hbMgmtBridge = "bridge" and $hbMgmtComment = "defconf") or ($hbMgmtBridge = "bridge-hotbando" and $hbMgmtComment = "${CLIENT_PORT_COMMENT}")) do={
+    :put ("${MANAGEMENT_PORT} is legacy-owned and will become the admin management port")
+  } else={
+    :error ("${MANAGEMENT_PORT} bridge membership is operator-owned; left unchanged")
+  }
+}
+:local hbMgmtAddressConflicts [/ip address find where interface="${MANAGEMENT_PORT}" and comment!="${MGMT_ADDRESS_COMMENT}"]
+:if ([:len $hbMgmtAddressConflicts] > 0) do={ :error ("${MANAGEMENT_PORT} has an operator-owned address; left unchanged") }
+:local hbMgmtPoolConflicts [/ip pool find where name="${MGMT_POOL_NAME}" and comment!="${MGMT_POOL_COMMENT}"]
+:if ([:len $hbMgmtPoolConflicts] > 0) do={ :error "Unowned ${MGMT_POOL_NAME} exists" }
+:local hbMgmtDhcpConflicts [/ip dhcp-server find where name="${MGMT_DHCP_NAME}" and comment!="${MGMT_DHCP_COMMENT}"]
+:if ([:len $hbMgmtDhcpConflicts] > 0) do={ :error "Unowned ${MGMT_DHCP_NAME} exists" }
 
 # Ownership preflight — refuse to touch operator-owned resources.
 :local hbHotspotBridges [/interface bridge find where name="bridge-hotbando"]
@@ -320,7 +359,7 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 :local hbApiUser [/user find where name="hotbando-api"]
 :if ([:len $hbApiUser] = 0) do={ /user add name="hotbando-api" group="hotbando-api" password="${sanitize(MIKROTIK_API_PASSWORD)}" comment="HotBando API (least privilege)" } else={ /user set $hbApiUser group="hotbando-api" password="${sanitize(MIKROTIK_API_PASSWORD)}" comment="HotBando API (least privilege)" }` : `# HotBando API user not created: MIKROTIK_API_PASSWORD is not configured`}
 
-# Hotspot bridge + every non-WAN port as a wired AP/client port. ether1 is never moved.
+# Hotspot bridge + wired AP/client ports. ether1 WAN and ether2 management stay separate.
 :if ([:len $hbHotspotBridges] = 0) do={ /interface bridge add name=bridge-hotbando disabled=no comment="HotBando hotspot bridge" }
 :foreach hbClientPort in=$hbClientPorts do={
   :local hbClientBridgePorts [/interface bridge port find where interface=$hbClientPort]
@@ -330,6 +369,32 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
     /interface bridge port set $hbClientBridgePorts bridge="bridge-hotbando" comment="${CLIENT_PORT_COMMENT}"
   }
 }
+
+# Dedicated local admin/configuration port. It is never bridged to guests or WAN.
+:if ([:len $hbMgmtBridgePorts] = 1) do={ /interface bridge port remove $hbMgmtBridgePorts }
+:local hbMgmtAddress [/ip address find where interface="${MANAGEMENT_PORT}" and comment="${MGMT_ADDRESS_COMMENT}"]
+:if ([:len $hbMgmtAddress] = 0) do={
+  /ip address add address=${MGMT_IP}/${MGMT_PREFIX_LEN} interface="${MANAGEMENT_PORT}" network=${MGMT_NET_BASE} comment="${MGMT_ADDRESS_COMMENT}"
+} else={
+  /ip address set $hbMgmtAddress address=${MGMT_IP}/${MGMT_PREFIX_LEN} interface="${MANAGEMENT_PORT}" network=${MGMT_NET_BASE} comment="${MGMT_ADDRESS_COMMENT}"
+}
+:local hbMgmtPool [/ip pool find where name="${MGMT_POOL_NAME}"]
+:if ([:len $hbMgmtPool] = 0) do={
+  /ip pool add name="${MGMT_POOL_NAME}" ranges=${MGMT_DHCP_START}-${MGMT_DHCP_END} comment="${MGMT_POOL_COMMENT}"
+} else={
+  /ip pool set $hbMgmtPool ranges=${MGMT_DHCP_START}-${MGMT_DHCP_END} comment="${MGMT_POOL_COMMENT}"
+}
+:local hbMgmtDhcp [/ip dhcp-server find where name="${MGMT_DHCP_NAME}"]
+:if ([:len $hbMgmtDhcp] = 0) do={
+  /ip dhcp-server add name="${MGMT_DHCP_NAME}" interface="${MANAGEMENT_PORT}" address-pool="${MGMT_POOL_NAME}" lease-time=1h disabled=no comment="${MGMT_DHCP_COMMENT}"
+} else={
+  /ip dhcp-server set $hbMgmtDhcp interface="${MANAGEMENT_PORT}" address-pool="${MGMT_POOL_NAME}" lease-time=1h disabled=no comment="${MGMT_DHCP_COMMENT}"
+}
+/ip firewall filter remove [find comment="${MGMT_INPUT_COMMENT}"]
+/ip firewall filter add chain=input in-interface="${MANAGEMENT_PORT}" src-address=${MGMT_CIDR} action=accept place-before=0 comment="${MGMT_INPUT_COMMENT}"
+/ip firewall filter remove [find comment="${MGMT_ISOLATION_COMMENT}"]
+/ip firewall filter add chain=forward in-interface="${MANAGEMENT_PORT}" out-interface="bridge-hotbando" action=drop place-before=0 comment="${MGMT_ISOLATION_COMMENT}"
+/ip firewall filter add chain=forward in-interface="bridge-hotbando" src-address=${MGMT_CIDR} action=drop place-before=0 comment="${MGMT_ISOLATION_COMMENT}"
 
 # WireGuard management tunnel.
 :if ([:len $hbWgInterfaces] = 0) do={ /interface wireguard add name="wg-hotbando" listen-port=13231 private-key="${sanitize(wireguard.routerPrivateKey)}" comment="HotBando WG interface" } else={ /interface wireguard set $hbWgInterfaces listen-port=13231 private-key="${sanitize(wireguard.routerPrivateKey)}" comment="HotBando WG interface" }
@@ -488,6 +553,12 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
   }
 }
 :local hbWanOnHotspot [/interface bridge port find where interface="ether1" and bridge="bridge-hotbando"]
+:local hbFinalMgmtBridgePorts [/interface bridge port find where interface="${MANAGEMENT_PORT}"]
+:local hbFinalMgmtAddress [/ip address find where interface="${MANAGEMENT_PORT}" and address="${MGMT_IP}/${MGMT_PREFIX_LEN}" and comment="${MGMT_ADDRESS_COMMENT}"]
+:local hbFinalMgmtPool [/ip pool find where name="${MGMT_POOL_NAME}" and comment="${MGMT_POOL_COMMENT}"]
+:local hbFinalMgmtDhcp [/ip dhcp-server find where name="${MGMT_DHCP_NAME}" and interface="${MANAGEMENT_PORT}" and address-pool="${MGMT_POOL_NAME}" and disabled=no and comment="${MGMT_DHCP_COMMENT}"]
+:local hbFinalMgmtInput [/ip firewall filter find where chain="input" in-interface="${MANAGEMENT_PORT}" action="accept" comment="${MGMT_INPUT_COMMENT}"]
+:local hbFinalMgmtIsolation [/ip firewall filter find where chain="forward" comment="${MGMT_ISOLATION_COMMENT}"]
 :local hbFinalAddress [/ip address find where interface="bridge-hotbando" and address="${HOTSPOT_IP}/${HOTSPOT_PREFIX_LEN}" and comment="HotBando hotspot gateway"]
 :local hbFinalPool [/ip pool find where name="hotbando-pool" and comment="HotBando client pool"]
 :local hbFinalDhcp [/ip dhcp-server find where name="hotbando-dhcp" and interface="bridge-hotbando" and address-pool="hotbando-pool" and disabled=no and comment="HotBando DHCP"]
@@ -505,6 +576,12 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 }
 :if ([:len $hbFinalBridge] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " bridge") ; :log error "HB check: hotspot bridge" }
 :if ($hbFinalClientPorts != [:len $hbClientPorts] or [:len $hbWanOnHotspot] > 0) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . ",wanHotspot=" . [:len $hbWanOnHotspot]) ; :log error ("HB check: client AP ports / ether1 WAN ports=" . $hbFinalClientPorts . "/" . [:len $hbClientPorts] . " wanHotspot=" . [:len $hbWanOnHotspot]) }
+:if ([:len $hbFinalMgmtBridgePorts] != 0 or [:len $hbFinalMgmtAddress] != 1 or [:len $hbFinalMgmtPool] != 1 or [:len $hbFinalMgmtDhcp] != 1 or [:len $hbFinalMgmtInput] != 1 or [:len $hbFinalMgmtIsolation] != 2) do={
+  :local hbMgmtDetail ("bridge=" . [:len $hbFinalMgmtBridgePorts] . ",address=" . [:len $hbFinalMgmtAddress] . ",pool=" . [:len $hbFinalMgmtPool] . ",dhcp=" . [:len $hbFinalMgmtDhcp] . ",input=" . [:len $hbFinalMgmtInput] . ",isolation=" . [:len $hbFinalMgmtIsolation])
+  :set hbCheckErrors ($hbCheckErrors + 1)
+  :set hbCheckNames ($hbCheckNames . " mgmt=" . $hbMgmtDetail)
+  :log error ("HB check: admin management port " . $hbMgmtDetail)
+}
 :if ([:len $hbFinalAddress] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " address") ; :log error "HB check: hotspot address" }
 :if ([:len $hbFinalPool] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " pool") ; :log error "HB check: pool" }
 :if ([:len $hbFinalDhcp] != 1) do={ :set hbCheckErrors ($hbCheckErrors + 1); :set hbCheckNames ($hbCheckNames . " dhcp") ; :log error "HB check: DHCP" }
@@ -520,7 +597,16 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
   :foreach hbClientPort in=$hbClientPorts do={
     :do { /interface bridge port set [find interface=$hbClientPort and bridge="bridge-hotbando" and comment="${CLIENT_PORT_COMMENT}"] bridge="bridge" comment="defconf" } on-error={}
   }
-  :error ("RB3011UiAS controlled configuration failed " . $hbCheckErrors . " post-check(s);" . $hbCheckNames . " — client AP ports were restored to the factory bridge")
+  :do { /interface bridge port remove [find interface="${MANAGEMENT_PORT}"] } on-error={}
+  :if ([:len [/interface bridge port find where interface="${MANAGEMENT_PORT}"]] = 0) do={
+    :do { /interface bridge port add bridge="bridge" interface="${MANAGEMENT_PORT}" comment="defconf" } on-error={}
+  }
+  :do { /ip address remove [find comment="${MGMT_ADDRESS_COMMENT}"] } on-error={}
+  :do { /ip dhcp-server remove [find name="${MGMT_DHCP_NAME}"] } on-error={}
+  :do { /ip pool remove [find name="${MGMT_POOL_NAME}"] } on-error={}
+  :do { /ip firewall filter remove [find comment="${MGMT_INPUT_COMMENT}"] } on-error={}
+  :do { /ip firewall filter remove [find comment="${MGMT_ISOLATION_COMMENT}"] } on-error={}
+  :error ("RB3011UiAS controlled configuration failed " . $hbCheckErrors . " post-check(s);" . $hbCheckNames . " — client AP ports and ${MANAGEMENT_PORT} were restored to the factory bridge")
 }
 
 # Watchdog + verified completion. Installed only after the post-checks pass.
