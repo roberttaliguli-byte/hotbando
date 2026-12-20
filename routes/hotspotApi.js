@@ -8,6 +8,7 @@ const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController
 const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = require('../utils/portalRouterIdentity');
 const { authRateLimit } = require('../middleware/security');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
+const socialAdsController = require('../controllers/socialAdsController');
 
 function publicSessionUser(user) {
     if (!user) return null;
@@ -177,11 +178,23 @@ router.post('/disconnect', requireWifi, hotspotController.disconnect);
 router.get('/device-status', hotspotController.getDeviceStatus);
 router.post('/voucher', requireWifi, hotspotController.voucher);
 router.post('/voucher/redeem', requireWifi, hotspotController.voucher);
+router.post('/voucher/quick', authRateLimit, requireWifi, (req, res, next) => hotspotController.quickVoucher(req, res, next));
 router.get('/get-ad', requireWifi, hotspotController.getAd);
 router.get('/ads/random', requireWifi, hotspotController.getAd);
 router.get('/ads-list', requireWifi, hotspotController.getAdsList);
 router.post('/complete-ad', requireWifi, hotspotController.completeAd);
 router.post('/ads/complete', requireWifi, hotspotController.completeAd);
+
+// Social Scroll Feed (recommended ads <= 500MB per 20-min wave, real likes/comments, Green/Orange CTAs) & Soko DB Shop
+router.get('/social-feed', requireWifi, (req, res, next) => socialAdsController.getSocialFeed(req, res, next));
+router.post('/social-feed/:adId/start', requireWifi, (req, res, next) => socialAdsController.startFeedAd(req, res, next));
+router.post('/social-feed/:adId/like', requireWifi, (req, res, next) => socialAdsController.toggleAdLike(req, res, next));
+router.get('/social-feed/:adId/comments', requireWifi, (req, res, next) => socialAdsController.getAdComments(req, res, next));
+router.post('/social-feed/:adId/comments', requireWifi, (req, res, next) => socialAdsController.postAdComment(req, res, next));
+router.post('/social-feed/:adId/cta', requireWifi, (req, res, next) => socialAdsController.triggerAdCta(req, res, next));
+router.get('/soko/products', requireWifi, (req, res, next) => socialAdsController.getSokoProducts(req, res, next));
+router.post('/soko/order', requireWifi, (req, res, next) => socialAdsController.createSokoOrder(req, res, next));
+router.get('/soko/orders', requireWifi, (req, res, next) => socialAdsController.getMySokoOrders(req, res, next));
 
 // Active internet packages for the subscribe page
 router.get('/packages', async (req, res) => {

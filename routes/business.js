@@ -4,7 +4,7 @@ const router = express.Router();
 const fs = require('fs');
 const { adminAuth } = require('../middleware/authMiddleware');
 const db = require('../config/database');
-const { DURATION_OPTIONS, MAX_AD_SECONDS, UPLOAD_ROOT } = require('../utils/adPolicy');
+const { DURATION_OPTIONS, MAX_AD_SECONDS, UPLOAD_ROOT, normalizeAdCta } = require('../utils/adPolicy');
 const { adUpload, ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES } = require('../utils/adUpload');
 const { getMp4DurationSeconds } = require('../utils/mediaDuration');
 
@@ -510,14 +510,17 @@ router.post('/ads', adUpload.single('media'), async (req, res) => {
     const imageUrl = mediaType === 'image' ? url : '';
     const detectedDuration = mediaType === 'video' ? getMp4DurationSeconds(file.path) : null;
     const storedDuration = detectedDuration && parsedDuration > detectedDuration ? detectedDuration : parsedDuration;
+    const cta = normalizeAdCta(req.body);
 
     const [result] = await db.execute(
       `INSERT INTO ads
         (title, description, image_url, video_url, duration, duration_options, reward_bytes, category_id,
-         sponsor_id, approved, is_active, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, DATE_ADD(NOW(), INTERVAL ? DAY), NOW())`,
+         sponsor_id, approved, is_active, expires_at,
+         cta_tier, cta_type, cta_label, cta_target, golden_reward_bytes, golden_reward_minutes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, DATE_ADD(NOW(), INTERVAL ? DAY), ?, ?, ?, ?, ?, ?, NOW())`,
       [title, description || '', imageUrl, videoUrl, storedDuration, duration_option, rewardBytes,
-       category_id || null, sponsor_id || null, active, policy.days]
+       category_id || null, sponsor_id || null, active, policy.days,
+       cta.cta_tier, cta.cta_type, cta.cta_label, cta.cta_target, cta.golden_reward_bytes, cta.golden_reward_minutes]
     );
     res.json({ success: true, id: result.insertId, message: 'Ad uploaded and published' });
   } catch (error) {
@@ -579,6 +582,11 @@ router.put('/ads/:id', async (req, res) => {
     if (body.approved !== undefined) {
       updates.push('approved = ?');
       values.push(body.approved === false || body.approved === 0 || body.approved === '0' ? 0 : 1);
+    }
+    if (body.cta_tier !== undefined || body.cta_type !== undefined || body.cta_target !== undefined) {
+      const cta = normalizeAdCta(body);
+      updates.push('cta_tier = ?', 'cta_type = ?', 'cta_label = ?', 'cta_target = ?', 'golden_reward_bytes = ?', 'golden_reward_minutes = ?');
+      values.push(cta.cta_tier, cta.cta_type, cta.cta_label, cta.cta_target, cta.golden_reward_bytes, cta.golden_reward_minutes);
     }
 
     if (!updates.length) return res.status(400).json({ success: false, message: 'No valid fields' });
@@ -834,6 +842,164 @@ router.get('/packages', async (req, res) => {
     });
   } catch (error) {
     console.error('Packages enhanced error:', error.message);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// SOCIAL ENGAGEMENT ANALYTICS & SOKO COMMODITY MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+router.get('/social-analytics', async (req, res) => {
+  try {
+    const [topLikedAds] = await db.execute(
+      `SELECT a.id, a.title, a.cta_tier, a.cta_type, a.likes_count, a.comments_count, a.cta_clicks_count, a.views_count,
+              COALESCE(u.company_name, u.name, 'Platform') AS sponsor_name,
+              (SELECT COALESCE(SUM(ev.reward_bytes_granted), 0) FROM ad_cta_events ev WHERE ev.ad_id = a.id) AS cta_bytes_granted,
+              (SELECT COALESCE(SUM(ev.reward_minutes_granted), 0) FROM ad_cta_events ev WHERE ev.ad_id = a.id) AS cta_minutes_granted
+       FROM ads a
+       LEFT JOIN users u ON a.sponsor_id = u.id
+       WHERE a.deleted_at IS NULL
+       ORDER BY a.likes_count DESC, a.comments_count DESC, a.cta_clicks_count DESC
+       LIMIT 10`
+    );
+
+    const [ctaTierBreakdown] = await db.execute(
+      `SELECT cta_tier,
+              COUNT(*) AS total_clicks,
+              COALESCE(SUM(reward_bytes_granted), 0) AS total_bytes,
+              COALESCE(SUM(reward_minutes_granted), 0) AS total_minutes
+       FROM ad_cta_events
+       GROUP BY cta_tier`
+    );
+
+    const [topCommodities] = await db.execute(
+      `SELECT p.id, p.name, p.category, p.price, p.stock_qty, p.bonus_mb, p.bonus_minutes, p.is_active,
+              COALESCE(SUM(oi.quantity), 0) AS units_sold,
+              COALESCE(SUM(oi.subtotal), 0) AS gross_revenue
+       FROM soko_products p
+       LEFT JOIN soko_order_items oi ON oi.product_id = p.id
+       GROUP BY p.id
+       ORDER BY units_sold DESC, gross_revenue DESC
+       LIMIT 10`
+    );
+
+    const [recentComments] = await db.execute(
+      `SELECT c.id, c.comment_text, c.created_at, a.id AS ad_id, a.title AS ad_title, u.name AS customer_name
+       FROM ad_comments c
+       JOIN ads a ON a.id = c.ad_id
+       JOIN users u ON u.id = c.user_id
+       ORDER BY c.created_at DESC
+       LIMIT 20`
+    );
+
+    const [recentSokoOrders] = await db.execute(
+      `SELECT o.id, o.order_reference, o.total_amount, o.bonus_mb_granted, o.bonus_minutes_granted, o.status, o.created_at,
+              u.name AS customer_name, u.phone_number AS customer_phone
+       FROM soko_orders o
+       JOIN users u ON u.id = o.user_id
+       ORDER BY o.created_at DESC
+       LIMIT 15`
+    );
+
+    const [dailyEngagement] = await db.execute(
+      `SELECT DATE(created_at) AS day, COUNT(*) AS likes
+       FROM ad_likes
+       WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+       GROUP BY DATE(created_at)
+       ORDER BY day ASC`
+    );
+
+    res.json({
+      success: true,
+      topLikedAds: topLikedAds || [],
+      ctaTierBreakdown: ctaTierBreakdown || [],
+      topCommodities: topCommodities || [],
+      recentComments: recentComments || [],
+      recentSokoOrders: recentSokoOrders || [],
+      dailyEngagement: dailyEngagement || []
+    });
+  } catch (error) {
+    console.error('Social analytics error:', error.message);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.get('/soko/products', async (req, res) => {
+  try {
+    const [products] = await db.execute(
+      `SELECT p.*, COALESCE(SUM(oi.quantity), 0) AS units_sold, COALESCE(SUM(oi.subtotal), 0) AS gross_revenue
+       FROM soko_products p
+       LEFT JOIN soko_order_items oi ON oi.product_id = p.id
+       GROUP BY p.id
+       ORDER BY p.id DESC`
+    );
+    res.json({ success: true, products: products || [] });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.post('/soko/products', async (req, res) => {
+  try {
+    const { name, description, category, price, stock_qty, icon_class, badge_label, bonus_mb, bonus_minutes, is_active } = req.body || {};
+    if (!String(name || '').trim()) return res.status(400).json({ success: false, message: 'Product name is required' });
+    const [result] = await db.execute(
+      `INSERT INTO soko_products
+       (name, description, category, price, stock_qty, icon_class, badge_label, bonus_mb, bonus_minutes, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      [
+        String(name).trim().slice(0, 255),
+        description ? String(description).trim() : null,
+        String(category || 'Gear').trim().slice(0, 80),
+        Math.max(0, Number(price || 0)),
+        Math.max(0, parseInt(stock_qty || 0, 10) || 0),
+        String(icon_class || 'fa-solid fa-wifi').trim().slice(0, 80),
+        badge_label ? String(badge_label).trim().slice(0, 40) : null,
+        Math.max(0, parseInt(bonus_mb || 0, 10) || 0),
+        Math.max(0, parseInt(bonus_minutes || 0, 10) || 0),
+        is_active === false || is_active === 0 ? 0 : 1
+      ]
+    );
+    res.json({ success: true, id: result.insertId, message: 'Commodity added to Soko' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/soko/products/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ success: false, message: 'Invalid product id' });
+    const b = req.body || {};
+    await db.execute(
+      `UPDATE soko_products
+       SET name = COALESCE(?, name),
+           description = COALESCE(?, description),
+           category = COALESCE(?, category),
+           price = COALESCE(?, price),
+           stock_qty = COALESCE(?, stock_qty),
+           badge_label = COALESCE(?, badge_label),
+           bonus_mb = COALESCE(?, bonus_mb),
+           bonus_minutes = COALESCE(?, bonus_minutes),
+           is_active = COALESCE(?, is_active),
+           updated_at = NOW()
+       WHERE id = ?`,
+      [
+        b.name !== undefined ? String(b.name).trim() : null,
+        b.description !== undefined ? String(b.description).trim() : null,
+        b.category !== undefined ? String(b.category).trim() : null,
+        b.price !== undefined ? Math.max(0, Number(b.price)) : null,
+        b.stock_qty !== undefined ? Math.max(0, parseInt(b.stock_qty, 10) || 0) : null,
+        b.badge_label !== undefined ? String(b.badge_label).trim() : null,
+        b.bonus_mb !== undefined ? Math.max(0, parseInt(b.bonus_mb, 10) || 0) : null,
+        b.bonus_minutes !== undefined ? Math.max(0, parseInt(b.bonus_minutes, 10) || 0) : null,
+        b.is_active !== undefined ? (b.is_active ? 1 : 0) : null,
+        id
+      ]
+    );
+    res.json({ success: true, message: 'Commodity updated' });
+  } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 });

@@ -47,11 +47,13 @@
 
     <!-- Tabs -->
     <div class="section-card" style="padding: 4px">
-      <div class="flex gap-1">
-        <button v-for="t in ['ads','partners','campaigns']" :key="t" @click="activeTab = t"
-          class="flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all"
+      <div class="flex flex-wrap gap-1">
+        <button v-for="t in ['ads','analytics','soko','partners','campaigns']" :key="t" @click="switchAdminTab(t)"
+          class="flex-1 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap"
           :style="activeTab === t ? 'background: linear-gradient(135deg, #FF7A30, #ea6a24); color: #fff' : 'background: transparent; color: #6b7280'">
           <template v-if="t === 'ads'">Customer Ads ({{ ads.length }})</template>
+          <template v-else-if="t === 'analytics'">Social Matrix &amp; Charts</template>
+          <template v-else-if="t === 'soko'">Soko Commodities ({{ sokoProducts.length }})</template>
           <template v-else-if="t === 'partners'">Partner Campaigns ({{ partnerCampaigns.length }})<span v-if="pendingCount" class="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300">{{ pendingCount }} pending</span></template>
           <template v-else>Marketing Campaigns ({{ campaigns.length }})</template>
         </button>
@@ -69,11 +71,11 @@
             <table class="w-full text-sm">
               <thead><tr style="border-bottom: 1px solid var(--border)">
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Title</th>
-                <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Sponsor</th>
-                <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Reward</th>
-                <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Views</th>
-                <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Completed</th>
-                <th class="text-center py-3 px-4 text-xs font-medium" style="color: #6b7280">Completion %</th>
+                  <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Sponsor</th>
+                  <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">CTA Tier</th>
+                  <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Reward</th>
+                  <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Engagement</th>
+                  <th class="text-center py-3 px-4 text-xs font-medium" style="color: #6b7280">Completion %</th>
                 <th class="text-center py-3 px-4 text-xs font-medium" style="color: #6b7280">Status</th>
                 <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Actions</th>
               </tr></thead>
@@ -91,9 +93,27 @@
                     </div>
                   </td>
                   <td class="py-3 px-4 text-xs text-white">{{ ad.sponsor_name || 'Platform' }}</td>
-                  <td class="py-3 px-4 text-right text-xs text-white">{{ fmtMB(ad.reward_bytes || ad.reward_mb) }}</td>
-                  <td class="py-3 px-4 text-right text-xs" style="color: #6b7280">{{ fmtNum(ad.view_count || ad.views_count || 0) }}</td>
-                  <td class="py-3 px-4 text-right text-xs" style="color: #34d399">{{ fmtNum(ad.completed_views || 0) }}</td>
+                  <td class="py-3 px-4 text-xs">
+                    <span v-if="ad.cta_tier === 'golden_orange'" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF7A30]/20 text-orange-300">
+                      Orange · {{ ad.cta_type || 'buy' }}
+                    </span>
+                    <span v-else-if="ad.cta_tier === 'standard_green'" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
+                      Green · {{ ad.cta_type || 'website' }}
+                    </span>
+                    <span v-else class="text-[10px] text-gray-500">None</span>
+                  </td>
+                  <td class="py-3 px-4 text-right text-xs text-white">
+                    {{ fmtMB(ad.reward_bytes || ad.reward_mb) }}
+                    <span v-if="ad.cta_tier === 'golden_orange' && (ad.golden_reward_bytes || ad.golden_reward_minutes)" class="block text-[10px] text-orange-300">
+                      +{{ fmtMB(ad.golden_reward_bytes) }} / {{ ad.golden_reward_minutes || 0 }}m
+                    </span>
+                  </td>
+                  <td class="py-3 px-4 text-right text-xs text-white">
+                    <span>{{ fmtNum(ad.view_count || ad.views_count || 0) }}v</span> ·
+                    <span class="text-pink-400">{{ ad.likes_count || 0 }}♥</span> ·
+                    <span class="text-blue-400">{{ ad.comments_count || 0 }}💬</span> ·
+                    <span class="text-amber-400">{{ ad.cta_clicks_count || 0 }}⚡</span>
+                  </td>
                   <td class="py-3 px-4 text-center">
                     <div class="flex items-center gap-2">
                       <div class="flex-1 h-1.5 rounded-full" style="background: #1e1e2a">
@@ -118,6 +138,112 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- SOCIAL MATRIX & CHARTS TAB -->
+    <template v-if="activeTab === 'analytics'">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="section-card">
+          <div class="section-header">
+            <h3 class="section-title"><i class="fas fa-heart text-pink-400"></i> Most Liked &amp; Engaged Ads</h3>
+          </div>
+          <div class="section-body">
+            <div class="h-64"><canvas ref="adsChartRef"></canvas></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h3 class="section-title"><i class="fas fa-bag-shopping text-[#FF7A30]"></i> Most Bought Soko Commodities</h3>
+          </div>
+          <div class="section-body">
+            <div class="h-64"><canvas ref="sokoChartRef"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div v-for="tier in socialAnalytics.ctaTierBreakdown" :key="tier.cta_tier" class="stat-card">
+          <p class="stat-label">{{ tier.cta_tier === 'golden_orange' ? 'Orange Golden CTAs' : 'Green Standard CTAs' }}</p>
+          <p class="stat-value" :style="tier.cta_tier === 'golden_orange' ? 'color:#FF7A30' : 'color:#34d399'">
+            {{ fmtNum(tier.total_clicks) }} clicks
+          </p>
+          <p class="text-xs mt-1 text-gray-400">
+            {{ fmtBytesMB(tier.total_bytes) }} rewarded · {{ fmtNum(tier.total_minutes) }} internet mins
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="section-card">
+          <div class="section-header"><h3 class="section-title"><i class="fas fa-comments text-blue-400"></i> Recent Customer Comments</h3></div>
+          <div class="section-body space-y-2 max-h-80 overflow-y-auto">
+            <div v-for="c in socialAnalytics.recentComments" :key="c.id" class="p-3 rounded-xl bg-[#0a0a0f] border border-[#1e1e2a]">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-bold text-orange-300">{{ c.customer_name }}</span>
+                <span class="text-gray-500">{{ c.ad_title }}</span>
+              </div>
+              <p class="text-xs text-gray-200">{{ c.comment_text }}</p>
+            </div>
+            <p v-if="!socialAnalytics.recentComments?.length" class="text-xs text-gray-500 text-center py-6">No customer comments yet.</p>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header"><h3 class="section-title"><i class="fas fa-receipt text-emerald-400"></i> Recent Soko Orders</h3></div>
+          <div class="section-body space-y-2 max-h-80 overflow-y-auto">
+            <div v-for="o in socialAnalytics.recentSokoOrders" :key="o.id" class="p-3 rounded-xl bg-[#0a0a0f] border border-[#1e1e2a] flex justify-between items-center text-xs">
+              <div>
+                <p class="font-bold text-white">{{ o.customer_name }} ({{ o.customer_phone || '—' }})</p>
+                <p class="text-gray-500 font-mono">{{ o.order_reference }} · Bonus +{{ o.bonus_mb_granted }}MB / {{ o.bonus_minutes_granted }}m</p>
+              </div>
+              <span class="font-bold text-emerald-400">TSh {{ fmtNum(o.total_amount) }}</span>
+            </div>
+            <p v-if="!socialAnalytics.recentSokoOrders?.length" class="text-xs text-gray-500 text-center py-6">No Soko orders yet.</p>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- SOKO COMMODITIES TAB -->
+    <template v-if="activeTab === 'soko'">
+      <div class="section-card">
+        <div class="section-header">
+          <h3 class="section-title"><i class="fas fa-store text-[#FF7A30]"></i> Soko Commodities</h3>
+          <button @click="showCreateSoko = true" class="btn btn-primary btn-sm"><i class="fas fa-plus mr-1"></i> Add Commodity</button>
+        </div>
+        <div class="section-body overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr style="border-bottom: 1px solid var(--border)">
+                <th class="text-left py-2.5 px-3 text-xs text-gray-400">Commodity</th>
+                <th class="text-left py-2.5 px-3 text-xs text-gray-400">Category</th>
+                <th class="text-right py-2.5 px-3 text-xs text-gray-400">Price</th>
+                <th class="text-right py-2.5 px-3 text-xs text-gray-400">Stock</th>
+                <th class="text-right py-2.5 px-3 text-xs text-gray-400">Bonus Reward</th>
+                <th class="text-right py-2.5 px-3 text-xs text-gray-400">Sold</th>
+                <th class="text-right py-2.5 px-3 text-xs text-gray-400">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in sokoProducts" :key="p.id" style="border-bottom: 1px solid rgba(30,30,42,0.5)">
+                <td class="py-2.5 px-3 text-white font-medium">{{ p.name }}</td>
+                <td class="py-2.5 px-3 text-xs text-gray-400">{{ p.category }}</td>
+                <td class="py-2.5 px-3 text-right text-xs text-white">TSh {{ fmtNum(p.price) }}</td>
+                <td class="py-2.5 px-3 text-right text-xs text-white">{{ p.stock_qty }}</td>
+                <td class="py-2.5 px-3 text-right text-xs text-emerald-300">+{{ p.bonus_mb }}MB / {{ p.bonus_minutes }}m</td>
+                <td class="py-2.5 px-3 text-right text-xs text-orange-300">{{ p.units_sold || p.total_sold || 0 }}</td>
+                <td class="py-2.5 px-3 text-right">
+                  <button @click="toggleSokoProduct(p)" class="text-xs px-2 py-0.5 rounded-full" :class="p.is_active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-gray-500/15 text-gray-400'">
+                    {{ p.is_active ? 'Active' : 'Paused' }}
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="!sokoProducts.length"><td colspan="7" class="text-center py-8 text-xs text-gray-500">No Soko commodities added yet.</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </template>
@@ -304,6 +430,44 @@
             <div><label class="input-label">Shown for (sec, max 45) *</label><input v-model.number="adForm.duration_seconds" type="number" min="1" max="45" class="form-input" placeholder="30"></div>
           </div>
           <div><label class="input-label">Reward (MB)</label><input v-model.number="adForm.reward_mb" type="number" min="1" class="form-input" placeholder="15"></div>
+          <div class="p-3 rounded-xl bg-[#0a0a0f] border border-[#1e1e2a] space-y-2.5">
+            <p class="text-xs font-bold text-orange-300">Action Button Tier (Green vs Golden Orange)</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="input-label">Button Color / Tier</label>
+                <select v-model="adForm.cta_tier" class="form-input text-xs">
+                  <option value="standard_green">Green (Phone/WhatsApp/Social/Web)</option>
+                  <option value="golden_orange">Orange Golden (Buy/Order/Apply/App)</option>
+                  <option value="none">No Action Button</option>
+                </select>
+              </div>
+              <div v-if="adForm.cta_tier !== 'none'">
+                <label class="input-label">Action Type</label>
+                <select v-model="adForm.cta_type" class="form-input text-xs">
+                  <template v-if="adForm.cta_tier === 'standard_green'">
+                    <option value="phone">Phone Call</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="social">Social Media</option>
+                    <option value="website">External Website</option>
+                  </template>
+                  <template v-else>
+                    <option value="buy">Buy Product/Offer</option>
+                    <option value="order">Order Service</option>
+                    <option value="apply">Apply Now</option>
+                    <option value="install_app">Install App</option>
+                  </template>
+                </select>
+              </div>
+            </div>
+            <div v-if="adForm.cta_tier !== 'none'" class="grid grid-cols-2 gap-2">
+              <div><label class="input-label">Button Label</label><input v-model="adForm.cta_label" class="form-input text-xs" placeholder="e.g. Tembelea / Nunua"></div>
+              <div><label class="input-label">Target Phone / URL</label><input v-model="adForm.cta_target" class="form-input text-xs" placeholder="https:// or 07XXXXXXXX"></div>
+            </div>
+            <div v-if="adForm.cta_tier === 'golden_orange'" class="grid grid-cols-2 gap-2">
+              <div><label class="input-label">Golden MB</label><input v-model.number="adForm.golden_reward_mb" type="number" min="0" class="form-input text-xs" placeholder="50"></div>
+              <div><label class="input-label">Internet Time (mins)</label><input v-model.number="adForm.golden_reward_minutes" type="number" min="0" class="form-input text-xs" placeholder="30"></div>
+            </div>
+          </div>
           <p class="text-xs" style="color: #6b7280">The ad goes live immediately and is removed from customers when it expires.</p>
           <p v-if="createError" class="text-xs text-red-400">{{ createError }}</p>
           <button @click="createAd()" class="btn btn-primary w-full" :disabled="!adForm.title || !adForm.file || !adForm.duration_option || !adForm.duration_seconds || creating"><i v-if="creating" class="fas fa-spinner fa-spin mr-1"></i> Upload and publish</button>
@@ -352,12 +516,39 @@
       </div>
     </div>
 
+    <!-- CREATE SOKO COMMODITY MODAL -->
+    <div v-if="showCreateSoko" class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(4px)">
+      <div class="relative w-full max-w-md rounded-2xl p-6" style="background: #111118; border: 1px solid #1e1e2a">
+        <button @click="showCreateSoko = false" class="absolute top-4 right-4 text-gray-400 hover:text-white"><i class="fas fa-times"></i></button>
+        <h3 class="text-lg font-bold text-white mb-4">Add Soko Commodity</h3>
+        <div class="space-y-3">
+          <div><label class="input-label">Commodity Name *</label><input v-model="sokoForm.name" class="form-input" placeholder="e.g. Pocket MiFi 4G"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="input-label">Category</label><input v-model="sokoForm.category" class="form-input" placeholder="Gear"></div>
+            <div><label class="input-label">Badge Label</label><input v-model="sokoForm.badge_label" class="form-input" placeholder="Best Seller"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="input-label">Price (TSh) *</label><input v-model.number="sokoForm.price" type="number" min="0" class="form-input"></div>
+            <div><label class="input-label">Stock Qty</label><input v-model.number="sokoForm.stock_qty" type="number" min="0" class="form-input"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="input-label">Bonus MB Reward</label><input v-model.number="sokoForm.bonus_mb" type="number" min="0" class="form-input"></div>
+            <div><label class="input-label">Internet Time (mins)</label><input v-model.number="sokoForm.bonus_minutes" type="number" min="0" class="form-input"></div>
+          </div>
+          <div><label class="input-label">Description</label><textarea v-model="sokoForm.description" rows="2" class="form-input"></textarea></div>
+          <button @click="createSokoProduct()" class="btn btn-primary w-full" :disabled="!sokoForm.name || creatingSoko">
+            {{ creatingSoko ? 'Saving...' : 'Publish Commodity' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="toast.show" class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl text-sm font-medium" :style="toast.type === 'success' ? 'background: rgba(16,185,129,0.9); color: #fff' : 'background: rgba(239,68,68,0.9); color: #fff'">{{ toast.message }}</div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import api, { adminGet, adminPost, adminPut, apiPost } from '../../api/client'
 
 const activeTab = ref('ads')
@@ -367,9 +558,22 @@ const campaigns = ref([])
 const campaignStats = ref({})
 const showCreateAd = ref(false)
 const showCreateCampaign = ref(false)
+const showCreateSoko = ref(false)
+const creatingSoko = ref(false)
+const sokoProducts = ref([])
+const socialAnalytics = ref({ topLikedAds: [], ctaTierBreakdown: [], topCommodities: [], recentComments: [], recentSokoOrders: [] })
+const adsChartRef = ref(null)
+const sokoChartRef = ref(null)
+let adsChart = null
+let sokoChart = null
 
-const emptyAdForm = () => ({ title: '', description: '', file: null, duration_option: '', duration_seconds: 30, reward_mb: 15 })
+const emptyAdForm = () => ({
+  title: '', description: '', file: null, duration_option: '', duration_seconds: 30, reward_mb: 15,
+  cta_tier: 'standard_green', cta_type: 'website', cta_label: '', cta_target: '', golden_reward_mb: 50, golden_reward_minutes: 30
+})
 const adForm = ref(emptyAdForm())
+const emptySokoForm = () => ({ name: '', category: 'Gear', price: 0, stock_qty: 10, bonus_mb: 100, bonus_minutes: 60, badge_label: '', description: '' })
+const sokoForm = ref(emptySokoForm())
 const viewAd = ref(null)
 const removeAd = ref(null)
 const removeReason = ref('')
@@ -393,12 +597,105 @@ function statusIcon(s) { return { active: 'fa-play', paused: 'fa-pause', complet
 
 async function loadAll() {
   try {
-    const r = await adminGet('/business/campaigns')
+    const [r, sa, sp] = await Promise.all([
+      adminGet('/business/campaigns'),
+      adminGet('/business/social-analytics').catch(() => ({})),
+      adminGet('/business/soko/products').catch(() => ({}))
+    ])
     ads.value = r.ads || []
     partnerCampaigns.value = r.partnerCampaigns || []
     campaigns.value = r.campaigns || []
     campaignStats.value = r.stats || {}
+    if (sa?.success) socialAnalytics.value = sa
+    if (sp?.success) sokoProducts.value = sp.products || []
+    if (activeTab.value === 'analytics') {
+      await nextTick()
+      renderSocialCharts()
+    }
   } catch (e) { console.error(e) }
+}
+
+async function switchAdminTab(tab) {
+  activeTab.value = tab
+  if (tab === 'analytics') {
+    await nextTick()
+    renderSocialCharts()
+  }
+}
+
+function renderSocialCharts() {
+  if (typeof Chart === 'undefined') return
+  if (adsChartRef.value) {
+    if (adsChart) adsChart.destroy()
+    const topAds = socialAnalytics.value.topLikedAds || []
+    adsChart = new Chart(adsChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: topAds.map(a => a.title?.slice(0, 18) || `#${a.id}`),
+        datasets: [
+          { label: 'Likes', data: topAds.map(a => Number(a.likes_count || 0)), backgroundColor: '#f43f5e' },
+          { label: 'Comments', data: topAds.map(a => Number(a.comments_count || 0)), backgroundColor: '#60a5fa' },
+          { label: 'CTA Clicks', data: topAds.map(a => Number(a.cta_clicks_count || 0)), backgroundColor: '#FF7A30' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#d1d5db' } } },
+        scales: {
+          x: { ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+        }
+      }
+    })
+  }
+  if (sokoChartRef.value) {
+    if (sokoChart) sokoChart.destroy()
+    const topItems = socialAnalytics.value.topCommodities || []
+    sokoChart = new Chart(sokoChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: topItems.map(p => p.name?.slice(0, 18) || `#${p.id}`),
+        datasets: [
+          { label: 'Units Sold', data: topItems.map(p => Number(p.units_sold || 0)), backgroundColor: '#34d399' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#d1d5db' } } },
+        scales: {
+          x: { ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+        }
+      }
+    })
+  }
+}
+
+async function createSokoProduct() {
+  creatingSoko.value = true
+  try {
+    await adminPost('/business/soko/products', sokoForm.value)
+    showToast('Soko commodity added')
+    showCreateSoko.value = false
+    sokoForm.value = emptySokoForm()
+    loadAll()
+  } catch (e) {
+    showToast('Failed: ' + (e.response?.data?.message || e.message), 'error')
+  } finally {
+    creatingSoko.value = false
+  }
+}
+
+async function toggleSokoProduct(p) {
+  try {
+    await adminPut(`/business/soko/products/${p.id}`, { is_active: p.is_active ? 0 : 1 })
+    showToast(p.is_active ? 'Commodity paused' : 'Commodity activated')
+    loadAll()
+  } catch {
+    showToast('Failed', 'error')
+  }
 }
 
 function fmtBytesMB(bytes) { return ((Number(bytes) || 0) / 1048576).toFixed(1) + ' MB' }
@@ -446,6 +743,12 @@ async function createAd() {
     body.append('duration_option', adForm.value.duration_option)
     body.append('duration_seconds', String(adForm.value.duration_seconds))
     body.append('reward_mb', String(adForm.value.reward_mb || 15))
+    body.append('cta_tier', adForm.value.cta_tier || 'standard_green')
+    body.append('cta_type', adForm.value.cta_type || 'website')
+    body.append('cta_label', adForm.value.cta_label || '')
+    body.append('cta_target', adForm.value.cta_target || '')
+    body.append('golden_reward_mb', String(adForm.value.golden_reward_mb || 0))
+    body.append('golden_reward_minutes', String(adForm.value.golden_reward_minutes || 0))
     body.append('media', adForm.value.file)
     await api.post('/admin/business/ads', body, { headers: { 'Content-Type': 'multipart/form-data' } })
     showToast('Ad uploaded and published')

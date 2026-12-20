@@ -85,6 +85,19 @@ async function activatePackage(userId, packageId, amount, extraData = {}, conn =
   const hasCurrentPortalIdentity = extraData.portal_identity_verified === true;
   const mac = hasCurrentPortalIdentity ? extraData.mac_address : null;
   const routerID = hasCurrentPortalIdentity ? extraData.router_id : null;
+  if (mac && routerID) {
+    const cleanHex = String(mac).replace(/[^0-9A-F]/gi, '').toLowerCase();
+    await executor.execute(
+      `UPDATE users
+       SET mac_address = NULL, portal_connect_until = NULL, portal_connect_router_id = NULL
+       WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = ? AND id <> ?`,
+      [cleanHex, userId]
+    );
+    await executor.execute(
+      'UPDATE users SET mac_address = ?, last_router_id = ?, updated_at = NOW() WHERE id = ?',
+      [mac, routerID, userId]
+    );
+  }
   const connect = (mac && routerID)
     ? {
         mac,

@@ -4,6 +4,7 @@ const logger = require('../utils/logger');
 const crypto = require('crypto');
 const { findCustomerByPhone } = require('../utils/pendingGrants');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
+const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
 
 function generateOrderRef(prefix = 'HB') {
   return prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -70,7 +71,8 @@ exports.previewPayment = async (req, res) => {
   try {
     const { purpose, package_id, amount: requestedAmount } = req.body;
     const user = currentPaymentUser(req);
-    if (purpose === 'package_purchase' && !user && !req.body.gift) {
+    const portalIdentity = currentPortalIdentity(req);
+    if (purpose === 'package_purchase' && !user && !req.body.gift && !portalIdentity) {
       return res.status(401).json({ error: 'Ingia kwanza ili kununua kifurushi.' });
     }
     const phone = normalizeTanzanianPhone(req.body.phoneNumber || req.body.phone_number);
@@ -99,18 +101,32 @@ exports.initiatePayment = async (req, res) => {
   try {
     const { phoneNumber, purpose, package_id, gift, recipient_phone } = req.body;
     const user = currentPaymentUser(req);
+    const portalIdentity = currentPortalIdentity(req);
 
     if (!phoneNumber) {
       return res.status(400).json({ error: 'Namba ya simu inahitajika' });
     }
 
-    // Require login for package purchases
-    if (purpose === 'package_purchase' && !user && !gift) {
+    // Require login unless buying as gift or on a verified captive portal client
+    if (purpose === 'package_purchase' && !user && !gift && !portalIdentity) {
       return res.status(401).json({ error: 'Please log in first to buy a package.' });
     }
 
     const phone = normalizeTanzanianPhone(phoneNumber);
     if (!phone) return res.status(400).json({ error: 'Namba ya simu si sahihi.' });
+    let quickPortalCustomerId = null;
+    if (purpose === 'package_purchase' && !user && !gift && portalIdentity) {
+      const resolved = await findOrCreateQuickPortalCustomer(db, {
+        rawPhone: phoneNumber,
+        routerID: portalIdentity.routerID,
+        location: req.session?.location || null,
+        clientIP: req.ip || null
+      });
+      if (resolved.error) {
+        return res.status(400).json({ error: resolved.error });
+      }
+      quickPortalCustomerId = resolved.user.id;
+    }
     const recipientPhone = gift ? normalizeTanzanianPhone(recipient_phone) : null;
     if (gift && !recipientPhone) return res.status(400).json({ error: 'Weka namba sahihi ya mpokeaji wa voucher.' });
     let recipientUserId = null;
@@ -149,7 +165,6 @@ exports.initiatePayment = async (req, res) => {
       });
     }
 
-    const portalIdentity = currentPortalIdentity(req);
     const extraData = {
       package_id: package_id || null,
       package_name: null,
@@ -179,7 +194,7 @@ exports.initiatePayment = async (req, res) => {
 
     await db.execute(
       'INSERT INTO clickpesa_transactions (order_reference, user_id, amount, phone, purpose, status, extra_data) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [orderReference, user?.id || null, amount, phone, purposeFinal, 'PENDING', JSON.stringify(extraData)]
+      [orderReference, user?.id || quickPortalCustomerId || null, amount, phone, purposeFinal, 'PENDING', JSON.stringify(extraData)]
     );
 
     const result = await clickpesa.initiateUSSDPush({

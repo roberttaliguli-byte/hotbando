@@ -7,8 +7,114 @@ const db = require('../config/database');
 
 const MAX_AD_SECONDS = 45;
 const MAX_DAILY_AD_REWARD_BYTES = 500 * 1024 * 1024;
+const MAX_AD_WINDOW_BYTES = 500 * 1024 * 1024;
+const AD_COOLDOWN_MINUTES = 20;
 const PURGE_AFTER_HOURS = 24;
 const UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'uploads', 'ads');
+
+const STANDARD_GREEN_TYPES = new Set(['phone', 'whatsapp', 'social', 'website']);
+const GOLDEN_ORANGE_TYPES = new Set(['buy', 'order', 'apply', 'install_app']);
+
+/**
+ * Normalize an ad CTA specification into green (standard MB) vs orange
+ * (golden MB + internet time) tiers, or none when no target is supplied.
+ */
+function normalizeAdCta(input = {}) {
+    const rawTier = String(input.cta_tier || '').trim().toLowerCase();
+    const rawType = String(input.cta_type || '').trim().toLowerCase();
+    const target = String(input.cta_target || '').trim().slice(0, 500);
+    const label = String(input.cta_label || '').trim().slice(0, 120);
+
+    let tier = 'none';
+    if (rawTier === 'golden_orange' || GOLDEN_ORANGE_TYPES.has(rawType)) {
+        tier = 'golden_orange';
+    } else if (rawTier === 'standard_green' || STANDARD_GREEN_TYPES.has(rawType) || target) {
+        tier = 'standard_green';
+    }
+
+    const type = tier === 'golden_orange'
+        ? (GOLDEN_ORANGE_TYPES.has(rawType) ? rawType : 'buy')
+        : tier === 'standard_green'
+            ? (STANDARD_GREEN_TYPES.has(rawType) ? rawType : 'website')
+            : null;
+
+    const goldenMB = tier === 'golden_orange'
+        ? Math.max(0, Number(input.golden_reward_mb ?? (input.golden_reward_bytes ? Number(input.golden_reward_bytes) / (1024 * 1024) : 25)) || 0)
+        : 0;
+    const goldenMinutes = tier === 'golden_orange'
+        ? Math.max(0, parseInt(input.golden_reward_minutes ?? 30, 10) || 0)
+        : 0;
+
+    return {
+        cta_tier: tier,
+        cta_type: type,
+        cta_label: label || (tier === 'golden_orange' ? 'Nunua / Agiza Sasa' : tier === 'standard_green' ? 'Tembelea Sasa' : null),
+        cta_target: target || null,
+        golden_reward_bytes: Math.round(goldenMB * 1024 * 1024),
+        golden_reward_minutes: goldenMinutes,
+    };
+}
+
+/**
+ * Select a recommended wave of ads whose cumulative reward stays <= 500 MB,
+ * enforcing a 20-minute cooldown once 500 MB or all current ads are earned.
+ */
+function buildAdRecommendationWindow({
+    ads = [],
+    windowViews = [],
+    windowCtaEvents = [],
+    nowMs = Date.now()
+}) {
+    const earnedViewBytes = windowViews.reduce((s, r) => s + Number(r.data_earned || 0), 0);
+    const earnedCtaBytes = windowCtaEvents.reduce((s, r) => s + Number(r.reward_bytes_granted || 0), 0);
+    const earnedWindowBytes = earnedViewBytes + earnedCtaBytes;
+
+    const watchedAdIds = new Set(windowViews.map(v => Number(v.ad_id)));
+    const timestamps = [
+        ...windowViews.map(v => new Date(v.created_at).getTime()),
+        ...windowCtaEvents.map(e => new Date(e.created_at).getTime())
+    ].filter(t => Number.isFinite(t));
+
+    const earliestWindowMs = timestamps.length ? Math.min(...timestamps) : null;
+    const remainingBudgetBytes = Math.max(0, MAX_AD_WINDOW_BYTES - earnedWindowBytes);
+
+    const candidates = ads.filter(ad => !watchedAdIds.has(Number(ad.id)));
+    const recommendedAds = [];
+    let packedBytes = 0;
+
+    for (const ad of candidates) {
+        const baseBytes = Number(ad.reward_bytes || 0);
+        const goldenBytes = ad.cta_tier === 'golden_orange' ? Number(ad.golden_reward_bytes || 0) : 0;
+        const potentialBytes = Math.max(1024 * 1024, baseBytes + goldenBytes);
+
+        if (packedBytes + potentialBytes <= remainingBudgetBytes || (recommendedAds.length === 0 && remainingBudgetBytes >= baseBytes && baseBytes > 0)) {
+            recommendedAds.push(ad);
+            packedBytes += potentialBytes;
+        }
+    }
+
+    const hitCap = earnedWindowBytes >= MAX_AD_WINDOW_BYTES;
+    const exhaustedCandidates = ads.length > 0 && recommendedAds.length === 0 && timestamps.length > 0;
+    const cooldownActive = (hitCap || exhaustedCandidates) && earliestWindowMs !== null;
+    const cooldownEndMs = earliestWindowMs !== null ? earliestWindowMs + (AD_COOLDOWN_MINUTES * 60 * 1000) : null;
+    const cooldownSeconds = cooldownActive && cooldownEndMs !== null
+        ? Math.max(0, Math.ceil((cooldownEndMs - nowMs) / 1000))
+        : 0;
+
+    return {
+        recommendedAds: cooldownActive ? [] : recommendedAds,
+        recommendationWindow: {
+            capMB: Math.round(MAX_AD_WINDOW_BYTES / (1024 * 1024)),
+            earnedMB: Number((earnedWindowBytes / (1024 * 1024)).toFixed(2)),
+            remainingMB: Number((remainingBudgetBytes / (1024 * 1024)).toFixed(2)),
+            recommendedTotalMB: Number((packedBytes / (1024 * 1024)).toFixed(2)),
+            cooldownMinutes: AD_COOLDOWN_MINUTES,
+            cooldownActive: cooldownActive && cooldownSeconds > 0,
+            cooldownSeconds,
+            nextAvailableAt: cooldownActive && cooldownEndMs ? new Date(cooldownEndMs).toISOString() : null,
+        }
+    };
+}
 
 const DURATION_OPTIONS = {
     '1d': { label: '1 day', days: 1 },
@@ -57,10 +163,16 @@ async function purgeExpiredAds() {
 module.exports = {
     MAX_AD_SECONDS,
     MAX_DAILY_AD_REWARD_BYTES,
+    MAX_AD_WINDOW_BYTES,
+    AD_COOLDOWN_MINUTES,
+    STANDARD_GREEN_TYPES,
+    GOLDEN_ORANGE_TYPES,
     PURGE_AFTER_HOURS,
     UPLOAD_ROOT,
     DURATION_OPTIONS,
     LIVE_AD_SQL,
+    normalizeAdCta,
+    buildAdRecommendationWindow,
     purgeExpiredAds,
     removeAdMedia,
 };

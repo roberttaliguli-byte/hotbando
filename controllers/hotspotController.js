@@ -9,6 +9,7 @@ const { LIVE_AD_SQL, MAX_DAILY_AD_REWARD_BYTES } = require('../utils/adPolicy');
 const { claimPendingGrants } = require('../utils/pendingGrants');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
 const { resolveEffectiveAdDuration } = require('../utils/mediaDuration');
+const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
 
 // Utility functions
 function normalizePhoneNumber(raw) {
@@ -380,17 +381,18 @@ const hotspotController = {
             }
             
             let [existingUsers] = await db.execute(
-                'SELECT id, is_active FROM users WHERE phone_number = ? AND role = "customer"',
+                'SELECT id, is_active, verification_code FROM users WHERE phone_number = ? AND role = "customer"',
                 [normalizedPhone]
             );
             if (existingUsers.length === 0 && phone_number) {
                 [existingUsers] = await db.execute(
-                    'SELECT id, is_active FROM users WHERE phone_number = ? AND role = "customer"',
+                    'SELECT id, is_active, verification_code FROM users WHERE phone_number = ? AND role = "customer"',
                     [phone_number]
                 );
             }
             
-            if (existingUsers.length > 0) {
+            const quickGuestRow = existingUsers.find(u => u.verification_code === 'QUICK');
+            if (existingUsers.length > 0 && !quickGuestRow) {
                 return res.status(400).json({ error: 'Namba hii ya simu imesajiliwa tayari. Tafadhali ingia au tumia namba tofauti.' });
             }
             
@@ -418,16 +420,28 @@ const hotspotController = {
             }
 
             const now = new Date();
-            const [result] = await db.execute(
-                `INSERT INTO users 
-                (name, phone_number, password, role, package, mac_address, location, last_router_id, ip_address, moneyspent, usage_start, usage_until, free_bytes, last_free_used, is_active, created_at, updated_at) 
-                VALUES (?, ?, ?, "customer", "KARIBU HOT BANDO", ?, ?, ?, ?, 0, NULL, NULL, ?, NULL, 1, ?, ?)`,
-                [name, normalizedPhone, hashedPassword, clientMAC, location, routerID, clientIP, freeBytes, now, now]
-            );
+            let targetUserId;
+            if (quickGuestRow) {
+                await db.execute(
+                    `UPDATE users
+                     SET name = ?, password = ?, mac_address = ?, location = COALESCE(?, location), last_router_id = COALESCE(?, last_router_id), ip_address = ?, verification_code = NULL, updated_at = ?
+                     WHERE id = ?`,
+                    [name, hashedPassword, clientMAC, location, routerID, clientIP, now, quickGuestRow.id]
+                );
+                targetUserId = quickGuestRow.id;
+            } else {
+                const [result] = await db.execute(
+                    `INSERT INTO users
+                    (name, phone_number, password, role, package, mac_address, location, last_router_id, ip_address, moneyspent, usage_start, usage_until, free_bytes, last_free_used, is_active, created_at, updated_at)
+                    VALUES (?, ?, ?, "customer", "KARIBU HOT BANDO", ?, ?, ?, ?, 0, NULL, NULL, ?, NULL, 1, ?, ?)`,
+                    [name, normalizedPhone, hashedPassword, clientMAC, location, routerID, clientIP, freeBytes, now, now]
+                );
+                targetUserId = result.insertId;
+            }
             
             const [newUsers] = await db.execute(
                 'SELECT * FROM users WHERE id = ?',
-                [result.insertId]
+                [targetUserId]
             );
             
             const user = newUsers[0];
@@ -1526,81 +1540,53 @@ const hotspotController = {
     }
   },
 
-    // Voucher redemption
-    async voucher(req, res) {
-        try {
-            const { voucher_code, voucher } = req.body;
-            const voucherCode = String(voucher_code || voucher || '').trim().toUpperCase();
-            const user = req.session.hotbando_user;
-            
-            if (!user) {
-                return res.status(401).json({ success: 'error', message: 'Umelazimika kuingia kwenye akaunti yako.' });
-            }
-            
-            if (!voucherCode) {
-                return res.status(400).json({ success: 'error', message: 'Tafadhali ingiza namba ya vocha.' });
-            }
-            
-            const now = new Date();
-            
-            const [vouchers] = await db.execute(
-                'SELECT v.*, p.duration_hours, p.name AS package_name, p.data_limit_mb FROM vouchers v JOIN packages p ON v.package_id = p.id WHERE v.voucher_code = ? AND v.is_used = 0 AND (v.expires_at IS NULL OR v.expires_at > NOW())',
-                [voucherCode]
-            );
-            
-            if (vouchers.length === 0) {
-                return res.status(400).json({ success: 'error', message: 'Voucher sio sahihi, imetumika, au imekwisha muda wake.' });
-            }
-            
-            const vouch = vouchers[0];
+    // Shared atomic voucher redemption + router activation
+    async _redeemVoucherForCustomer(req, user, vouch, voucherCode) {
+        const now = new Date();
+        const [redeemResult] = await db.execute(
+            'UPDATE vouchers SET is_used = 1, used_at = ?, used_by = ? WHERE id = ? AND is_used = 0',
+            [now, user.id, vouch.id]
+        );
+        if (redeemResult.affectedRows === 0) {
+            return { status: 400, payload: { success: 'error', message: 'Voucher imekwisha kutumika na mtu mwingine.' } };
+        }
 
-            // Atomic redeem: mark used first to prevent double-redeem
-            const [redeemResult] = await db.execute(
-                'UPDATE vouchers SET is_used = 1, used_at = ?, used_by = ? WHERE id = ? AND is_used = 0',
-                [now, user.id, vouch.id]
-            );
-            if (redeemResult.affectedRows === 0) {
-                return res.status(400).json({ success: 'error', message: 'Voucher imekwisha kutumika na mtu mwingine.' });
-            }
+        const { usageUntil: newUsageUntil } = await extendUserPackage(db, user.id, { ...vouch, name: vouch.package_name })
+            .catch(async (activationError) => {
+                await db.execute('UPDATE vouchers SET is_used = 0, used_at = NULL, used_by = NULL WHERE id = ?', [vouch.id]);
+                throw activationError;
+            });
 
-            // A voucher is only spent when the package is actually activated.
-            const { usageUntil: newUsageUntil } = await extendUserPackage(db, user.id, { ...vouch, name: vouch.package_name })
-                .catch(async (activationError) => {
-                    await db.execute('UPDATE vouchers SET is_used = 0, used_at = NULL, used_by = NULL WHERE id = ?', [vouch.id]);
-                    throw activationError;
-                });
+        await db.execute(
+            'UPDATE users SET moneyspent = moneyspent + ?, updated_at = NOW() WHERE id = ?',
+            [vouch.price, user.id]
+        );
 
-            await db.execute(
-                'UPDATE users SET moneyspent = moneyspent + ?, updated_at = NOW() WHERE id = ?',
-                [vouch.price, user.id]
-            );
+        await db.execute(
+            'INSERT INTO payments (user_id, package_id, amount, payment_method, status, activated, created_at) VALUES (?, ?, ?, "voucher", "completed", 1, NOW())',
+            [user.id, vouch.package_id, vouch.price]
+        );
 
-            await db.execute(
-                'INSERT INTO payments (user_id, package_id, amount, payment_method, status, activated, created_at) VALUES (?, ?, ?, "voucher", "completed", 1, NOW())',
-                [user.id, vouch.package_id, vouch.price]
-            );
-
-            // Reseller-priced vouchers: the full selling price goes to the reseller's account.
-            if (vouch.reseller_profit) {
-                try {
-                    const [sellerRows] = await db.execute('SELECT created_by FROM voucher_batches WHERE id = ?', [vouch.batch_id]);
-                    const sellerId = sellerRows[0]?.created_by;
-                    if (sellerId) {
-                        const sale = parseFloat(vouch.price);
-                        await db.execute(
-                            'UPDATE resellers SET balance = balance + ?, total_earned = total_earned + ?, total_vouchers_sold = total_vouchers_sold + 1 WHERE user_id = ?',
-                            [sale, sale, sellerId]
-                        );
-                        await db.execute(
-                            `INSERT INTO transactions (user_id, transaction_type, amount, description, status, created_at)
-                             VALUES (?, 'commission', ?, ?, 'completed', NOW())`,
-                            [sellerId, sale, `Voucher ${vouch.voucher_code} redeemed at TZS ${sale.toLocaleString()}`]
-                        );
-                    }
-                } catch (e) {
-                    console.error('Reseller sale credit error:', e.message);
+        if (vouch.reseller_profit) {
+            try {
+                const [sellerRows] = await db.execute('SELECT created_by FROM voucher_batches WHERE id = ?', [vouch.batch_id]);
+                const sellerId = sellerRows[0]?.created_by;
+                if (sellerId) {
+                    const sale = parseFloat(vouch.price);
+                    await db.execute(
+                        'UPDATE resellers SET balance = balance + ?, total_earned = total_earned + ?, total_vouchers_sold = total_vouchers_sold + 1 WHERE user_id = ?',
+                        [sale, sale, sellerId]
+                    );
+                    await db.execute(
+                        `INSERT INTO transactions (user_id, transaction_type, amount, description, status, created_at)
+                         VALUES (?, 'commission', ?, ?, 'completed', NOW())`,
+                        [sellerId, sale, `Voucher ${vouch.voucher_code} redeemed at TZS ${sale.toLocaleString()}`]
+                    );
                 }
-            } else // Track reseller sales + platform commission (20%) when voucher was generated by a reseller
+            } catch (e) {
+                console.error('Reseller sale credit error:', e.message);
+            }
+        } else {
             try {
                 const [batchRows] = await db.execute(
                     'SELECT vb.created_by FROM voucher_batches vb WHERE vb.id = ?',
@@ -1625,51 +1611,131 @@ const hotspotController = {
             } catch (e) {
                 console.error('Reseller commission tracking error:', e.message);
             }
+        }
 
-            const [updatedUser] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
-            const { password: _pw2, ...safeUpdated } = updatedUser[0];
-            req.session.hotbando_user = safeUpdated;
+        const [updatedUser] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
+        const safeUpdated = updatedUser[0] ? (({ password: _pw2, ...rest }) => rest)(updatedUser[0]) : null;
 
-            // Auto-connect to router after voucher redemption. Use the fresh
-            // DB row so a binding repaired during this request is honoured.
-            const target = getCurrentPortalTarget(req);
-            const mac = target ? target.mac : null;
-            const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
+        const target = getCurrentPortalTarget(req);
+        const mac = target ? target.mac : null;
+        const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
 
-            let routerConnected = false;
-            if (mac && routerID) {
-                try {
-                    await bindCustomerPortalDevice(db, user.id, mac, routerID);
-                    req.session.mac = mac;
-                    req.session.routerID = routerID;
-                    req.session.hotbando_user.mac_address = mac;
-                    req.session.hotbando_user.last_router_id = routerID;
-                    const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
-                    routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
-                    console.log(`🔗 Auto-connected ${user.name} after voucher redemption`);
-                } catch (routerErr) {
-                    console.warn('⚠️ Auto-connect after voucher failed (non-critical):', routerErr.message);
+        let routerConnected = false;
+        if (mac && routerID) {
+            try {
+                await bindCustomerPortalDevice(db, user.id, mac, routerID);
+                req.session.mac = mac;
+                req.session.routerID = routerID;
+                if (safeUpdated) {
+                    safeUpdated.mac_address = mac;
+                    safeUpdated.last_router_id = routerID;
                 }
+                const uptime = Math.max(0, (newUsageUntil.getTime() - now.getTime()) / 1000);
+                routerConnected = await mikrotikService.addUserToRouter(mac, routerID, uptime, 0);
+                console.log(`🔗 Auto-connected ${user.name || user.phone_number} after voucher redemption`);
+            } catch (routerErr) {
+                console.warn('⚠️ Auto-connect after voucher failed (non-critical):', routerErr.message);
             }
+        }
 
-            console.log(`✅ User ${user.name} redeemed voucher ${voucherCode} for package ${vouch.package_name}, duration: ${vouch.duration_hours}h`);
-            
-            res.json({ 
-                success: 'success', 
+        console.log(`✅ User ${user.name || user.phone_number} redeemed voucher ${voucherCode} for package ${vouch.package_name}, duration: ${vouch.duration_hours}h`);
+
+        return {
+            status: 200,
+            safeUpdated,
+            payload: {
+                success: 'success',
                 message: routerConnected
-                    ? 'Voucher imefanikiwa! Umefunguliwa kutumia mtandao.'
-                    : 'Voucher imehifadhiwa. Bonyeza "Wasiliana na Mtandao" kukamilisha muunganisho.',
+                    ? 'Voucher imefanikiwa! Umeunganishwa na WiFi + internet.'
+                    : 'Voucher imehifadhiwa, lakini router haijathibitisha muunganisho bado. Tafadhali jaribu kuunganisha tena.',
                 package: vouch.package_name,
                 until: newUsageUntil,
                 routerConnected,
                 duration: formatRemainingTime(vouch.duration_hours * 3600)
+            }
+        };
+    },
+
+    // Quick captive portal voucher redemption (phone + voucher, no password login required)
+    async quickVoucher(req, res) {
+        try {
+            const rawPhone = req.body.phone_number || req.body.phoneNumber || req.body.phone;
+            const voucherCode = String(req.body.voucher_code || req.body.voucher || '').trim().toUpperCase();
+            if (!rawPhone) {
+                return res.status(400).json({ success: 'error', message: 'Tafadhali weka namba yako ya simu.' });
+            }
+            if (!voucherCode) {
+                return res.status(400).json({ success: 'error', message: 'Tafadhali ingiza namba ya vocha.' });
+            }
+
+            const [vouchers] = await db.execute(
+                'SELECT v.*, p.duration_hours, p.name AS package_name, p.data_limit_mb FROM vouchers v JOIN packages p ON v.package_id = p.id WHERE v.voucher_code = ? AND v.is_used = 0 AND (v.expires_at IS NULL OR v.expires_at > NOW())',
+                [voucherCode]
+            );
+            if (vouchers.length === 0) {
+                return res.status(400).json({ success: 'error', message: 'Voucher sio sahihi, imetumika, au imekwisha muda wake.' });
+            }
+
+            const target = getCurrentPortalTarget(req);
+            const routerID = target ? await resolveRegisteredRouter(target.routerID) : null;
+            const resolved = await findOrCreateQuickPortalCustomer(db, {
+                rawPhone,
+                routerID,
+                location: req.session?.location || null,
+                clientIP: req.ip || null
             });
-            
+            if (resolved.error) {
+                return res.status(400).json({ success: 'error', message: resolved.error });
+            }
+
+            const outcome = await hotspotController._redeemVoucherForCustomer(req, resolved.user, vouchers[0], voucherCode);
+            if (req.session.hotbando_user?.id === resolved.user.id && outcome.safeUpdated) {
+                req.session.hotbando_user = outcome.safeUpdated;
+            }
+            return res.status(outcome.status).json({
+                ...outcome.payload,
+                phone: resolved.normalizedPhone
+            });
+        } catch (error) {
+            console.error('❌ Quick voucher error:', error);
+            return res.status(500).json({ success: 'error', message: 'Imeshindikana kutumia voucher.' });
+        }
+    },
+
+    // Voucher redemption
+    async voucher(req, res) {
+        try {
+            const { voucher_code, voucher } = req.body;
+            const voucherCode = String(voucher_code || voucher || '').trim().toUpperCase();
+            const user = req.session.hotbando_user;
+
+            if (!user) {
+                return res.status(401).json({ success: 'error', message: 'Umelazimika kuingia kwenye akaunti yako.' });
+            }
+
+            if (!voucherCode) {
+                return res.status(400).json({ success: 'error', message: 'Tafadhali ingiza namba ya vocha.' });
+            }
+
+            const [vouchers] = await db.execute(
+                'SELECT v.*, p.duration_hours, p.name AS package_name, p.data_limit_mb FROM vouchers v JOIN packages p ON v.package_id = p.id WHERE v.voucher_code = ? AND v.is_used = 0 AND (v.expires_at IS NULL OR v.expires_at > NOW())',
+                [voucherCode]
+            );
+
+            if (vouchers.length === 0) {
+                return res.status(400).json({ success: 'error', message: 'Voucher sio sahihi, imetumika, au imekwisha muda wake.' });
+            }
+
+            const outcome = await hotspotController._redeemVoucherForCustomer(req, user, vouchers[0], voucherCode);
+            if (outcome.safeUpdated) {
+                req.session.hotbando_user = outcome.safeUpdated;
+            }
+            return res.status(outcome.status).json(outcome.payload);
         } catch (error) {
             console.error('❌ Voucher error:', error);
-            res.json({ 
-                success: 'error', 
-                message: 'Imeshindikana kutumia voucher.' 
+            res.json({
+                success: 'error',
+                message: 'Imeshindikana kutumia voucher.'
             });
         }
     },

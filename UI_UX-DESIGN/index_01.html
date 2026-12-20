@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HotBando</title>
+<link rel="icon" type="image/png" href="customer_dashboard/logo.png">
+<link href="customer_dashboard/vendor/fonts/poppins/poppins.css" rel="stylesheet">
+<link href="customer_dashboard/vendor/css/font-awesome.min.css" rel="stylesheet">
+<script src="customer_dashboard/vendor/js/tailwind.js"></script>
+<script>
+tailwind.config = { theme:{ fontFamily:{ sans:['Poppins','sans-serif'] }, extend:{ colors:{ brand:{50:'#fff7ed',100:'#ffedd5',200:'#fed7aa',300:'#fdba74',400:'#fb923c',500:'#FF7A30',600:'#ea6a24',700:'#c25a1e',800:'#9a4a18',900:'#7a3a12'} } } } };
+</script>
+<style>
+/* Exact rules from frontend/src/styles/main.css used by these screens */
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Poppins',sans-serif; background:#0a0a0f; color:#f0f0f5; }
+:root { --primary:#FF7A30; --bg-page:#0a0a0f; --bg-card:#111118; --bg-card-hover:#16161f; --bg-input:#1a1a24; --border:#1e1e2a; --border-focus:#FF7A30; --text-primary:#f0f0f5; --text-secondary:#9ca3af; --text-muted:#6b7280; }
+.ig-app { display:flex; flex-direction:column; height:100dvh; max-width:470px; margin:0 auto; background:#0a0a0f; border-left:1px solid var(--border); border-right:1px solid var(--border); color-scheme:dark; }
+.ig-main { flex:1; overflow-y:auto; background:#0a0a0f; -webkit-overflow-scrolling:touch; }
+.ig-nav { display:flex; align-items:center; justify-content:space-around; background:#111118; color:#f0f0f5; border-top:1px solid var(--border); padding:8px 0 calc(8px + env(safe-area-inset-bottom)); flex-shrink:0; isolation:isolate; }
+.ig-nav-item { display:flex; flex-direction:column; align-items:center; gap:2px; background:none; border:none; color:#8e8e8e; font-size:11px; font-weight:500; cursor:pointer; text-decoration:none; padding:2px 10px; }
+.ig-nav-item i { font-size:22px; }
+.ig-nav-item.active, .ig-nav-item.active i { color:#FF7A30; }
+.ig-back { background:none; border:none; font-size:20px; color:#262626; cursor:pointer; padding:4px; width:24px; }
+.ig-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:none; cursor:pointer; font-weight:600; font-size:14px; border-radius:8px; padding:7px 16px; transition:opacity .15s; text-decoration:none; font-family:inherit; }
+.ig-btn:disabled { opacity:.5; cursor:not-allowed; }
+.ig-btn-primary { background:#FF7A30; color:#fff; }
+.ig-btn-primary:hover { opacity:.85; }
+.ig-btn-outline { background:#fff; color:#262626; border:1px solid #dbdbdb; }
+.ig-btn-outline:hover { background:#fafafa; }
+.ig-btn-soft { background:#f0f0f0; color:#262626; }
+.ig-btn-soft:hover { background:#e5e5e5; }
+.ig-btn-ghost { background:rgba(255,255,255,.04); color:#fff; border:1px solid #2a2a36; }
+.ig-input { width:100%; height:42px; padding:0 14px; border:1px solid #dbdbdb; border-radius:6px; background:#fafafa; font-size:14px; color:#262626; outline:none; transition:border-color .15s; font-family:inherit; }
+.ig-input:focus { border-color:#FF7A30; background:#fff; }
+.ig-input::placeholder { color:#8e8e8e; }
+.balance-card { background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%); box-shadow:0 8px 20px rgba(255,122,48,.25); }
+.tile { display:flex; flex-direction:column; align-items:center; gap:8px; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:14px 8px; text-decoration:none; color:var(--text-primary); font-size:12px; font-weight:500; cursor:pointer; font-family:inherit; }
+.tile:active { background:var(--bg-card-hover); }
+.tile-icon { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.pay-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:50; display:flex; align-items:flex-end; justify-content:center; }
+.pay-modal { background:var(--bg-card); width:100%; max-width:640px; border-radius:20px 20px 0 0; padding:18px 16px 22px; max-height:90vh; overflow-y:auto; border:1px solid var(--border); border-bottom:none; }
+.pay-close { background:rgba(255,255,255,.05); border:none; width:30px; height:30px; border-radius:50%; color:var(--text-secondary); font-size:14px; cursor:pointer; }
+.pay-options { display:flex; gap:10px; margin-top:16px; }
+.pay-option { flex:1; border:1.5px solid var(--border); background:var(--bg-input); border-radius:14px; padding:12px 10px; text-align:left; cursor:pointer; font-family:inherit; display:flex; flex-direction:column; gap:2px; transition:border-color .15s; }
+.pay-option:active { background:var(--bg-card-hover); }
+.pay-option-active { border-color:#FF7A30; background:rgba(255,122,48,.08); }
+.pay-option-icon { font-size:18px; color:var(--text-muted); margin-bottom:4px; }
+.pay-option-active .pay-option-icon { color:#FF7A30; }
+.pay-option-title { font-size:13px; font-weight:600; color:var(--text-primary); }
+.pay-option-sub { font-size:11px; color:var(--text-muted); line-height:1.35; }
+.pay-gift-note { display:flex; align-items:flex-start; gap:10px; background:rgba(22,101,52,.1); border:1px solid rgba(22,101,52,.2); border-radius:12px; padding:10px 12px; margin-top:12px; font-size:12px; color:#4ade80; line-height:1.45; }
+.pay-start { width:100%; margin-top:16px; background:#FF7A30; color:#fff; border:none; border-radius:12px; padding:13px; font-size:15px; font-weight:600; cursor:pointer; font-family:inherit; display:flex; align-items:center; justify-content:center; gap:8px; }
+.pay-start:disabled { opacity:.6; cursor:not-allowed; }
+.pay-msg { font-size:13px; text-align:center; }
+.pay-msg-ok { color:#4ade80; font-weight:600; }
+.pay-msg-err { color:#f87171; }
+.pay-voucher { margin-top:16px; text-align:center; background:linear-gradient(135deg,rgba(255,122,48,.1),rgba(255,122,48,.05)); border:1px dashed #FF7A30; border-radius:16px; padding:18px 14px; }
+.pay-voucher-icon { font-size:26px; color:#FF7A30; }
+.pay-voucher-label { font-size:11px; font-weight:700; letter-spacing:1px; color:#FF7A30; margin-top:6px; }
+.pay-voucher-code { font-size:20px; font-weight:800; color:var(--text-primary); letter-spacing:1.5px; margin-top:6px; font-variant-numeric:tabular-nums; word-break:break-all; }
+.pay-copy { margin-top:12px; background:#FF7A30; color:#fff; border:none; border-radius:10px; padding:9px 20px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; }
+.pay-voucher-hint { font-size:11px; color:#FF7A30; margin-top:10px; line-height:1.4; }
+.fixed { position:fixed; } .inset-0 { top:0; right:0; bottom:0; left:0; }
+.z-\[9999\] { z-index:9999; } .max-w-sm { max-width:24rem; } .relative { position:relative; }
+.w-full { width:100%; } .mb-2 { margin-bottom:.5rem; } .mb-4 { margin-bottom:1rem; }
+.space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top:.25rem; }
+.text-left { text-align:left; } .flex-1 { flex:1 1 0%; } .min-w-0 { min-width:0; }
+.leading-relaxed { line-height:1.625; } .break-all { word-break:break-all; }
+.-top-1 { top:-.25rem; } .-right-1 { right:-.25rem; }
+.min-w-\[18px\] { min-width:18px; } .h-\[18px\] { height:18px; }
+.leading-\[18px\] { line-height:18px; } .text-\[10px\] { font-size:10px; }
+</style>
+</head>
+<body style="background:#0a0a0f;margin:0;padding:0">
+<div class="ig-app">
+<main class="ig-main" id="app">
+<!-- ==================== DASHBOARD (Dashboard.vue) ==================== -->
+<div id="page-dashboard" class="pb-4">
+<div id="dashLoading" class="mx-4 mt-8 text-center" style="display:none">
+<i class="fas fa-spinner fa-spin text-2xl text-[#FF7A30]"></i>
+<p class="text-sm text-white/50 mt-2">Inapakia taarifa...</p>
+</div>
+<div id="dashError" class="mx-4 mt-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-4" style="display:none">
+<p class="text-sm text-red-400" id="dashErrorText"></p>
+<button class="ig-btn ig-btn-outline text-xs mt-2" onclick="loadData()">Jaribu tena</button>
+</div>
+<div id="dashContent">
+<div class="px-4 pt-4 pb-3 flex items-center justify-between gap-3">
+<div class="min-w-0">
+<p class="text-xs text-white/50">Karibu</p>
+<h1 class="text-xl font-bold text-white truncate" id="userName">User</h1>
+<p class="text-sm text-white/50 truncate" id="userPhone">HotBando Member</p>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<button class="relative h-10 w-10 rounded-full bg-[#111118] border border-[#1e1e2a] text-white/80 hover:bg-[#1a1a22] transition" aria-label="Notifications" onclick="toggleNotifications()">
+<i class="fa-solid fa-bell"></i>
+<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-[18px]" id="unreadBadge"></span>
+</button>
+<span class="flex items-center gap-1.5 text-xs font-medium text-white/60 bg-[#111118] border border-[#1e1e2a] rounded-full px-3 py-2">
+<i class="fas fa-wifi text-[#FF7A30]"></i><span id="ssid">WiFi</span>
+</span>
+<button class="h-10 w-10 rounded-full bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition" title="Logout" onclick="logout()"><i class="fas fa-sign-out-alt"></i></button>
+</div>
+</div>
+<div id="notificationsPanel" class="mx-4 mt-3 rounded-2xl border border-[#262633] bg-[#111118] p-4" style="display:none">
+<div class="flex items-center justify-between mb-3">
+<h2 class="text-sm font-semibold text-white">Notifications</h2>
+<button class="text-xs text-[#FF7A30]" id="markReadBtn" onclick="markNotificationsRead()">Mark all read</button>
+</div>
+<div id="notificationList" class="space-y-2 max-h-64 overflow-y-auto"></div>
+<p id="noNotifications" class="text-xs text-white/50" style="display:none">Hakuna notifications mpya.</p>
+</div>
+<div class="mx-4 balance-card rounded-2xl p-5 text-white">
+<div class="flex items-center justify-between"><p class="text-white/80 text-xs font-medium">Time Remaining</p><i class="fas fa-wifi text-white/80"></i></div>
+<p class="text-3xl font-bold mt-1" id="remainingTime">—</p>
+<div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
+<div><p class="text-white/70 text-xs">Free Data (Ads)</p><p class="font-bold" id="freeMB">0 MB</p></div>
+<div class="text-center"><p class="text-white/70 text-xs">Paid Data</p><p class="font-bold" id="paidMB">0.00 MB</p></div>
+<div class="text-right"><p class="text-white/70 text-xs">Ads Left</p><p class="font-bold" id="adsRemaining">0</p></div>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-3 px-4 py-4">
+<a class="tile" href="#" onclick="showPage('packages');return false"><div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-store"></i></div><span>Buy Package</span></a>
+<a class="tile" href="#" onclick="showPage('ads');return false"><div class="tile-icon" style="background:rgba(139,92,246,0.1);color:#8b5cf6"><i class="fa-solid fa-circle-play"></i></div><span>Watch Ads</span></a>
+<button class="tile" onclick="toggleConnection()"><div class="tile-icon" id="tileIcon" style="background:rgba(156,163,175,0.1);color:#9ca3af"><i class="fa-solid fa-wifi"></i></div><span id="tileLabel">Connect</span></button>
+</div>
+<div class="mx-4 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
+<div class="flex items-center justify-between gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-3 h-3 rounded-full flex-shrink-0 bg-gray-500" id="statusDot"></span>
+<div class="min-w-0"><p class="text-sm font-semibold text-white" id="connTitle">Status unavailable</p><p class="text-xs text-white/50 truncate" id="connSsid">HotBando WiFi</p></div>
+</div>
+<button class="ig-btn flex-shrink-0 ig-btn-primary" id="connBtn" onclick="toggleConnection()">Connect</button>
+</div>
+<p class="text-xs mt-2" id="connMsg" style="display:none"></p>
+</div>
+<div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center justify-between">
+<div><p class="text-sm font-semibold text-white">Ads Watched Today</p><p class="text-xs text-white/50">Tazama matangazo kupata data bure</p></div>
+<p class="text-2xl font-bold text-purple-500" id="adsWatchedToday">0</p>
+</div>
+<div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
+<div class="flex items-center gap-3">
+<div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-mobile-screen"></i></div>
+<div class="flex-1 min-w-0"><p class="text-sm font-semibold text-white">Install HotBando App</p><p class="text-xs text-white/50">Fungua kama app kila unapo-join WiFi</p></div>
+</div>
+<button class="ig-btn ig-btn-primary w-full mt-3" onclick="installApp()"><i class="fa-solid fa-download mr-2"></i>Install App</button>
+<div class="text-xs text-white/50 mt-3 leading-relaxed"><p>Browser menu <b class="text-white">⋮</b> → <b class="text-white">Add to Home screen</b> / <b class="text-white">Install app</b>.</p></div>
+</div>
+</div>
+</div>
+<!-- ==================== PACKAGES (Subscribe.vue) ==================== -->
+<div id="page-packages" class="pb-4" style="display:none">
+<div class="px-4 pt-4 pb-3">
+<p class="text-xs text-white/50">Shop</p>
+<h1 class="text-xl font-bold text-white">Internet Packages</h1>
+<p class="text-sm text-white/50">Nunua kifurushi cha mtandao</p>
+</div>
+<div id="pkgFeatured" class="mx-4 mt-1 balance-card rounded-2xl p-5 text-white"></div>
+<div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
+<div class="flex items-center gap-3">
+<div class="tile-icon" style="background:rgba(34,197,94,0.1);color:#22c55e"><i class="fa-solid fa-ticket"></i></div>
+<div><p class="text-sm font-semibold text-white">Enter Voucher Code</p><p class="text-xs text-white/50">Weka voucher uliyopewa</p></div>
+</div>
+<div class="flex gap-2 mt-4">
+<input id="voucherInput" class="ig-input flex-1" placeholder="Enter voucher code">
+<button class="ig-btn ig-btn-primary flex-shrink-0" onclick="redeemVoucher()">Redeem</button>
+</div>
+<p id="voucherMsg" class="text-sm mt-2" style="display:none"></p>
+</div>
+<p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">All Packages</p>
+<div class="px-4 space-y-3" id="packageList"></div>
+</div>
+<!-- ==================== ADS (Ads.vue) ==================== -->
+<div id="page-ads" class="pb-4" style="display:none">
+<div class="px-4 pt-4 pb-3 flex items-center justify-between">
+<button class="ig-back" onclick="backToList()" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
+<div class="text-center flex-1"><p class="text-xs text-white/50">Reels</p><h1 class="text-xl font-bold text-white">Watch Ads</h1></div>
+<span class="w-8"></span>
+</div>
+<div id="adPlayer" style="display:none">
+<div class="mx-4 rounded-2xl overflow-hidden bg-black aspect-video flex items-center justify-center" id="adMedia"></div>
+<div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
+<p class="text-base font-bold text-white" id="adTitle"></p>
+<div class="flex items-center gap-3 mt-3">
+<div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-bullhorn"></i></div>
+<div class="flex-1 min-w-0">
+<p class="text-sm font-semibold text-white">HotBando Ads</p>
+<div class="flex items-center gap-1.5"><span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[10px] font-semibold px-1.5 py-0.5 rounded">SPONSORED</span><span class="text-xs text-white/50" id="adEarn"></span></div>
+</div>
+<span class="bg-[#FF7A30]/10 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full flex-shrink-0"><i class="fa-solid fa-database"></i> <span id="adReward"></span></span>
+</div>
+<div class="mt-3 pt-3 border-t border-[#1e1e2a]">
+<p class="text-sm text-white/60" id="adDesc"></p>
+<p class="text-xs text-white/50 mt-2" id="adMeta"></p>
+</div>
+<button class="ig-btn ig-btn-primary w-full mt-3" onclick="completeAd()"><i class="fa-solid fa-circle-check mr-2"></i>Done — claim reward</button>
+</div>
+<p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">Recommended</p>
+<div class="px-4 space-y-3" id="recommendedAds"></div>
+</div>
+<div id="adList">
+<div class="mx-4 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center justify-between">
+<div><p class="text-sm font-semibold text-white">Ads Watched Today</p><p class="text-xs text-white/50">Tazama matangazo kupata data bure</p></div>
+<p class="text-2xl font-bold text-purple-500" id="adsWatchedAds">0</p>
+</div>
+<div id="adsLimitReached" class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-6 text-center" style="display:none">
+<i class="fa-solid fa-hourglass-half text-[#FF7A30] text-3xl"></i>
+<p class="text-base font-bold text-white mt-3">Umemaliza matangazo ya leo</p>
+<p class="text-xs text-white/50 mt-1">Unaweza kuendelea kutazama baada ya</p>
+<p class="text-3xl font-bold text-[#FF7A30] mt-3 tabular-nums" id="resetTimer">00:00:00</p>
+</div>
+<p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">Today's Ads</p>
+<div class="px-4 space-y-3" id="adsList"></div>
+</div>
+<p id="adMessage" class="text-sm mt-3 mx-4 p-3 rounded-xl" style="display:none"></p>
+</div>
+</main>
+<!-- Real bottom nav from HotspotLayout.vue -->
+<nav class="ig-nav">
+<button class="ig-nav-item active" id="navHome" onclick="showPage('dashboard')"><i class="fa-solid fa-house"></i><span>Home</span></button>
+<button class="ig-nav-item" id="navPackage" onclick="showPage('packages')"><i class="fa-solid fa-store"></i><span>Package</span></button>
+<button class="ig-nav-item" id="navAds" onclick="showPage('ads')"><i class="fa-solid fa-circle-play"></i><span>Ads</span></button>
+<button class="ig-nav-item" onclick="logout()"><i class="fa-solid fa-power-off"></i><span>Logout</span></button>
+</nav>
+</div>
+<!-- Payment modal (Subscribe.vue) -->
+<div id="payOverlay" class="pay-overlay" style="display:none" onclick="if(event.target===this)closeModal()">
+<div class="pay-modal">
+<div class="flex items-center justify-between"><p class="text-sm font-semibold text-white">Buy Package</p><button class="pay-close" onclick="closeModal()" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+<div class="flex items-center gap-3 mt-3">
+<div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-wifi"></i></div>
+<div class="flex-1 min-w-0"><p class="text-sm font-semibold text-white" id="modalPkgName"></p><p class="text-xs text-white/50" id="modalPkgDur"></p></div>
+<p class="text-lg font-bold text-[#FF7A30]" id="modalPkgPrice"></p>
+</div>
+<div class="pay-options">
+<button class="pay-option pay-option-active" id="optMe" onclick="setBuyMode('me')"><i class="fa-solid fa-user pay-option-icon"></i><span class="pay-option-title">Nunua kwangu</span><span class="pay-option-sub">Kifurushi kinawashwa kwenye akaunti yako</span></button>
+<button class="pay-option" id="optGift" onclick="setBuyMode('gift')"><i class="fa-solid fa-gift pay-option-icon"></i><span class="pay-option-title">Nunulia mwingine</span><span class="pay-option-sub">Ungenerate voucher code ya kumnunulia mtu</span></button>
+</div>
+<div class="mt-3">
+<p class="text-xs text-white/60 mb-1">Namba ya simu kwa malipo</p>
+<input id="payerPhone" class="ig-input" value="0712345678">
+<p class="text-[10px] text-white/40 mt-1">Utapokea ombi la malipo kwenye simu yako kupitia ClickPesa Push USSD.</p>
+</div>
+<div class="mt-3" id="giftPhoneWrap" style="display:none">
+<p class="text-xs text-white/60 mb-1">Namba ya mnunuzi wa vocha</p>
+<input id="recipientPhone" class="ig-input" placeholder="07XXXXXXXX">
+</div>
+<div id="quoteBox" class="mt-3 rounded-xl border border-white/10 bg-black/20 p-3 text-xs" style="display:none"></div>
+<div id="giftNote" class="pay-gift-note" style="display:none"><i class="fa-solid fa-ticket text-green-400"></i><p>Utapata <b>voucher code</b> baada ya malipo. Tuma voucher kwa mtu unayemnunulia, naye ataiweka kwenye <b>Enter Voucher Code</b>.</p></div>
+<button class="pay-start" id="payStart" onclick="startPayment()"><i class="fa-solid fa-lock"></i><span>Angalia jumla ya malipo</span></button>
+<p id="modalMsg" class="pay-msg mt-3" style="display:none"></p>
+<div id="voucherResult" class="pay-voucher" style="display:none"><i class="fa-solid fa-gift pay-voucher-icon"></i><p class="pay-voucher-label">VOUCHER CODE</p><p class="pay-voucher-code" id="voucherCodeOut"></p><button class="pay-copy" onclick="copyVoucher()"><i class="fa-solid fa-copy"></i> <span id="copyLabel">Copy Voucher</span></button><p class="pay-voucher-hint">Tuma code hii kwa mtu unayemnunulia ili aipate kwenye "Enter Voucher Code".</p></div>
+</div>
+</div>
+<!-- InstallApp popup -->
+<div id="installPopup" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80" style="display:none" onclick="if(event.target===this)closePopup()">
+<div class="bg-[#111118] border border-[#1e1e2a] rounded-2xl w-full max-w-sm p-5 relative">
+<button class="absolute top-3 right-3 text-white/50 hover:text-white" onclick="closePopup()"><i class="fa-solid fa-xmark"></i></button>
+<div class="flex items-center gap-3 mb-4"><img src="customer_dashboard/logo.png" class="h-12 w-12 rounded-xl" alt="HotBando"><div><p class="text-base font-bold text-white">Install HotBando App</p><p class="text-xs text-white/50">Kwa matumizi haraka na rahisi</p></div></div>
+<p class="text-sm text-white/70 mb-4">Sakinisha app ya HotBando ili ufungue haraka bila browser na upate uzoefu bora.</p>
+<button class="ig-btn ig-btn-primary w-full mb-2" onclick="installApp()"><i class="fa-solid fa-download mr-2"></i>Install Now</button>
+<button class="ig-btn ig-btn-ghost w-full text-white/60" onclick="closePopup()">Baadaye</button>
+</div>
+</div>
+<script>
+/* ============================================================
+   Exact static mimic of Dashboard.vue, Subscribe.vue, Ads.vue,
+   HotspotLayout.vue and InstallApp.vue. API calls are simulated.
+   ============================================================ */
+const DATA = {
+ user:{id:4821,name:'Amina Juma',phone_number:'+255 712 345 678'},
+ ssidshow:'HotBando_Mikocheni',
+ remainingSeconds:84*60, freeMB:350, paidMB:'1800.00', adsRemaining:7, adsWatchedToday:3,
+ notifications:[
+  {id:1,title:'HotBando',message:'Malipo yako ya TZS 2,000 yalifanikiwa. Kifurushi cha Weekly Plan kimeanza.',is_read:0,action_url:'/hotspot/subscribe',action_text:'Fungua'},
+  {id:2,title:'HotBando',message:'Bundle yako inaisha hivi karibuni. Nunua vocha au tazama matangazo kupata free internet.',is_read:0},
+  {id:3,title:'HotBando',message:'Umeunganishwa kwenye HotBando_Mikocheni. Karibu!',is_read:1}
+ ],
+ packages:[
+  {id:1,name:'Daily Plan',duration_hours:24,data_limit_mb:1024,price:1000},
+  {id:2,name:'Weekly Plan',duration_hours:168,data_limit_mb:3072,price:2000},
+  {id:3,name:'Monthly Plan',duration_hours:720,data_limit_mb:10240,price:5000},
+  {id:4,name:'Speed Boost',duration_hours:2,data_limit_mb:0,price:500}
+ ],
+ ads:[
+  {id:11,title:'HotBando_featured',description:'Fungua akaunti ya HotBando leo na upate internet ya haraka sana.',duration:12,reward_bytes:25*1048576,views_count:1284},
+  {id:12,title:'Simu mpyaheading',description:'Pata simu mpya kwa bei nafuu sana. Tembelea duka lililo karibu nawe.',duration:15,reward_bytes:30*1048576,views_count:842},
+  {id:13,title:'M-Pesa security',description:'Linda pesa zako. Usiwahi kushiriki PIN yako na mtu yeyote.',duration:10,reward_bytes:20*1048576,views_count:2310},
+  {id:14,title:'Chakula bora',description:'Kula chakula bora kila siku kwa afya njema.',duration:8,reward_bytes:15*1048576,views_count:560}
+ ]
+};
+const state={connected:false,connMsg:'',connError:false,showNotifications:false,lowBundleNotified:false,connectedNotified:false,outOfBundleNotified:false,page:'dashboard',selectedAd:null,buyMode:'me',selectedPkg:null,quote:null,processing:false,voucher:'',resetIn:0,imageTimer:null,tickTimer:null};
+function $(id){return document.getElementById(id)}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function fmt(n){return Number(n||0).toLocaleString()}
+function formatTime(sec){const d=Math.floor(sec/86400),h=Math.floor((sec%86400)/3600),m=Math.floor((sec%3600)/60);return sec<=0?'Hakuna muda uliobaki':d?`${d} siku ${h} masaa`:h?`${h} masaa ${m} dakika`:m?`${m} dakika`:'Chini ya dakika moja'}
+function adMB(ad){return (ad.reward_bytes/1048576).toFixed(1)}
+/* ---------- Navigation ---------- */
+function showPage(p){
+ state.page=p;
+ ['dashboard','packages','ads'].forEach(x=>$('page-'+x).style.display=x===p?'block':'none');
+ ['Home','Package','Ads'].forEach(x=>$('nav'+x).classList.remove('active'));
+ const map={dashboard:'Home',packages:'Package',ads:'Ads'};
+ if(map[p]) $('nav'+map[p]).classList.add('active');
+ if(p==='ads'){renderAds(); if(state.selectedAd)showPlayer()}
+}
+/* ---------- Dashboard ---------- */
+function unreadCount(){return DATA.notifications.filter(n=>!n.is_read).length}
+function renderNotifications(){
+ $('unreadBadge').style.display=unreadCount()?'block':'none';
+ $('unreadBadge').textContent=unreadCount()>99?'99+':unreadCount();
+ $('markReadBtn').style.display=unreadCount()?'inline':'none';
+ const list=$('notificationList');list.innerHTML='';
+ DATA.notifications.forEach(n=>{
+  const box=document.createElement('div');box.className='rounded-xl border border-[#262633] bg-[#0a0a0f] px-4 py-3';
+  const t=document.createElement('p');t.className='text-sm font-semibold text-white';t.textContent=n.title;
+  const m=document.createElement('p');m.className='mt-1 text-xs text-white/60';m.textContent=n.message;
+  box.append(t,m);
+  if(n.action_url){const a=document.createElement('a');a.href='#';a.className='mt-2 inline-block text-xs font-semibold text-[#FF7A30]';a.textContent=n.action_text||'Fungua';a.onclick=e=>{e.preventDefault();showPage('packages')};box.append(a)}
+  list.append(box)
+ });
+ $('noNotifications').style.display=DATA.notifications.length?'none':'block';
+}
+function renderConnection(){
+ $('statusDot').className='w-3 h-3 rounded-full flex-shrink-0 '+(state.connected?'bg-green-500':state.connMsg?'bg-red-500':'bg-gray-500');
+ $('connTitle').textContent=state.connected?'Connected':state.connMsg?'Disconnected':'Status unavailable';
+ $('connBtn').textContent=state.connected?'Disconnect':'Connect';
+ $('connBtn').className='ig-btn flex-shrink-0 '+(state.connected?'ig-btn-outline':'ig-btn-primary');
+ $('tileLabel').textContent=state.connected?'Connected':'Connect';
+ $('tileIcon').style.background=state.connected?'rgba(34,197,94,0.1)':'rgba(156,163,175,0.1)';
+ $('tileIcon').style.color=state.connected?'#22c55e':'#9ca3af';
+ $('connMsg').style.display=state.connMsg?'block':'none';
+ $('connMsg').textContent=state.connMsg;
+ $('connMsg').className='text-xs mt-2 '+(state.connError?'text-red-400':'text-green-400');
+}
+function renderDashboard(){
+ $('userName').textContent=DATA.user?.name||'User';
+ $('userPhone').textContent=DATA.user?.phone_number||'HotBando Member';
+ $('ssid').textContent=DATA.ssidshow||'WiFi'; $('connSsid').textContent=DATA.ssidshow||'HotBando WiFi';
+ $('remainingTime').textContent=formatTime(DATA.remainingSeconds);
+ $('freeMB').textContent=(DATA.freeMB??0)+' MB';
+ $('paidMB').textContent=(DATA.paidMB??'0.00')+' MB';
+ $('adsRemaining').textContent=DATA.adsRemaining||0;
+ $('adsWatchedToday').textContent=DATA.adsWatchedToday||0;
+ $('adsWatchedAds').textContent=DATA.adsWatchedToday||0;
+ renderNotifications();renderConnection();
+}
+function checkAlert(){
+ const hasBundle=DATA.remainingSeconds>0,hasFree=parseFloat(DATA.freeMB)>0;
+ if(hasBundle&&DATA.remainingSeconds<=300){if(!state.lowBundleNotified){state.lowBundleNotified=true;pushNotif('Bundle yako inaisha hivi karibuni. Nunua vocha au tazama matangazo kupata free internet.')}}
+ else if(!hasBundle&&!hasFree){state.lowBundleNotified=false;state.connectedNotified=false;if(!state.outOfBundleNotified){state.outOfBundleNotified=true;pushNotif('Huna data. Nunua kifurushi au tazama matangazo kupata internet bure.')}}
+ else{state.lowBundleNotified=false;state.outOfBundleNotified=false;if(state.connected&&!state.connectedNotified){state.connectedNotified=true;if(hasBundle)pushNotif(`Umeunganishwa. Muda uliobaki: ${formatTime(DATA.remainingSeconds)}.`)}}
+ // No auto re-render here: the countdown calls this every second and rebuilding
+ // the notification list would interrupt clicks / scrolling in the inbox.
+}
+function pushNotif(msg){DATA.notifications.unshift({id:Date.now(),title:'HotBando',message:msg,is_read:0})}
+async function loadData(){
+ $('dashLoading').style.display='block';$('dashContent').style.display='none';$('dashError').style.display='none';
+ await wait(400);
+ $('dashLoading').style.display='none';$('dashContent').style.display='block';
+ state.connected=true;state.connMsg='Umeunganishwa kwenye router hii.';state.connError=false;
+ checkAlert();renderDashboard();
+}
+async function toggleConnection(){
+ state.connMsg='';renderConnection();
+ if(state.connected){await wait(300);state.connected=false;state.connError=false;state.connMsg='Umekatwa kwenye router hii.'}
+ else{await wait(300);state.connected=true;state.connError=false;state.connMsg='Umeunganishwa kwenye router hii.'}
+ renderConnection();
+}
+function toggleNotifications(){state.showNotifications=!state.showNotifications;$('notificationsPanel').style.display=state.showNotifications?'block':'none'}
+async function markNotificationsRead(){DATA.notifications.forEach(n=>n.is_read=1);renderNotifications()}
+/* ---------- Packages (Subscribe.vue) ---------- */
+function iconFor(p){const h=Number(p.duration_hours||0);return h>=720?'fa-solid fa-calendar':h>=168?'fa-solid fa-calendar-week':h>=24?'fa-solid fa-mobile-screen':'fa-solid fa-bolt'}
+function iconStyle(p){const h=Number(p.duration_hours||0);return h>=168?'background:rgba(139,92,246,0.1);color:#8b5cf6':h>=24?'background:rgba(34,197,94,0.1);color:#22c55e':'background:rgba(255,122,48,0.1);color:#FF7A30'}
+function renderPackages(){
+ const f=DATA.packages[0];
+ $('pkgFeatured').innerHTML=`<div class="flex items-center justify-between"><p class="text-white/80 text-xs font-medium">Featured Package</p><i class="fas fa-bolt text-white/80"></i></div><p class="text-2xl font-bold mt-1">${f.name}</p><div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm"><div><p class="text-white/70 text-xs">Price</p><p class="text-xl font-bold">${fmt(f.price)} <span class="text-xs font-medium">TZS</span></p></div><button class="bg-[#FF7A30] text-white font-semibold text-sm px-5 py-2.5 rounded-full" onclick="openModal(DATA.packages[0])">Buy Now</button></div>`;
+ $('packageList').innerHTML=DATA.packages.map(p=>`<div class="bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center gap-3"><div class="tile-icon" style="${iconStyle(p)}"><i class="${iconFor(p)}"></i></div><div class="flex-1 min-w-0"><p class="text-sm font-semibold text-white">${p.name}</p><p class="text-xs text-white/50">${p.duration_hours}h · ${p.data_limit_mb>0?p.data_limit_mb+' MB':'Unlimited'}</p></div><div class="text-right"><p class="text-sm font-bold text-[#FF7A30]">${fmt(p.price)}</p><button class="ig-btn ig-btn-outline text-xs mt-1 px-3 py-1" onclick="openModal(${p.id})">Buy</button></div></div>`).join('');
+}
+function openModal(p){
+ state.selectedPkg=typeof p==='number'?DATA.packages.find(x=>x.id===p):p;
+ state.buyMode='me';state.quote=null;state.voucher='';
+ $('modalPkgName').textContent=state.selectedPkg.name;
+ $('modalPkgDur').textContent=state.selectedPkg.duration_hours+'h duration';
+ $('modalPkgPrice').innerHTML=fmt(state.selectedPkg.price)+' <span class="text-xs font-semibold">TZS</span>';
+ $('quoteBox').style.display='none';$('giftNote').style.display='none';$('voucherResult').style.display='none';$('modalMsg').style.display='none';
+ $('payerPhone').value='0712345678';$('recipientPhone').value='';
+ $('payStart').innerHTML='<i class="fa-solid fa-lock"></i><span>Angalia jumla ya malipo</span>';
+ setBuyMode('me');$('payOverlay').style.display='flex';
+}
+function closeModal(){if(state.processing)return;$('payOverlay').style.display='none'}
+function setBuyMode(m){
+ state.buyMode=m;state.quote=null;$('quoteBox').style.display='none';
+ $('optMe').className='pay-option'+(m==='me'?' pay-option-active':'');
+ $('optGift').className='pay-option'+(m==='gift'?' pay-option-active':'');
+ $('giftPhoneWrap').style.display=m==='gift'?'block':'none';
+ $('giftNote').style.display=m==='gift'?'flex':'none';
+ $('payStart').innerHTML='<i class="fa-solid fa-lock"></i><span>Angalia jumla ya malipo</span>';
+}
+function msg(text,ok){$('modalMsg').textContent=text;$('modalMsg').className='pay-msg mt-3 '+(ok?'pay-msg-ok':'pay-msg-err');$('modalMsg').style.display='block'}
+async function startPayment(){
+ if(state.processing)return;
+ const phone=$('payerPhone').value.replace(/\D/g,'');
+ if(!/^0\d{9}$/.test(phone)){msg('Tafadhali ingiza namba ya simu sahihi.',false);return}
+ if(state.buyMode==='gift'&&!/^0\d{9}$/.test($('recipientPhone').value.replace(/\D/g,''))){msg('Weka namba halali ya anayenunuliwa voucher.',false);return}
+ state.processing=true;
+ const btn=$('payStart');btn.innerHTML='<i class="fas fa-spinner fa-spin"></i><span>Inakokotoa ada...</span>';
+ await wait(600);
+ if(!state.quote){
+  const fee=Math.round(state.selectedPkg.price*0.03);
+  state.quote={amount:state.selectedPkg.price,fee,total:state.selectedPkg.price+fee,channel:'Mobile Money'};
+  $('quoteBox').innerHTML=`<div class="flex justify-between text-white/60"><span>Bei ya kifurushi</span><span>TSh ${fmt(state.quote.amount)}</span></div><div class="flex justify-between text-white/60 mt-1"><span>Ada ya ClickPesa / ${state.quote.channel}</span><span>TSh ${fmt(state.quote.fee)}</span></div><div class="flex justify-between text-white font-semibold mt-2 pt-2 border-t border-white/10"><span>Jumla kwenye simu</span><span>TSh ${fmt(state.quote.total)}</span></div>`;
+  $('quoteBox').style.display='block';
+  msg('Kagua jumla hapo juu. Bonyeza tena kutuma Push USSD.',true);
+  btn.innerHTML='<i class="fa-solid fa-lock"></i><span>Tuma Push USSD · TSh '+fmt(state.quote.total)+'</span>';
+  state.processing=false;return;
+ }
+ btn.innerHTML='<i class="fas fa-spinner fa-spin"></i><span>Inatuma ombi la malipo...</span>';
+ await wait(900);
+ state.processing=false;
+ if(state.buyMode==='gift'){
+  state.voucher='HB-'+Math.random().toString(36).slice(2,8).toUpperCase();
+  $('voucherCodeOut').textContent=state.voucher;
+  $('voucherResult').style.display='block';
+  msg('Voucher imegeneratiwa!',true);
+ } else {
+  DATA.user.name=DATA.user.name; // keep session
+  $('payOverlay').style.display='none';
+  showPage('dashboard');
+  loadData();
+  alert('Malipo yamekamilika! Kifurushi chako kimewashwa.');
+ }
+}
+function copyVoucher(){navigator.clipboard?.writeText(state.voucher).catch(()=>{});$('copyLabel').textContent='Copied!';setTimeout(()=>$('copyLabel').textContent='Copy Voucher',2000)}
+function redeemVoucher(){
+ const code=$('voucherInput').value.trim();if(!code)return;
+ const v=$('voucherMsg');
+ if(/^HB-/i.test(code)){v.textContent='Voucher imekamilika! Kifurushi kimewashwa.';v.className='text-sm mt-2 text-green-400';$('voucherInput').value=''}
+ else{v.textContent='Voucher si halali. Jaribu tena.';v.className='text-sm mt-2 text-red-400'}
+ v.style.display='block';
+}
+/* ---------- Ads (Ads.vue) ---------- */
+function renderAds(){
+ $('adsWatchedAds').textContent=DATA.adsWatchedToday||0;
+ $('adsLimitReached').style.display=DATA.adsRemaining<=0?'block':'none';
+ $('adsList').innerHTML=DATA.ads.map(ad=>`<div class="bg-[#111118] border border-[#1e1e2a] rounded-2xl p-3 flex gap-3" style="cursor:pointer" onclick="playAd(${ad.id})"><div class="relative w-28 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-[#0d0d14]"><div class="w-full h-full flex items-center justify-center"><i class="fa-solid fa-play text-white/40"></i></div><span class="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">${ad.duration}s</span></div><div class="flex-1 min-w-0"><p class="text-sm font-semibold text-white truncate">${ad.title}</p><div class="flex items-center gap-1.5 mt-0.5"><span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[10px] font-semibold px-1.5 py-0.5 rounded">SPONSORED</span><span class="text-xs text-white/50">Earn ${adMB(ad)} MB free</span></div><p class="text-xs text-white/50 mt-1 truncate">${ad.description}</p></div></div>`).join('');
+}
+function playAd(id){
+ if(DATA.adsRemaining<=0)return;
+ state.selectedAd=DATA.ads.find(a=>a.id===id);
+ showPlayer();
+ if(state.imageTimer)clearTimeout(state.imageTimer);
+ state.imageTimer=setTimeout(completeAd,(state.selectedAd.duration||5)*1000);
+}
+function showPlayer(){
+ const ad=state.selectedAd;if(!ad)return;
+ $('adList').style.display='none';$('adPlayer').style.display='block';
+ $('adMedia').innerHTML=`<div class="w-full h-full flex flex-col items-center justify-center text-white/50"><i class="fa-solid fa-play text-4xl mb-2"></i><p class="text-sm">${ad.title}</p></div>`;
+ $('adTitle').textContent=ad.title;
+ $('adEarn').textContent='Earn '+adMB(ad)+' MB free';
+ $('adReward').textContent='+'+adMB(ad)+' MB';
+ $('adDesc').textContent=ad.description;
+ $('adMeta').textContent=`Reward: ${adMB(ad)} MB free data · Duration: ${ad.duration}s · ${ad.views_count||0} views · ${DATA.adsRemaining} left`;
+ $('recommendedAds').innerHTML=DATA.ads.filter(a=>a.id!==ad.id).map(a=>`<div class="bg-[#111118] border border-[#1e1e2a] rounded-2xl p-3 flex gap-3" style="cursor:pointer" onclick="playAd(${a.id})"><div class="relative w-28 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-[#0d0d14]"><div class="w-full h-full flex items-center justify-center"><i class="fa-solid fa-play text-white/40"></i></div><span class="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">${a.duration}s</span></div><div class="flex-1 min-w-0"><p class="text-sm font-semibold text-white">${a.title}</p><span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[10px] font-semibold px-1.5 py-0.5 rounded inline-block mt-1">SPONSORED</span><p class="text-xs text-white/50 mt-1">Earn ${adMB(a)} MB free</p></div></div>`).join('');
+}
+function backToList(){if(state.imageTimer)clearTimeout(state.imageTimer);state.imageTimer=null;state.selectedAd=null;$('adPlayer').style.display='none';$('adList').style.display='block';$('adMessage').style.display='none';renderAds()}
+function completeAd(){
+ if(!state.selectedAd)return;
+ const ad=state.selectedAd;
+ DATA.adsWatchedToday+=1;DATA.adsRemaining=Math.max(0,DATA.adsRemaining-1);
+ DATA.freeMB=Number(DATA.freeMB)+Number(adMB(ad));
+ const m=$('adMessage');m.textContent=`Umepata ${adMB(ad)} MB!`;m.className='text-sm mt-3 mx-4 p-3 rounded-xl bg-green-500/10 text-green-400';m.style.display='block';
+ renderDashboard();
+ backToListKeepMsg();
+ if(DATA.adsRemaining<=0)startCountdown(86400);
+}
+function backToListKeepMsg(){if(state.imageTimer)clearTimeout(state.imageTimer);state.imageTimer=null;state.selectedAd=null;$('adPlayer').style.display='none';$('adList').style.display='block';renderAds()}
+function startCountdown(sec){
+ state.resetIn=Math.max(0,Math.floor(sec));updateTimer();
+ if(state.tickTimer)clearInterval(state.tickTimer);
+ state.tickTimer=setInterval(()=>{state.resetIn=Math.max(0,state.resetIn-1);updateTimer();if(state.resetIn<=0){clearInterval(state.tickTimer);DATA.adsRemaining=7;renderAds();$('adsLimitReached').style.display='none'}},1000);
+}
+function updateTimer(){const s=state.resetIn,h=String(Math.floor(s/3600)).padStart(2,'0'),m=String(Math.floor((s%3600)/60)).padStart(2,'0'),sec=String(s%60).padStart(2,'0');$('resetTimer').textContent=`${h}:${m}:${sec}`}
+/* ---------- InstallApp + logout ---------- */
+function installApp(){alert('Kufunga app: browser menu ⋮ → Install app / Add to Home screen.');closePopup()}
+function closePopup(){$('installPopup').style.display='none'}
+function logout(){if(confirm('Logout kutoka HotBando?')){document.querySelector('.ig-app').innerHTML='<div style="padding:40px 20px;text-align:center"><img src="customer_dashboard/logo.png" style="height:64px;margin-bottom:20px"><p class="text-white/60 text-sm">Umelogout. Tafadhali ingia tena kwenye HotBando WiFi.</p><button class="ig-btn ig-btn-primary mt-4" onclick="location.reload()">Ingia tena</button></div>';$('installPopup').style.display='none'}}
+/* ---------- Init ---------- */
+loadData();
+renderPackages();
+renderAds();
+// Only update the visible countdown text every second. Do not re-render the
+// whole dashboard / notifications or poll the API while the user is clicking.
+setInterval(()=>{
+ if(DATA.remainingSeconds>0) DATA.remainingSeconds=Math.max(0,DATA.remainingSeconds-1);
+ $('remainingTime').textContent=formatTime(DATA.remainingSeconds);
+},1000);
+setTimeout(()=>{$('installPopup').style.display='flex'},1500);
+renderDashboard();
+</script>
+</body>
+</html>

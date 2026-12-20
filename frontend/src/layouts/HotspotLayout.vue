@@ -6,7 +6,7 @@
     </div>
   </div>
 
-  <div v-else-if="isPublic" class="min-h-screen bg-[#0a0a0f]">
+  <div v-else-if="isPublic || isFullscreenAuth" class="min-h-screen bg-[#0a0a0f]">
     <router-view />
   </div>
 
@@ -47,6 +47,7 @@ const store = useHotspotStore()
 const publicRoutes = ['hotspot-index', 'hotspot-login', 'hotspot-signup']
 const authRoutes = ['hotspot-dashboard', 'hotspot-subscribe', 'hotspot-ads']
 const isPublic = computed(() => publicRoutes.includes(route.name))
+const isFullscreenAuth = computed(() => route.name === 'hotspot-dashboard')
 
 let retryTimer = null
 let unmounted = false

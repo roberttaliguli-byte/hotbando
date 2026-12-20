@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hot Bando Wifi — Liquid Glass Experience</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="../customer_dashboard/vendor/css/font-awesome.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    :root {
+      --hb-light: #F08A4B;
+      --hb-mid: #E06B2E;
+      --hb-deep: #C9521B;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --glass-blur: 28px;
+      --glass-sat: 190%;
+      --glass-bright: 1.06;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0b0604;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Desktop ambient presentation stage */
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(240, 138, 75, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(201, 82, 27, 0.2) 0%, transparent 50%),
+        linear-gradient(160deg, #120905 0%, #090402 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Responsive shell: mobile full-screen, desktop split like WhatsApp */
+    .app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #140a05;
+      display: flex;
+    }
+    .desktop-sidebar {
+      display: none;
+    }
+    .main-pane {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #140a05;
+    }
+    @media (min-width: 980px) {
+      .stage { padding: 20px; }
+      .app-shell {
+        width: min(1600px, 100%);
+        height: min(940px, 100%);
+        border-radius: 28px;
+        border: 1px solid rgba(255,255,255,0.12);
+        box-shadow: 0 30px 90px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.06);
+      }
+      .desktop-sidebar { display: none; }
+      .tab-page { padding-bottom: 0 !important; }
+      #tab-home, #tab-packages, #tab-soko, #tab-setting { top:0; bottom:0; }
+      #tab-home { left:42%; right:0; width:58%; opacity:1; transform:none; pointer-events:auto; z-index:2; border-left:1px solid rgba(255,255,255,.12); }
+      #tab-home .feed-scroller { height:100%; }
+      #tab-home [class~="bottom-[98px]"] { bottom:108px; }
+      #searchOverlay { left:42%; right:0; width:auto; }
+      #tab-packages, #tab-soko, #tab-setting { left:0; right:auto; width:42%; opacity:0; transform:none; z-index:1; }
+      #tab-packages.active, #tab-soko.active, #tab-setting.active { opacity:1; pointer-events:auto; z-index:3; }
+      #tab-home.active { opacity:1; }
+      .mobile-nav-wrap { left:12px !important; right:auto !important; transform:none; width:calc(42% - 24px); bottom:18px !important; z-index:45; }
+      #bottomNav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+      #bottomNav [data-nav="home"] { display:none; }
+      .page-orbs { border-radius:0 22px 22px 0; }
+    }
+    @media (max-width: 979px) {
+      .main-pane { width: 100%; }
+    }
+
+    /* ==================== VISIONOS LIQUID GLASSMORPHISM ==================== */
+    .glass-orange {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(240, 138, 75, 0.48) 0%, rgba(224, 107, 46, 0.32) 50%, rgba(201, 82, 27, 0.46) 100%);
+      backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
+      border: 1px solid rgba(255, 255, 255, 0.36);
+      box-shadow:
+        0 12px 34px rgba(10, 4, 1, 0.36),
+        0 2px 12px rgba(240, 138, 75, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.62),
+        inset 0 0 18px rgba(255, 224, 195, 0.16),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+    }
+
+    .glass-orange-soft {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(255, 168, 108, 0.34) 0%, rgba(201, 82, 27, 0.28) 55%, rgba(110, 38, 10, 0.38) 100%);
+      backdrop-filter: blur(30px) saturate(200%) brightness(1.08);
+      -webkit-backdrop-filter: blur(30px) saturate(200%) brightness(1.08);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      box-shadow:
+        0 20px 46px rgba(6, 2, 1, 0.48),
+        0 4px 16px rgba(240, 138, 75, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.56),
+        inset 0 0 22px rgba(255, 210, 175, 0.14),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+    }
+
+    .glass-dark {
+      position: relative;
+      background: linear-gradient(160deg, rgba(36, 18, 10, 0.78) 0%, rgba(16, 8, 4, 0.88) 100%);
+      backdrop-filter: blur(32px) saturate(190%) brightness(1.05);
+      -webkit-backdrop-filter: blur(32px) saturate(190%) brightness(1.05);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+    }
+
+    .glass-card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.15) 0%, rgba(240, 138, 75, 0.08) 55%, rgba(255, 255, 255, 0.04) 100%);
+      backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+      -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        0 14px 34px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4),
+        inset 0 0 16px rgba(255, 220, 190, 0.08),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    .glass-orb {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(240, 138, 75, 0.14) 60%, rgba(20, 8, 2, 0.28) 100%);
+      backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      box-shadow:
+        0 8px 24px rgba(0, 0, 0, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.58),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+    }
+
+    /* Subtle SVG film-grain frosted texture */
+    .glass-orange::before,
+    .glass-orange-soft::before,
+    .glass-card::before,
+    .glass-orb::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 150px 150px;
+      border-radius: inherit;
+      z-index: 0;
+    }
+
+    /* Animated diagonal light sheen */
+    .cta-shimmer {
+      position: relative;
+      overflow: hidden;
+      animation: ctaPulse 3.2s ease-in-out infinite;
+    }
+    .cta-shimmer::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -130%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.48) 50%, transparent 100%);
+      transform: skewX(-18deg);
+      animation: sheenSweep 3.8s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    @keyframes ctaPulse {
+      0%, 100% { box-shadow: 0 12px 28px rgba(201, 82, 27, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+      50% { box-shadow: 0 14px 36px rgba(240, 138, 75, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+    }
+    @keyframes sheenSweep {
+      0% { left: -130%; }
+      40%, 100% { left: 170%; }
+    }
+
+    /* Pulsing live signal ring on 50mb pill */
+    .signal-ring {
+      position: relative;
+    }
+    .signal-ring::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 198, 150, 0.55);
+      animation: signalPulse 2.6s ease-out infinite;
+      pointer-events: none;
+    }
+    @keyframes signalPulse {
+      0% { transform: scale(1); opacity: 0.75; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+
+    /* Warm light glass accent toggle */
+    .app-shell.light-glass .page-bg {
+      background: radial-gradient(circle at 25% 10%, #4d2616 0%, #2d160c 50%, #1c0d07 100%) !important;
+    }
+    .app-shell.light-glass .glass-card {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(240, 138, 75, 0.14) 100%);
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+
+    /* Haptic tap */
+    .tap-scale {
+      transition: transform 0.2s var(--spring), filter 0.2s ease, opacity 0.2s ease;
+      cursor: pointer;
+    }
+    .tap-scale:active {
+      transform: scale(0.95);
+      filter: brightness(1.08);
+    }
+
+    /* Ambient refracting orbs behind inner tabs */
+    .page-orbs {
+      position: relative;
+    }
+    .page-orbs::before,
+    .page-orbs::after {
+      content: "";
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(56px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .page-orbs::before {
+      width: 240px;
+      height: 240px;
+      top: -40px;
+      right: -60px;
+      background: radial-gradient(circle, rgba(240, 138, 75, 0.42) 0%, transparent 70%);
+    }
+    .page-orbs::after {
+      width: 220px;
+      height: 220px;
+      bottom: 80px;
+      left: -60px;
+      background: radial-gradient(circle, rgba(201, 82, 27, 0.34) 0%, transparent 70%);
+    }
+    .page-orbs > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Vertical Snap Feed */
+    .feed-scroller {
+      height: 100%;
+      width: 100%;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .feed-scroller::-webkit-scrollbar { display: none; }
+    .feed-item {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      overflow: hidden;
+      background: #1a0d07;
+    }
+
+    /* Ken Burns & Ambient Animated Visuals (zero-broken-image guarantee) */
+    .ken-burns {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      animation: kenBurns 14s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    .paused .ken-burns,
+    .paused .orb-float {
+      animation-play-state: paused;
+    }
+    @keyframes kenBurns {
+      0% { transform: scale(1.02) translate(0, 0); }
+      50% { transform: scale(1.1) translate(-1.5%, -1.5%); }
+      100% { transform: scale(1.06) translate(1.2%, 1%); }
+    }
+
+    .orb-float {
+      animation: orbFloat 9s ease-in-out infinite alternate;
+    }
+    @keyframes orbFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(18px, -22px) scale(1.12); }
+    }
+
+    /* Audio equalizer bars on feed cards */
+    .eq-bar {
+      width: 3px;
+      border-radius: 99px;
+      background: #fff;
+      animation: eqBounce 0.9s ease-in-out infinite alternate;
+    }
+    .paused .eq-bar { animation-play-state: paused; }
+    @keyframes eqBounce {
+      0% { height: 5px; }
+      100% { height: 18px; }
+    }
+
+    /* Sliding active pill inside floating bottom nav */
+    #navIndicator {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 6px;
+      width: calc(25% - 6px);
+      border-radius: 999px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 210, 175, 0.14) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      transition: transform 0.42s var(--spring), width 0.2s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Tab Pages Transition */
+    .tab-page {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: translateY(14px) scale(0.985);
+      pointer-events: none;
+      transition: opacity 0.36s var(--spring), transform 0.36s var(--spring);
+      overflow: hidden;
+    }
+    .tab-page.active {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Floating Heart Particle */
+    .floating-heart {
+      position: fixed;
+      pointer-events: none;
+      z-index: 95;
+      animation: floatUp 1.1s var(--spring) forwards;
+    }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.5) rotate(-10deg); opacity: 1; }
+      60% { opacity: 1; }
+      100% { transform: translate(calc(-50% + var(--dx)), -115px) scale(1.3) rotate(var(--rot)); opacity: 0; }
+    }
+
+    /* Play/Pause Ripple */
+    .play-ripple {
+      animation: ripplePop 0.65s var(--spring) forwards;
+    }
+    @keyframes ripplePop {
+      0% { transform: scale(0.6); opacity: 0; }
+      35% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+
+    /* Balance Bump */
+    .bump { animation: balanceBump 0.5s var(--spring); }
+    @keyframes balanceBump {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+
+    /* Bottom Sheets & Overlays */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 4, 2, 0.58);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+      z-index: 60;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet-panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      transform: translateY(105%);
+      transition: transform 0.38s var(--spring);
+      z-index: 65;
+    }
+    .sheet-panel.open { transform: translateY(0); }
+    @media (min-width:980px) {
+      #commentsSheet { left:42%; right:0; width:auto; max-height:76%; border-radius:24px 24px 0 0; }
+      #backdrop.comments-backdrop { left:42%; }
+      #adsGallerySheet { left:0; right:58%; width:auto; }
+      .ads-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
+      .ads-grid .ads-tile { aspect-ratio:4 / 5; }
+      .ads-gallery-header { padding-top:14px; padding-bottom:8px; }
+      .ads-compact-player { max-width:440px; margin-left:auto; margin-right:auto; }
+    }
+
+    .search-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      transform: translateY(-112%);
+      transition: transform 0.38s var(--spring);
+      z-index: 58;
+    }
+    .search-overlay.open { transform: translateY(0); }
+
+    .toast {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translate(-50%, -18px) scale(0.94);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.32s var(--spring);
+      z-index: 100;
+    }
+    .toast.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+
+    /* Toggle Switch */
+    .switch-track {
+      width: 48px;
+      height: 28px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 3px;
+      transition: background 0.25s ease;
+      cursor: pointer;
+    }
+    .switch-track.on { background: linear-gradient(135deg, #F08A4B, #C9521B); }
+    .switch-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      transition: transform 0.28s var(--spring);
+    }
+    .switch-track.on .switch-thumb { transform: translateX(20px); }
+
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .soko-rail { display:flex; gap:10px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; padding:2px 2px 10px; }
+    .soko-card { flex:0 0 min(58vw, 190px); min-height:100%; scroll-snap-align:start; }
+    .cart-button { overflow:visible !important; z-index:2; }
+    #cartBadge { z-index:10; top:-6px; right:-6px; min-width:21px; height:21px; border:2px solid #21110a; box-shadow:0 3px 12px rgba(0,0,0,.55); }
+    @media (min-width:600px) { .soko-card { flex-basis:180px; } }
+    .text-shadow-sm { text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+    .text-shadow-md { text-shadow: 0 3px 16px rgba(0, 0, 0, 0.6); }
+
+    #confettiCanvas {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 95;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div id="appShell" class="app-shell">
+
+      <!-- Confetti Canvas -->
+      <canvas id="confettiCanvas"></canvas>
+
+      <!-- Toast -->
+      <div id="toast" class="toast glass-dark px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-semibold text-white whitespace-nowrap">
+        <span class="w-2 h-2 rounded-full bg-[#F08A4B]"></span>
+        <span id="toastText">Ready!</span>
+      </div>
+
+
+      <!-- Slide-Down Search Overlay -->
+      <div id="searchOverlay" class="search-overlay glass-dark rounded-b-[28px] px-5 pt-12 pb-5">
+        <div class="flex items-center gap-3">
+          <div class="flex-1 flex items-center gap-2.5 bg-white/10 border border-white/20 rounded-2xl px-3.5 py-2.5">
+            <svg class="w-4 h-4 text-white/75" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/>
+            </svg>
+            <input id="searchInput" type="text" placeholder="Search creators, vibes, bundles..." class="bg-transparent w-full text-sm text-white placeholder-white/55 outline-none" />
+          </div>
+          <button onclick="toggleSearch(false)" class="tap-scale text-xs font-semibold text-orange-300 px-2 py-2">Cancel</button>
+        </div>
+        <div class="mt-4">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-white/50 mb-2">Trending in Dar es Salaam</p>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="applySearchTag('Amapiano Dance')" class="tap-scale text-xs px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15">🔥 Amapiano Dance</button>
+            <button onclick="applySearchTag('Hot Bando 100mb')" class="tap-scale text-xs px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15">📶 Hot Bando 100mb</button>
+            <button onclick="applySearchTag('Kunduchi Vibes')" class="tap-scale text-xs px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15">🌅 Kunduchi Vibes</button>
+            <button onclick="applySearchTag('Night Owl 5GB')" class="tap-scale text-xs px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15">🌙 Night Owl 5GB</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== TAB 1: HOME (VIDEO FEED) =================== -->
+      <div id="tab-home" class="tab-page active">
+        <!-- Top Floating Glass Bar -->
+        <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between">
+          <!-- Left: Pulsing 50mb Pill -->
+          <button id="balancePill" onclick="openRewardSheet()" class="tap-scale glass-orange cta-shimmer signal-ring rounded-full px-3 py-1.5 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-white relative z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+              <path d="M12 20h.01"/>
+            </svg>
+            <span id="balanceText" class="relative z-10 text-[13px] font-bold tracking-tight text-white">50mb</span>
+          </button>
+
+          <!-- Center: Title -->
+          <h1 class="text-[18px] font-extrabold tracking-tight text-white text-shadow-md">Hot Bando Wifi</h1>
+
+          <!-- Right: Circular Liquid-Glass Search Icon -->
+          <button onclick="toggleSearch(true)" aria-label="Search" class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white">
+            <svg class="w-4.5 h-4.5 relative z-10" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Following | For You Switcher -->
+        <div class="absolute top-[90px] left-0 right-0 z-30 flex items-center justify-center">
+          <div class="relative flex items-center gap-6">
+            <button id="subTabFollowing" onclick="switchSubTab('following')" class="tap-scale text-[15px] font-semibold text-white/75 text-shadow-sm transition pb-1.5">Following</button>
+            <button id="subTabForYou" onclick="switchSubTab('foryou')" class="tap-scale text-[15px] font-bold text-white text-shadow-sm transition pb-1.5">For You</button>
+            <div id="subTabUnderline" class="absolute bottom-0 h-[3px] rounded-full bg-white shadow transition-all duration-300" style="width: 34px; left: 97px; transition-timing-function: cubic-bezier(0.22,1,0.36,1);"></div>
+          </div>
+        </div>
+
+        <!-- Full-Bleed Vertical Swipeable Feed -->
+        <div id="feedScroller" class="feed-scroller"></div>
+
+        <!-- Bottom Floating CTA -->
+        <div class="absolute bottom-[98px] left-0 right-0 z-30 flex justify-center px-5 pointer-events-none">
+          <button onclick="openRewardSheet()" class="pointer-events-auto tap-scale cta-shimmer glass-orange rounded-full px-6 py-3 flex items-center gap-2.5 text-white font-bold text-[15px] tracking-tight">
+            <svg class="w-5 h-5 shrink-0 relative z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 8.5a15 15 0 0 1 19 0"/>
+              <path d="M6 12a10 10 0 0 1 12 0"/>
+              <rect x="8" y="14" width="8" height="6" rx="1"/>
+              <path d="M12 14v6M8 17h8"/>
+            </svg>
+            <span class="relative z-10" data-i18n="cta_reward">Tupigie pata 100mb</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- =================== TAB 2: PACKAGES =================== -->
+      <div id="tab-packages" class="tab-page page-bg">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2c150c] via-[#1b0f0a] to-[#120906]">
+          <div class="px-4 pt-10 pb-2 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90" data-i18n="pkg_sub">Hot Bando Bundles</p>
+              <h2 class="text-xl font-extrabold tracking-tight text-white" data-i18n="pkg_title">Packages</h2>
+            </div>
+            <div class="glass-orange rounded-full px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
+              <span>⚡</span><span class="balance-mirror">50mb</span>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-3">
+            <div class="glass-orange rounded-2xl p-3.5 relative overflow-hidden">
+              <div class="relative z-10">
+                <span class="inline-block text-[9px] font-bold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full mb-1.5">Most Popular</span>
+                <h3 class="text-lg font-extrabold">MASAA 24</h3>
+                <p class="text-[11px] text-white/85 mt-0.5">24 hours • 10 Mbps</p>
+                <div class="mt-2.5 flex items-center justify-between">
+                  <span class="text-xl font-black">TSh 1,000</span>
+                  <button onclick="openBuyModal(2)" class="tap-scale bg-white text-[#C9521B] font-extrabold text-[11px] px-3 py-2 rounded-full shadow-lg">Buy Now</button>
+                </div>
+              </div>
+              <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-white/15 blur-xl"></div>
+            </div>
+            <div class="space-y-3" id="packagesList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== TAB 3: SOKO =================== -->
+      <div id="tab-soko" class="tab-page page-bg">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+          <div class="px-4 pt-10 pb-2 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90" data-i18n="soko_sub">Rewards &amp; Gear</p>
+              <h2 class="text-xl font-extrabold tracking-tight text-white">Soko</h2>
+            </div>
+            <button onclick="openCartDrawer()" class="tap-scale relative cart-button glass-orb rounded-full w-9 h-9 flex items-center justify-center">
+              <svg class="w-4 h-4 text-white relative z-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M6 7h12l1 13H5L6 7z" stroke-linejoin="round"/>
+                <path d="M9 7a3 3 0 0 1 6 0"/>
+              </svg>
+              <span id="cartBadge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E06B2E] border border-white/40 text-[10px] font-extrabold flex items-center justify-center shadow">0</span>
+            </button>
+          </div>
+          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-24">
+            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-[#1a0e09]/95 backdrop-blur-xl">
+              <div class="flex gap-1.5">
+                <label class="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-2.5 h-9">
+                  <i class="fa-solid fa-magnifying-glass text-white/50 text-[10px]"></i>
+                  <input id="sokoSearch" type="search" placeholder="Search the shop" oninput="renderSoko()" class="w-full min-w-0 bg-transparent outline-none text-[11px] text-white placeholder:text-white/45" aria-label="Search products">
+                </label>
+                <select id="sokoCategory" onchange="renderSoko()" aria-label="Filter products" class="max-w-[100px] rounded-lg border border-white/15 bg-[#2b140b] px-2 text-[10px] text-white outline-none">
+                  <option value="all">All items</option><option value="Gear">Gear</option><option value="Audio">Audio</option><option value="Home">Home</option>
+                </select>
+              </div>
+            </div>
+            <p class="text-[10px] font-semibold uppercase tracking-widest text-white/50 mt-1.5 mb-1.5">Featured picks <span class="normal-case tracking-normal">· swipe to explore</span></p>
+            <div class="soko-rail" id="sokoGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== TAB 4: SETTING =================== -->
+      <div id="tab-setting" class="tab-page page-bg">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+          <div class="px-5 pt-12 pb-3">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90" data-i18n="set_sub">Account &amp; Network</p>
+            <h2 class="text-2xl font-extrabold tracking-tight text-white" data-i18n="set_title">Setting</h2>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar px-5 pb-28 space-y-4">
+            <div class="glass-orange rounded-3xl p-4 flex items-center gap-3.5">
+              <div class="w-14 h-14 rounded-2xl bg-white/25 border border-white/40 flex items-center justify-center text-2xl shadow">🔥</div>
+              <div class="flex-1">
+                <h3 class="font-extrabold text-base leading-tight">Juma Bakari</h3>
+                <p class="text-xs text-white/85">Kunduchi, Dar es Salaam</p>
+                <div class="mt-1.5 flex items-center gap-2 text-[11px] font-bold">
+                  <span class="bg-white/20 px-2 py-0.5 rounded-full">⚡ <span class="balance-mirror">50mb</span></span>
+                  <span class="bg-white/20 px-2 py-0.5 rounded-full">🔥 7-Day Streak</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-card rounded-3xl p-4 space-y-3.5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-sm font-bold">Hot Bando Wifi</p>
+                  <p id="connStatusText" class="text-xs text-emerald-300 font-medium">● Connected • 5G Ready</p>
+                </div>
+                <div id="connSwitch" onclick="toggleConnection()" class="switch-track on">
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-white/10">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <span class="text-white/70">Live Speed Meter</span>
+                  <span id="speedValue" class="font-extrabold text-orange-300">84.2 Mbps</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                  <div id="speedBar" class="h-full rounded-full bg-gradient-to-r from-[#F08A4B] via-[#E06B2E] to-emerald-400 transition-all duration-500" style="width: 78%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-card rounded-3xl p-4 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-sm font-bold">Notifications</p>
+                  <p class="text-xs text-white/60">Data alerts &amp; free MB drops</p>
+                </div>
+                <div id="notifSwitch" onclick="toggleSwitch('notifSwitch', 'Notifications updated')" class="switch-track on">
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Language</p>
+                  <p class="text-xs text-white/60">English / Kiswahili</p>
+                </div>
+                <button id="langBtn" onclick="toggleLanguage()" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold">English</button>
+              </div>
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Glass Accent</p>
+                  <p class="text-xs text-white/60">Dark / Warm Light Glass</p>
+                </div>
+                <div id="glassSwitch" onclick="toggleGlassAccent()" class="switch-track">
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Available Ads</p>
+                  <p class="text-xs text-white/60">Tazama matangazo upate MB bure</p>
+                </div>
+                <button onclick="openAdsGallery()" class="tap-scale text-xs font-bold text-orange-300 px-1">see available ads</button>
+              </div>
+            </div>
+
+            <!-- Balance card from index_01 (dashboard) -->
+            <div class="mx-0 balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
+              <div class="flex items-center justify-between"><p class="text-white/80 text-xs font-medium">Time Remaining</p><i class="fas fa-wifi text-white/80"></i></div>
+              <p class="text-3xl font-bold mt-1" id="remainingTime">26 dakika</p>
+              <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
+                <div><p class="text-white/70 text-xs">Free Data (Ads)</p><p class="font-bold" id="freeMB">350 MB</p></div>
+                <div class="text-center"><p class="text-white/70 text-xs">Paid Data</p><p class="font-bold" id="paidMB">1800.00 MB</p></div>
+                <div class="text-right"><p class="text-white/70 text-xs">Ads Left</p><p class="font-bold" id="adsRemaining">7</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== FLOATING BOTTOM NAV =================== -->
+      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40">
+        <nav id="bottomNav" class="glass-orange-soft rounded-full px-1.5 py-1.5 grid grid-cols-4 items-stretch relative gap-1">
+          <div id="navIndicator"></div>
+          <button onclick="switchTab('home')" data-nav="home" class="nav-btn relative z-10 tap-scale flex flex-col items-center justify-center gap-1 py-2 rounded-full text-white min-h-[56px]">
+            <svg class="w-5 h-5 mx-auto block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/>
+            </svg>
+            <span class="text-[10.5px] font-bold leading-none text-center w-full">Home</span>
+          </button>
+          <button onclick="switchTab('packages')" data-nav="packages" class="nav-btn relative z-10 tap-scale flex flex-col items-center justify-center gap-1 py-2 rounded-full text-white/75 min-h-[56px]">
+            <svg class="w-5 h-5 mx-auto block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="8" width="18" height="4" rx="1"/>
+              <path d="M12 8v13M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>
+              <path d="M12 8H8.5a2.5 2.5 0 1 1 0-5C11 3 12 8 12 8zM12 8h3.5a2.5 2.5 0 1 0 0-5C13 3 12 8 12 8z"/>
+            </svg>
+            <span class="text-[10.5px] font-semibold leading-none text-center w-full">Packages</span>
+          </button>
+          <button onclick="switchTab('soko')" data-nav="soko" class="nav-btn relative z-10 tap-scale flex flex-col items-center justify-center gap-1 py-2 rounded-full text-white/75 min-h-[56px]">
+            <svg class="w-5 h-5 mx-auto block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 8h12l1 12H5L6 8z"/>
+              <path d="M9 8a3 3 0 0 1 6 0"/>
+              <path d="M9.5 13a2.5 2.5 0 0 0 5 0"/>
+            </svg>
+            <span class="text-[10.5px] font-semibold leading-none text-center w-full">Soko</span>
+          </button>
+          <button onclick="switchTab('setting')" data-nav="setting" class="nav-btn relative z-10 tap-scale flex flex-col items-center justify-center gap-1 py-2 rounded-full text-white/75 min-h-[56px]">
+            <svg class="w-5 h-5 mx-auto block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            <span class="text-[10.5px] font-semibold leading-none text-center w-full">Setting</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- =================== SHARED BACKDROP =================== -->
+      <div id="backdrop" class="sheet-backdrop" onclick="closeAllSheets()"></div>
+
+      <!-- =================== COMMENTS SHEET =================== -->
+      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 id="commentsTitle" class="text-sm font-extrabold">Comments (2.4K)</h3>
+          <button onclick="closeAllSheets()" class="tap-scale text-white/60 hover:text-white text-sm font-bold px-2">✕</button>
+        </div>
+        <div id="commentsList" class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1"></div>
+        <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+          <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[10px] font-bold shrink-0">Y</div>
+          <input id="commentInput" type="text" placeholder="Add a vibe comment..." onkeydown="if(event.key==='Enter')postComment()" class="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-3.5 py-2.5 text-xs text-white placeholder-white/50 outline-none" />
+          <button onclick="postComment()" class="tap-scale glass-orange px-3.5 py-2.5 rounded-full text-xs font-extrabold">Post</button>
+        </div>
+      </div>
+
+      <!-- =================== REWARD SHEET =================== -->
+      <div id="rewardSheet" class="sheet-panel glass-dark rounded-t-[32px] p-6 text-center">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-4"></div>
+        <div class="w-16 h-16 mx-auto rounded-3xl glass-orange flex items-center justify-center text-3xl mb-3 shadow-lg">🎁</div>
+        <h3 class="text-xl font-extrabold">Tupigie pata 100mb</h3>
+        <p class="text-xs text-white/75 mt-1 max-w-[260px] mx-auto">Call our instant Hot Bando line or share with a friend to claim <span class="text-orange-300 font-bold">+100mb</span> high-speed data right now!</p>
+        <div class="mt-5 space-y-2.5">
+          <button onclick="claimReward('call')" class="tap-scale w-full cta-shimmer glass-orange py-3.5 rounded-2xl font-extrabold text-sm">
+            📞 Simulate Call &amp; Claim +100mb
+          </button>
+          <button onclick="claimReward('refer')" class="tap-scale w-full bg-white/12 hover:bg-white/18 border border-white/20 py-3 rounded-2xl font-bold text-sm">
+            🔗 Copy Referral Link (+100mb)
+          </button>
+        </div>
+      </div>
+
+      <!-- =================== BUY PACKAGE MODAL =================== -->
+      <div id="buySheet" class="sheet-panel glass-dark rounded-t-[32px] p-6">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-4"></div>
+        <h3 class="text-lg font-extrabold" id="buyTitle">Buy Bundle</h3>
+        <p class="text-xs text-white/70 mt-0.5">Choose your mobile money wallet</p>
+        <div class="mt-4 space-y-2.5">
+          <button onclick="completePurchase('M-Pesa')" class="tap-scale w-full glass-card rounded-2xl p-3.5 flex items-center justify-between">
+            <span class="font-bold text-sm flex items-center gap-2.5"><span class="w-3 h-3 rounded-full bg-red-500"></span>M-Pesa</span>
+            <span class="text-xs text-orange-300 font-bold">Instant</span>
+          </button>
+          <button onclick="completePurchase('Airtel Money')" class="tap-scale w-full glass-card rounded-2xl p-3.5 flex items-center justify-between">
+            <span class="font-bold text-sm flex items-center gap-2.5"><span class="w-3 h-3 rounded-full bg-rose-400"></span>Airtel Money</span>
+            <span class="text-xs text-orange-300 font-bold">Instant</span>
+          </button>
+          <button onclick="completePurchase('Tigo Pesa')" class="tap-scale w-full glass-card rounded-2xl p-3.5 flex items-center justify-between">
+            <span class="font-bold text-sm flex items-center gap-2.5"><span class="w-3 h-3 rounded-full bg-blue-400"></span>Tigo Pesa</span>
+            <span class="text-xs text-orange-300 font-bold">Instant</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- =================== SOKO CART DRAWER =================== -->
+      <div id="cartSheet" class="sheet-panel glass-dark rounded-t-[32px] p-6 max-h-[78%] flex flex-col">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-extrabold">Your Soko Cart</h3>
+            <p class="text-[11px] text-white/55">Nunua bidhaa, pata MB bure ya zawadi 🎁</p>
+          </div>
+          <button onclick="closeAllSheets()" class="tap-scale text-white/60 text-sm font-bold px-2">✕</button>
+        </div>
+        <div id="cartItemsList" class="flex-1 overflow-y-auto no-scrollbar space-y-2.5 mb-4"></div>
+        <div class="border-t border-white/10 pt-3 space-y-2">
+          <div class="flex items-center justify-between text-sm"><span class="text-white/65">Subtotal</span><span id="cartSubtotal" class="font-bold">TSh 0</span></div>
+          <div class="flex items-center justify-between text-sm"><span class="text-white/65">Gift data</span><span id="cartGiftMb" class="font-bold text-orange-300">+0 MB</span></div>
+          <div class="flex gap-2 pt-1">
+            <button onclick="clearCart()" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm">Clear</button>
+            <button onclick="checkoutCart()" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm">Checkout &amp; Get MB</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== ADS GALLERY / PLAYER (ported from index_01, TikTok-style) =================== -->
+      <div id="adsGallerySheet" class="sheet-panel bg-[#0a0a0f] flex flex-col" style="height:100%;max-height:100%;border-radius:0;">
+        <div class="ads-gallery-header px-4 pt-10 pb-3 flex items-center justify-between border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur sticky top-0 z-20">
+          <button onclick="closeAdsGallery()" class="tap-scale w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-chevron-left"></i></button>
+          <div class="text-center flex-1">
+            <p class="text-[10px] uppercase tracking-widest text-orange-300/90 font-semibold">Ads</p>
+            <h2 class="text-lg font-extrabold text-white">Pata MB bure</h2>
+          </div>
+          <button onclick="closeAdsGallery()" class="tap-scale w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto no-scrollbar pb-8" id="adsGalleryBody">
+          <!-- PROFILE VIEW -->
+          <div id="adsProfileView" style="display:none">
+            <div class="p-4">
+              <div class="flex items-center gap-4">
+                <div id="adsProfileAvatar" class="w-20 h-20 rounded-full bg-gradient-to-br from-[#FF7A30] to-[#8b5cf6] flex items-center justify-center text-2xl font-extrabold text-white border-2 border-white/10">H</div>
+                <div class="flex-1 min-w-0">
+                  <h3 id="adsProfileName" class="text-white font-extrabold text-lg truncate">@hotbando</h3>
+                  <p id="adsProfileBio" class="text-xs text-white/60 mt-1">Official HotBando offers</p>
+                  <div class="flex gap-4 mt-3 text-xs text-white/70">
+                    <span><b id="adsProfilePosts" class="text-white">0</b> posts</span>
+                    <span><b id="adsProfileFollowers" class="text-white">0</b> followers</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="px-1">
+              <p class="px-3 pb-2 text-xs font-semibold text-white/60">Videos</p>
+              <div id="adsProfileGrid" class="grid grid-cols-3 gap-1"></div>
+            </div>
+            <div class="p-4"><button onclick="backToAdsHome()" class="text-sm text-orange-300 font-semibold"><i class="fa-solid fa-arrow-left mr-2"></i>Back to ads</button></div>
+          </div>
+
+          <!-- PLAYER VIEW -->
+          <div id="adsPlayerView" style="display:none">
+            <div class="ads-compact-player mx-4 mt-4 rounded-2xl overflow-hidden bg-black aspect-[9/14] max-h-[58vh] flex items-center justify-center relative">
+              <div id="adsPlayerMedia" class="w-full h-full flex items-center justify-center"></div>
+              <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/85 to-transparent">
+                <button onclick="openAdsProfile(currentAd.accountId)" class="flex items-center gap-2 mb-2">
+                  <div id="adsPlayerAvatar" class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold border border-white/20">H</div>
+                  <span id="adsPlayerAccount" class="text-white font-bold text-sm">@hotbando</span>
+                </button>
+                <p id="adsPlayerTitle" class="text-white font-semibold text-sm"></p>
+                <p id="adsPlayerDesc" class="text-white/70 text-xs mt-1"></p>
+              </div>
+            </div>
+            <div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-semibold text-white">Earn free data</p>
+                  <p class="text-xs text-white/50" id="adsPlayerMeta"></p>
+                </div>
+                <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full flex-shrink-0"><i class="fa-solid fa-database"></i> <span id="adsPlayerReward"></span></span>
+              </div>
+              <button class="mt-3 w-full bg-[#FF7A30] text-white font-semibold py-3 rounded-xl tap-scale" onclick="completeAdReward()"><i class="fa-solid fa-circle-check mr-2"></i>Done — claim reward</button>
+              <p id="adsInlineMsg" class="text-sm mt-3 p-3 rounded-xl" style="display:none"></p>
+            </div>
+            <p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">More from this account</p>
+            <div id="adsMoreGrid" class="grid grid-cols-3 gap-1 px-1"></div>
+            <div class="p-4"><button onclick="backToAdsHome()" class="text-sm text-orange-300 font-semibold"><i class="fa-solid fa-arrow-left mr-2"></i>Back to all ads</button></div>
+          </div>
+
+          <!-- HOME GRID VIEW (default: 3-column square grid like TikTok) -->
+          <div id="adsHomeView">
+            <div class="mx-3 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-xl p-2.5 flex items-center justify-between">
+              <div><p class="text-xs font-semibold text-white">Ads Watched Today</p><p class="text-[10px] text-white/50">Tazama matangazo kupata data bure</p></div>
+              <p class="text-lg font-bold text-purple-400" id="adsWatchedCount">0</p>
+            </div>
+
+            <div class="px-3 pt-2.5 flex items-center gap-1.5">
+              <div class="flex-1 min-w-0 flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5">
+                <i class="fa-solid fa-magnifying-glass text-white/40 text-[10px]"></i>
+                <input id="adsSearchInput" oninput="renderAdsHome()" type="text" placeholder="Search ads..." class="bg-transparent outline-none w-full min-w-0 text-[10px] text-white placeholder-white/40" />
+              </div>
+              <select id="adsCategoryFilter" onchange="renderAdsHome()" class="bg-white/5 border border-white/10 rounded-lg px-1.5 py-1.5 text-[10px] text-white outline-none max-w-[82px]">
+                <option value="all">All</option>
+                <option value="Video">Video</option>
+                <option value="Banner">Banner</option>
+              </select>
+              <button id="adsViewToggle" onclick="toggleAdsView()" class="tap-scale shrink-0 w-7 h-7 rounded-lg bg-white/5 border border-white/10 text-white/80 flex items-center justify-center text-[10px]" title="Switch view">
+                <i class="fa-solid fa-list"></i>
+              </button>
+            </div>
+
+            <p id="adsResultsTitle" class="px-3 pt-3 pb-1.5 text-xs font-semibold text-white">Available Ads</p>
+            <div id="adsGrid" class="ads-grid grid grid-cols-3 gap-1 px-1"></div>
+            <div id="adsListView" class="px-3 space-y-2" style="display:none"></div>
+            <div id="adsLoadMore" class="px-3 pt-3 pb-5 text-center"></div>
+          </div>
+        </div>
+      </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== STATE ====================
+    const state = {
+      balanceMb: 50,
+      freeMb: 350,
+      paidMb: 1800,
+      remainingMin: 26,
+      adsWatched: 0,
+      adsVisibleCount: 48,
+      adsFilterKey: '',
+      cart: [],
+      connected: true,
+      lang: 'en',
+      activeTab: 'home',
+      activeSubTab: 'foryou',
+      activeCommentFeedIndex: 0,
+      nextCommentId: 100,
+      replyingToCommentId: null,
+      expandedCommentReplies: new Set(),
+      pendingBuy: null,
+      feeds: [
+        {
+          id: 1,
+          creator: '@neema.vibes',
+          track: 'Amapiano Sunset Mix • Dar',
+          caption: 'Dar street dance energy 🔥 Connected on Hot Bando Wifi zero lag!',
+          likes: 142000, likesLabel: '142K', liked: false,
+          commentsCount: 2400, commentsLabel: '2.4K',
+          shares: 18500, sharesLabel: '18.5K',
+          img: 'https://images.unsplash.com/photo-1547153760-18fc86324498?auto=format&fit=crop&w=900&q=80',
+          bg: 'radial-gradient(circle at 30% 25%, #F08A4B 0%, #C9521B 42%, #240e06 100%)',
+          emoji: '💃🏾',
+          comments: [
+            { user: 'asha_tz', text: 'Hii vibe ni noma sana! 🔥🔥' },
+            { user: 'david_k', text: 'Hot Bando Wifi never buffers!' },
+            { user: 'farida.m', text: 'Already claimed my 100mb 🧡' }
+          ]
+        },
+        {
+          id: 2,
+          creator: '@kunda.beats',
+          track: 'Golden Hour Session • Kunduchi',
+          caption: 'Rooftop vibes in Kunduchi as the sun melts into the Indian Ocean 🌅',
+          likes: 98400, likesLabel: '98.4K', liked: false,
+          commentsCount: 1120, commentsLabel: '1.1K',
+          shares: 9200, sharesLabel: '9.2K',
+          img: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80',
+          bg: 'radial-gradient(circle at 70% 20%, #ff9d5c 0%, #E06B2E 45%, #1c0b05 100%)',
+          emoji: '🎧',
+          comments: [
+            { user: 'sam_bongo', text: 'Track ID please?! 🎧', likes:12, replies:[{ user:'kunda.beats', text:'It’s called Golden Hour! 🎶', likes:3, replies:[] }] },
+            { user: 'linda_j', text: 'Pure sunset perfection.' }
+          ]
+        },
+        {
+          id: 3,
+          creator: '@bongo.crew',
+          track: 'Bando Cypher Vol. 4',
+          caption: 'When the free 100mb drops right in the middle of the dance cypher 😂📶',
+          likes: 215000, likesLabel: '215K', liked: false,
+          commentsCount: 4800, commentsLabel: '4.8K',
+          shares: 31200, sharesLabel: '31.2K',
+          img: 'https://images.unsplash.com/photo-1504609773096-104ff2c73ba4?auto=format&fit=crop&w=900&q=80',
+          bg: 'radial-gradient(circle at 40% 65%, #F08A4B 0%, #9b350b 52%, #180904 100%)',
+          emoji: '🎶',
+          comments: [
+            { user: 'tino_x', text: 'Too smooth!! 10/10' },
+            { user: 'neema.vibes', text: 'Let’s collab this weekend!' }
+          ]
+        },
+        {
+          id: 4,
+          creator: '@zuri.stream',
+          track: 'Late Night Lo-Fi • 5G Live',
+          caption: 'Streaming 4K effortlessly on Hot Bando 5G anywhere in the city 🚀',
+          likes: 86200, likesLabel: '86.2K', liked: false,
+          commentsCount: 940, commentsLabel: '940',
+          shares: 7400, sharesLabel: '7.4K',
+          img: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80',
+          bg: 'radial-gradient(circle at 60% 30%, #E06B2E 0%, #6b2407 50%, #120602 100%)',
+          emoji: '🎤',
+          comments: [
+            { user: 'mussa.dev', text: 'Ping is literally 12ms! 🔥' }
+          ]
+        }
+      ],
+      packages: [
+        { id:1, name:'MASAA 6', durationHours:6, speedMbps:5, dataLimitMb:0, price:500, tag:'6 hours', emoji:'⚡', featured:false },
+        { id:2, name:'MASAA 24', durationHours:24, speedMbps:10, dataLimitMb:0, price:1000, tag:'24 hours', emoji:'🔥', featured:true },
+        { id:3, name:'WIKI 1', durationHours:168, speedMbps:10, dataLimitMb:0, price:6000, tag:'7 days', emoji:'📅', featured:false },
+        { id:4, name:'MWEZI 1', durationHours:720, speedMbps:15, dataLimitMb:0, price:40000, tag:'30 days', emoji:'🚀', featured:false }
+      ],
+      soko: [
+        { id: 's1', name: 'Hot Bando MiFi 5G', price: 65000, giftMb: 6500, emoji: '📡', tag:'Best seller', category:'Gear' },
+        { id: 's2', name: 'Sunset Earbuds', price: 28000, giftMb: 2800, emoji: '🎧', tag:'Hot', category:'Audio' },
+        { id: 's3', name: 'Pro Home Router', price: 110000, giftMb: 11000, emoji: '📶', tag:'Pro', category:'Home' },
+        { id: 's4', name: 'Creator Hoodie', price: 45000, giftMb: 4500, emoji: '🧡', tag:'New', category:'Gear' }
+      ]
+    };
+
+    // ==================== RENDER ====================
+    function renderFeed() {
+      const container = document.getElementById('feedScroller');
+      container.innerHTML = state.feeds.map((item, idx) => `
+        <section class="feed-item" data-index="${idx}" style="background:${item.bg};" onclick="handleFeedTap(event, this, ${idx})">
+          <!-- Ambient animated glow orbs (always visible even offline) -->
+          <div class="orb-float absolute -top-12 -left-12 w-64 h-64 rounded-full bg-[#F08A4B]/30 blur-3xl pointer-events-none"></div>
+          <div class="orb-float absolute bottom-20 -right-12 w-72 h-72 rounded-full bg-[#C9521B]/35 blur-3xl pointer-events-none" style="animation-delay:-3s;"></div>
+
+          <!-- High-res lifestyle photo with automatic graceful fallback -->
+          <img
+            src="${item.img}"
+            alt="${item.creator}"
+            class="ken-burns"
+            loading="eager"
+            onerror="this.style.display='none';"
+          />
+
+          <!-- Rich sunset vignette -->
+          <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(18,8,4,0.5) 0%, rgba(0,0,0,0.06) 36%, rgba(0,0,0,0.14) 68%, rgba(24,10,4,0.78) 100%);"></div>
+
+          <!-- Play/Pause Ripple Indicator -->
+          <div class="play-indicator absolute inset-0 flex items-center justify-center pointer-events-none opacity-0">
+            <div class="w-16 h-16 rounded-full glass-orb flex items-center justify-center">
+              <svg class="w-7 h-7 text-white relative z-10" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Bottom-Left Creator & Track Info -->
+          <div class="absolute left-4 right-20 bottom-[168px] z-20 pointer-events-none text-shadow-sm">
+            <p class="text-[14.5px] font-extrabold text-white">${item.creator}</p>
+            <p class="text-[12.5px] text-white/90 leading-snug mt-0.5">${item.caption}</p>
+            <div class="mt-2 inline-flex items-center gap-2 glass-dark px-2.5 py-1 rounded-full">
+              <div class="flex items-end gap-[2px] h-3">
+                <div class="eq-bar" style="animation-delay:0s;"></div>
+                <div class="eq-bar" style="animation-delay:0.2s;"></div>
+                <div class="eq-bar" style="animation-delay:0.4s;"></div>
+              </div>
+              <span class="text-[10.5px] font-semibold text-white/90">${item.track}</span>
+            </div>
+          </div>
+
+          <!-- Right-Side Circular Liquid-Glass Social Stack -->
+          <div class="absolute right-3.5 bottom-[174px] z-20 flex flex-col items-center gap-4" onclick="event.stopPropagation()">
+            <button onclick="toggleLike(${idx}, event)" class="tap-scale flex flex-col items-center gap-1">
+              <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                <svg id="heart-${idx}" class="w-6 h-6 relative z-10 transition-colors duration-200 ${item.liked ? 'text-[#FF5A36]' : 'text-white'} drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+              </div>
+              <span id="likeCount-${idx}" class="text-[11.5px] font-bold text-white text-shadow-sm">${item.likesLabel}</span>
+            </button>
+
+            <button onclick="openComments(${idx})" class="tap-scale flex flex-col items-center gap-1">
+              <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                <svg class="w-6 h-6 relative z-10 text-white drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 3C6.48 3 2 6.58 2 11c0 2.04.96 3.9 2.55 5.31L3.5 21l4.94-2.06c1.12.3 2.32.46 3.56.46 5.52 0 10-3.58 10-8s-4.48-8.4-10-8.4zM8 12a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 8 12zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 12 12zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 16 12z"/>
+                </svg>
+              </div>
+              <span id="commentCount-${idx}" class="text-[11.5px] font-bold text-white text-shadow-sm">${item.commentsLabel}</span>
+            </button>
+
+            <button onclick="shareFeed(${idx})" class="tap-scale flex flex-col items-center gap-1">
+              <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                <svg class="w-6 h-6 relative z-10 text-white drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M14 5V2l8 7-8 7v-3.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-13z"/>
+                </svg>
+              </div>
+              <span id="shareCount-${idx}" class="text-[11.5px] font-bold text-white text-shadow-sm">${item.sharesLabel}</span>
+            </button>
+          </div>
+        </section>
+      `).join('');
+    }
+
+    function fmtPrice(n){ return Number(n).toLocaleString(); }
+    function packageMeta(p){
+      return `${p.tag} · ${p.speedMbps} Mbps`;
+    }
+    function renderPackages() {
+      const featured = state.packages.find(p=>p.featured) || state.packages[0];
+      // feature top card visual in list by ordering featured first
+      const list = [featured, ...state.packages.filter(p=>p.id!==featured.id)];
+      document.getElementById('packagesList').innerHTML = list.map(pkg => `
+        <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2 ${pkg.id===featured.id ? 'border border-orange-300/40' : ''}">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 shrink-0 rounded-xl glass-orange flex items-center justify-center text-lg">${pkg.emoji}</div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h4 class="font-extrabold text-[13px]">${pkg.name}</h4>
+                ${pkg.id===featured.id ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-[#FF7A30]/20 text-orange-200 font-bold">Featured</span>' : ''}
+              </div>
+              <p class="text-[10px] text-white/65">${packageMeta(pkg)}</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-xs font-black text-orange-300">${fmtPrice(pkg.price)} <span class="text-[9px] font-semibold text-orange-200/80">TZS</span></p>
+            <button onclick="openBuyModal(${pkg.id})" class="tap-scale mt-1 bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1 rounded-full text-[10px] font-bold">Buy</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function cartQty(id){ const it = state.cart.find(x=>x.id===id); return it ? it.qty : 0; }
+    function cartTotals(){
+      const subtotal = state.cart.reduce((s,i)=>s + (i.price*i.qty), 0);
+      const giftMb = state.cart.reduce((s,i)=>s + (i.giftMb*i.qty), 0);
+      const count = state.cart.reduce((s,i)=>s + i.qty, 0);
+      return {subtotal, giftMb, count};
+    }
+    function renderSoko() {
+      const query = (document.getElementById('sokoSearch')?.value || '').trim().toLowerCase();
+      const category = document.getElementById('sokoCategory')?.value || 'all';
+      const items = state.soko.filter(item => (!query || `${item.name} ${item.tag} ${item.category}`.toLowerCase().includes(query)) && (category === 'all' || item.category === category));
+      document.getElementById('sokoGrid').innerHTML = items.length ? items.map(item => {
+        const qty = cartQty(item.id);
+        return `
+        <div class="glass-card soko-card rounded-2xl p-2.5 flex flex-col justify-between">
+          <div>
+            <div class="h-[72px] rounded-xl bg-gradient-to-br from-[#F08A4B]/30 to-[#C9521B]/20 border border-white/15 flex items-center justify-center text-3xl mb-2 relative">
+              ${item.emoji}
+              <span class="absolute top-2 left-2 text-[9px] font-bold px-2 py-0.5 rounded-full bg-black/35 border border-white/10 text-white/90">${item.tag}</span>
+            </div>
+            <h4 class="font-bold text-[11px] leading-snug">${item.name}</h4>
+            <p class="text-[10px] text-orange-300 font-extrabold mt-0.5">TSh ${fmtPrice(item.price)}</p>
+            <p class="text-[9px] text-green-300/90 mt-0.5">🎁 +${item.giftMb.toLocaleString()} MB</p>
+          </div>
+          ${qty > 0 ? `
+            <div class="mt-2 flex items-center justify-between gap-2 bg-white/8 border border-white/10 rounded-lg p-1">
+              <button onclick="changeCartQty('${item.id}', -1)" class="tap-scale w-7 h-7 rounded-md bg-white/10 text-white font-bold">−</button>
+              <span class="text-[11px] font-extrabold min-w-[20px] text-center">${qty}</span>
+              <button onclick="changeCartQty('${item.id}', 1)" class="tap-scale w-7 h-7 rounded-md bg-[#FF7A30] text-white font-bold">+</button>
+            </div>
+          ` : `
+            <button onclick="addToCart('${item.id}')" class="tap-scale mt-2 w-full glass-orange py-2 rounded-lg text-[10px] font-extrabold">Add to Cart</button>
+          `}
+        </div>`;
+      }).join('') : '<p class="text-xs text-white/55 py-8">No products match your search.</p>';
+      updateCartBadge();
+    }
+
+    // ==================== INTERACTIONS ====================
+    function positionNavIndicator(tab) {
+      const nav = document.getElementById('bottomNav');
+      const indicator = document.getElementById('navIndicator');
+      const btn = nav && nav.querySelector(`[data-nav="${tab}"]`);
+      if (!nav || !indicator || !btn) return;
+      const nr = nav.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      const pad = 6; // nav p-1.5
+      indicator.style.left = pad + 'px';
+      indicator.style.width = (br.width) + 'px';
+      indicator.style.transform = `translateX(${Math.max(0, br.left - nr.left - pad)}px)`;
+    }
+    window.addEventListener('resize', () => switchTab(state.activeTab || 'home'));
+    window.addEventListener('load', () => positionNavIndicator(state.activeTab || 'home'));
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const desktopSplit = window.matchMedia('(min-width: 980px)').matches;
+      const order = ['home', 'packages', 'soko', 'setting'];
+      const idx = order.indexOf(tab);
+      positionNavIndicator(tab);
+
+      document.querySelectorAll('.tab-page').forEach(el => el.classList.remove('active'));
+      if (desktopSplit) {
+        document.getElementById('tab-home').classList.add('active');
+        document.getElementById(`tab-${tab === 'home' ? 'packages' : tab}`).classList.add('active');
+      } else {
+        document.getElementById(`tab-${tab}`).classList.add('active');
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.nav === tab;
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('text-white/75', !isActive);
+      });
+      document.querySelectorAll('.dnav-btn').forEach(btn => {
+        const isActive = btn.dataset.dnav === tab;
+        btn.classList.toggle('bg-white/10', isActive);
+        btn.classList.toggle('border-white/10', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('border-transparent', !isActive);
+        btn.classList.toggle('text-white/75', !isActive);
+      });
+      if (tab === 'setting') updateAdsStats();
+      closeAdsGallery();
+    }
+
+    function switchSubTab(sub) {
+      state.activeSubTab = sub;
+      const followingBtn = document.getElementById('subTabFollowing');
+      const forYouBtn = document.getElementById('subTabForYou');
+      const underline = document.getElementById('subTabUnderline');
+
+      if (sub === 'following') {
+        followingBtn.className = 'tap-scale text-[15px] font-bold text-white text-shadow-sm transition pb-1.5';
+        forYouBtn.className = 'tap-scale text-[15px] font-semibold text-white/75 text-shadow-sm transition pb-1.5';
+        underline.style.left = '18px';
+        underline.style.width = '36px';
+        showToast('Showing creators you follow');
+      } else {
+        forYouBtn.className = 'tap-scale text-[15px] font-bold text-white text-shadow-sm transition pb-1.5';
+        followingBtn.className = 'tap-scale text-[15px] font-semibold text-white/75 text-shadow-sm transition pb-1.5';
+        underline.style.left = '97px';
+        underline.style.width = '34px';
+      }
+    }
+
+    let lastTap = 0;
+    function handleFeedTap(event, el, idx) {
+      const now = Date.now();
+      if (now - lastTap < 280) {
+        spawnHearts(event.clientX, event.clientY);
+        if (!state.feeds[idx].liked) toggleLike(idx, { currentTarget: document.getElementById(`heart-${idx}`).parentElement });
+        lastTap = 0;
+        return;
+      }
+      lastTap = now;
+      const isPaused = el.classList.toggle('paused');
+      const indicator = el.querySelector('.play-indicator');
+      indicator.classList.remove('play-ripple');
+      void indicator.offsetWidth;
+      indicator.classList.add('play-ripple');
+      showToast(isPaused ? 'Paused' : 'Playing');
+    }
+
+    function formatShort(num) {
+      return num >= 1000 ? (num / 1000).toFixed(num % 1000 === 0 ? 0 : 1) + 'K' : String(num);
+    }
+
+    function toggleLike(idx, event) {
+      const item = state.feeds[idx];
+      item.liked = !item.liked;
+      item.likes += item.liked ? 1 : -1;
+      item.likesLabel = formatShort(item.likes);
+      document.getElementById(`likeCount-${idx}`).textContent = item.likesLabel;
+      const heart = document.getElementById(`heart-${idx}`);
+      heart.classList.toggle('text-[#FF5A36]', item.liked);
+      heart.classList.toggle('text-white', !item.liked);
+      if (item.liked) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        spawnHearts(rect.left + rect.width / 2, rect.top + 10);
+      }
+    }
+
+    function spawnHearts(x, y) {
+      for (let i = 0; i < 6; i++) {
+        const el = document.createElement('div');
+        el.className = 'floating-heart text-lg';
+        el.textContent = i % 2 === 0 ? '❤️' : '🧡';
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.setProperty('--dx', `${(Math.random() - 0.5) * 64}px`);
+        el.style.setProperty('--rot', `${(Math.random() - 0.5) * 40}deg`);
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 1150);
+      }
+    }
+
+    function shareFeed(idx) {
+      const item = state.feeds[idx];
+      item.shares += 1;
+      item.sharesLabel = formatShort(item.shares);
+      document.getElementById(`shareCount-${idx}`).textContent = item.sharesLabel;
+      copyText(`https://hotbando.wifi/v/${item.id}`);
+      showToast('Link copied! Share & earn MBs 🔥');
+    }
+
+    function openComments(idx) {
+      state.activeCommentFeedIndex = idx;
+      state.replyingToCommentId = null;
+      const item = state.feeds[idx];
+      document.getElementById('commentsTitle').textContent = `Comments (${item.commentsLabel})`;
+      renderCommentsList();
+      document.getElementById('backdrop').classList.add('open', 'comments-backdrop');
+      document.getElementById('commentsSheet').classList.add('open');
+    }
+
+    function escapeCommentHtml(value) {
+      return String(value).replace(/[&<>\"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    }
+    function prepareComment(comment) {
+      if (!comment.id) comment.id = state.nextCommentId++;
+      if (!Number.isFinite(comment.likes)) comment.likes = 0;
+      if (typeof comment.liked !== 'boolean') comment.liked = false;
+      if (!Array.isArray(comment.replies)) comment.replies = [];
+      comment.replies.forEach(reply => prepareComment(reply));
+      return comment;
+    }
+    function commentMarkup(comment, isReply = false) {
+      prepareComment(comment);
+      const user = escapeCommentHtml(comment.user);
+      const text = escapeCommentHtml(comment.text);
+      const replying = state.replyingToCommentId === comment.id;
+      const replyForm = replying ? `
+        <div class="flex items-center gap-2 mt-2">
+          <input id="replyInput" type="text" maxlength="240" placeholder="Reply to @${user}..." onkeydown="if(event.key==='Enter')postReply(${comment.id})" class="flex-1 min-w-0 bg-white/[0.07] border border-white/10 rounded-full px-3 py-2 text-[11px] text-white placeholder-white/45 outline-none">
+          <button onclick="postReply(${comment.id})" class="text-[11px] font-bold text-orange-300 px-1">Send</button>
+        </div>` : '';
+      const repliesVisible = state.expandedCommentReplies.has(comment.id) || replying;
+      const replies = comment.replies.length && repliesVisible ? `
+        <div class="mt-2 ml-1 pl-3 border-l border-white/10 space-y-2.5">
+          ${comment.replies.map(reply => commentMarkup(reply, true)).join('')}
+        </div>` : '';
+      return `
+        <div class="flex items-start gap-2.5 ${isReply ? 'reply-comment' : ''}">
+          <div class="w-8 h-8 rounded-full ${isReply ? 'bg-white/10' : 'glass-orange'} flex items-center justify-center text-[10px] font-bold shrink-0">${escapeCommentHtml(user.charAt(0).toUpperCase())}</div>
+          <div class="flex-1 min-w-0">
+            <p class="text-[11px] font-bold text-white/75">@${user}</p>
+            <p class="text-xs text-white/95 leading-relaxed break-words">${text}</p>
+            <div class="flex items-center gap-4 mt-1.5 text-[10px] text-white/50">
+              <button onclick="replyToComment(${comment.id})" class="font-semibold hover:text-white">Reply</button>
+              ${comment.replies.length ? `<button onclick="toggleReplies(${comment.id})" class="font-semibold text-orange-200/90">${repliesVisible ? 'Hide' : 'View'} ${comment.replies.length} ${comment.replies.length === 1 ? 'reply' : 'replies'}</button>` : ''}
+            </div>
+            ${replyForm}${replies}
+          </div>
+          <button onclick="toggleCommentLike(${comment.id})" aria-label="${comment.liked ? 'Unlike' : 'Like'} comment" class="tap-scale flex flex-col items-center gap-0.5 px-1 text-[10px] ${comment.liked ? 'text-[#FF6B73]' : 'text-white/45'}">
+            <i class="fa-${comment.liked ? 'solid' : 'regular'} fa-heart text-[13px]"></i><span>${comment.likes || ''}</span>
+          </button>
+        </div>`;
+    }
+    function renderCommentsList() {
+      const item = state.feeds[state.activeCommentFeedIndex];
+      document.getElementById('commentsList').innerHTML = item.comments.map(c => commentMarkup(c)).join('');
+    }
+    function findCommentById(id) {
+      const item = state.feeds[state.activeCommentFeedIndex];
+      function findInThread(comment) {
+        prepareComment(comment);
+        if (comment.id === id) return comment;
+        for (const reply of comment.replies) {
+          const match = findInThread(reply);
+          if (match) return match;
+        }
+        return null;
+      }
+      for (const comment of item.comments) {
+        const match = findInThread(comment);
+        if (match) return match;
+      }
+      return null;
+    }
+    function replyToComment(id) {
+      state.replyingToCommentId = id;
+      renderCommentsList();
+      document.getElementById('replyInput')?.focus();
+    }
+    function toggleReplies(id) {
+      const comment = findCommentById(id);
+      if (!comment || !comment.replies.length) return;
+      if (state.expandedCommentReplies.has(id)) state.expandedCommentReplies.delete(id);
+      else state.expandedCommentReplies.add(id);
+      renderCommentsList();
+    }
+    function toggleCommentLike(id) {
+      const comment = findCommentById(id);
+      if (!comment) return;
+      comment.liked = !comment.liked;
+      comment.likes = Math.max(0, comment.likes + (comment.liked ? 1 : -1));
+      renderCommentsList();
+    }
+    function postReply(id) {
+      const input = document.getElementById('replyInput');
+      const text = input?.value.trim();
+      if (!text) return;
+      const comment = findCommentById(id);
+      if (!comment) return;
+      comment.replies.push({ id: state.nextCommentId++, user:'you', text, likes:0, liked:false, replies:[] });
+      state.expandedCommentReplies.add(id);
+      state.replyingToCommentId = null;
+      renderCommentsList();
+      showToast('Reply posted!');
+    }
+
+    function postComment() {
+      const input = document.getElementById('commentInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const item = state.feeds[state.activeCommentFeedIndex];
+      item.comments.unshift({ id:state.nextCommentId++, user:'you', text, likes:0, liked:false, replies:[] });
+      item.commentsCount += 1;
+      item.commentsLabel = formatShort(item.commentsCount);
+      document.getElementById(`commentCount-${state.activeCommentFeedIndex}`).textContent = item.commentsLabel;
+      document.getElementById('commentsTitle').textContent = `Comments (${item.commentsLabel})`;
+      input.value = '';
+      renderCommentsList();
+      showToast('Comment posted!');
+    }
+
+    function openRewardSheet() {
+      document.getElementById('backdrop').classList.add('open');
+      document.getElementById('rewardSheet').classList.add('open');
+    }
+
+    function claimReward(type) {
+      if (type === 'refer') copyText('https://hotbando.wifi/ref/juma100mb');
+      closeAllSheets();
+      animateBalanceAdd(100);
+      fireConfetti();
+      showToast('🎉 +100mb added to your Hot Bando Wifi!');
+    }
+
+    function animateBalanceAdd(amount) {
+      const start = state.balanceMb;
+      const target = start + amount;
+      state.balanceMb = target;
+      const pill = document.getElementById('balancePill');
+      pill.classList.remove('bump');
+      void pill.offsetWidth;
+      pill.classList.add('bump');
+
+      const startTime = performance.now();
+      function step(now) {
+        const p = Math.min((now - startTime) / 680, 1);
+        const val = Math.round(start + (target - start) * (1 - Math.pow(1 - p, 3)));
+        document.getElementById('balanceText').textContent = `${val}mb`;
+        document.querySelectorAll('.balance-mirror').forEach(el => el.textContent = `${val}mb`);
+        if (p < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function openBuyModal(pkgId) {
+      const pkg = state.packages.find(p => p.id === pkgId);
+      if (!pkg) return;
+      state.pendingBuy = pkg;
+      document.getElementById('buyTitle').textContent = `${pkg.name} — ${fmtPrice(pkg.price)} TZS`;
+      document.getElementById('buySheet').querySelector('p.text-xs').textContent = `${pkg.tag} • ${pkg.speedMbps} Mbps. Choose your mobile money wallet`;
+      document.getElementById('backdrop').classList.add('open');
+      document.getElementById('buySheet').classList.add('open');
+    }
+
+    function completePurchase(wallet) {
+      closeAllSheets();
+      if (!state.pendingBuy) return;
+      const pkg = state.pendingBuy;
+      showToast(`✅ ${pkg.name} activated via ${wallet}`);
+      if (pkg.dataLimitMb > 0) {
+        state.paidMb += pkg.dataLimitMb;
+        state.balanceMb += pkg.dataLimitMb;
+      } else {
+        state.paidMb += 5000; // demo credit for unlimited
+        state.balanceMb += 5000;
+      }
+      state.remainingMin += (pkg.durationHours * 60);
+      updateAdsStats();
+      fireConfetti();
+    }
+
+    function updateCartBadge(){
+      const {count} = cartTotals();
+      const badge = document.getElementById('cartBadge');
+      if (badge) badge.textContent = String(count);
+    }
+    function addToCart(id) {
+      const item = state.soko.find(x => x.id === id);
+      if (!item) return;
+      const existing = state.cart.find(x => x.id === id);
+      if (existing) existing.qty += 1;
+      else state.cart.push({ ...item, qty: 1 });
+      updateCartBadge();
+      renderSoko();
+      showToast(`${item.name} added to cart`);
+    }
+    function changeCartQty(id, delta){
+      const it = state.cart.find(x=>x.id===id);
+      if (!it) return;
+      it.qty += delta;
+      if (it.qty <= 0) state.cart = state.cart.filter(x=>x.id!==id);
+      updateCartBadge();
+      renderSoko();
+      renderCartDrawer();
+    }
+    function openCartDrawer() {
+      renderCartDrawer();
+      document.getElementById('backdrop').classList.add('open');
+      document.getElementById('cartSheet').classList.add('open');
+    }
+    function renderCartDrawer(){
+      const list = document.getElementById('cartItemsList');
+      const {subtotal, giftMb} = cartTotals();
+      if (list) {
+        list.innerHTML = state.cart.length
+          ? state.cart.map((item) => `
+              <div class="glass-card rounded-2xl p-3 flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center text-xl flex-shrink-0">${item.emoji}</div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-bold truncate">${item.name}</p>
+                  <p class="text-[11px] text-orange-300 font-semibold">TSh ${fmtPrice(item.price)}</p>
+                  <p class="text-[10px] text-green-300/90">🎁 +${(item.giftMb*item.qty).toLocaleString()} MB gift</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="changeCartQty('${item.id}', -1)" class="tap-scale w-7 h-7 rounded-lg bg-white/10 text-white text-sm font-bold">−</button>
+                  <span class="text-xs font-bold w-5 text-center">${item.qty}</span>
+                  <button onclick="changeCartQty('${item.id}', 1)" class="tap-scale w-7 h-7 rounded-lg bg-[#FF7A30] text-white text-sm font-bold">+</button>
+                </div>
+              </div>
+            `).join('')
+          : `<div class="text-center py-8">
+               <div class="text-3xl mb-2">🛒</div>
+               <p class="text-sm font-semibold text-white">Cart yako ni tupu</p>
+               <p class="text-xs text-white/55 mt-1">Ongeza bidhaa kutoka Soko kupata MB bure ya zawadi.</p>
+             </div>`;
+      }
+      const sub = document.getElementById('cartSubtotal'); if (sub) sub.textContent = `TSh ${fmtPrice(subtotal)}`;
+      const gift = document.getElementById('cartGiftMb'); if (gift) gift.textContent = `+${giftMb.toLocaleString()} MB`;
+    }
+    function clearCart(){
+      state.cart = [];
+      updateCartBadge();
+      renderSoko();
+      renderCartDrawer();
+    }
+    function checkoutCart() {
+      const {subtotal, giftMb, count} = cartTotals();
+      if (!count) { showToast('Your cart is empty'); return; }
+      // Marketplace-style instant checkout (demo): order placed, MB gift credited
+      state.cart = [];
+      updateCartBadge();
+      renderSoko();
+      closeAllSheets();
+      state.freeMb += giftMb;
+      state.balanceMb += giftMb;
+      updateAdsStats();
+      fireConfetti();
+      showToast(`Order confirmed (TSh ${fmtPrice(subtotal)}) +${giftMb.toLocaleString()} MB gift added 🎉`);
+    }
+
+    function toggleSearch(open) {
+      document.getElementById('searchOverlay').classList.toggle('open', open);
+      if (open) setTimeout(() => document.getElementById('searchInput').focus(), 200);
+    }
+
+    function applySearchTag(tag) {
+      document.getElementById('searchInput').value = tag;
+      toggleSearch(false);
+      showToast(`Filtering for "${tag}"`);
+    }
+
+    function toggleConnection() {
+      state.connected = !state.connected;
+      document.getElementById('connSwitch').classList.toggle('on', state.connected);
+      const status = document.getElementById('connStatusText');
+      const speedVal = document.getElementById('speedValue');
+      const speedBar = document.getElementById('speedBar');
+      if (state.connected) {
+        status.textContent = '● Connected • 5G Ready';
+        status.className = 'text-xs text-emerald-300 font-medium';
+        speedVal.textContent = '84.2 Mbps';
+        speedBar.style.width = '78%';
+      } else {
+        status.textContent = '● Disconnected';
+        status.className = 'text-xs text-white/50 font-medium';
+        speedVal.textContent = '0.0 Mbps';
+        speedBar.style.width = '0%';
+      }
+    }
+
+    function toggleSwitch(id, msg) {
+      document.getElementById(id).classList.toggle('on');
+      showToast(msg);
+    }
+
+    function toggleGlassAccent() {
+      document.getElementById('glassSwitch').classList.toggle('on');
+      document.getElementById('appShell').classList.toggle('light-glass');
+      showToast('Glass accent updated');
+    }
+
+    // ==================== ADS (ported from index_01, TikTok-style gallery) ====================
+    const ADS_ACCOUNTS = [
+      { id:'hotbando', name:'@hotbando', avatar:'H', followers:'12.4K', bio:'Official HotBando offers & updates' },
+      { id:'afya', name:'@afyastore', avatar:'A', followers:'8.1K', bio:'Afya products & health tips' },
+      { id:'fursa', name:'@fursa_app', avatar:'F', followers:'5.9K', bio:'Jobs & opportunities in Tanzania' },
+      { id:'mambo', name:'@mambocafe', avatar:'M', followers:'3.2K', bio:'Coffee, food & vibes' },
+    ];
+    const ADS = [
+      { id:1, accountId:'hotbando', type:'Video', length:'0:30', rewardMb:50, rewardLabel:'50 MB', title:'HotBando Weekend Offer', desc:'Get 50MB free data by watching this ad.', thumb:'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=600&q=70', media:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', format:'video' },
+      { id:2, accountId:'afya', type:'Video', length:'0:45', rewardMb:75, rewardLabel:'75 MB', title:'Afya Store Promo', desc:'Healthy products delivered to you.', thumb:'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=600&q=70', media:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', format:'video' },
+      { id:3, accountId:'hotbando', type:'Banner', length:'0:15', rewardMb:25, rewardLabel:'25 MB', title:'HotBando Invite Bonus', desc:'Invite a friend and earn rewards.', thumb:'https://images.unsplash.com/photo-1557838923-2985c318be48?auto=format&fit=crop&w=600&q=70', media:'https://images.unsplash.com/photo-1557838923-2985c318be48?auto=format&fit=crop&w=1200&q=80', format:'image' },
+      { id:4, accountId:'fursa', type:'Video', length:'0:30', rewardMb:50, rewardLabel:'50 MB', title:'Fursa App Jobs', desc:'Find your next opportunity fast.', thumb:'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=600&q=70', media:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', format:'video' },
+      { id:5, accountId:'mambo', type:'Video', length:'0:20', rewardMb:25, rewardLabel:'25 MB', title:'Mambo Cafe Special', desc:'Fresh coffee, fresh vibes.', thumb:'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=600&q=70', media:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', format:'video' },
+      { id:6, accountId:'afya', type:'Banner', length:'0:10', rewardMb:15, rewardLabel:'15 MB', title:'Afya Deals', desc:'Save more on essentials.', thumb:'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=600&q=70', media:'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=1200&q=80', format:'image' },
+    ];
+    let currentAd = null;
+    let adsViewMode = 'grid'; // 'grid' | 'list'
+    function adsAccount(id){ return ADS_ACCOUNTS.find(a=>a.id===id) || ADS_ACCOUNTS[0]; }
+    function adsByAccount(id){ return ADS.filter(a=>a.accountId===id); }
+    function filteredAds(){
+      const q = ((document.getElementById('adsSearchInput')||{}).value || '').trim().toLowerCase();
+      const cat = ((document.getElementById('adsCategoryFilter')||{}).value || 'all');
+      return ADS.filter(ad => {
+        const acc = adsAccount(ad.accountId);
+        const matchQ = !q || [ad.title, ad.desc, acc.name, ad.type].join(' ').toLowerCase().includes(q);
+        const matchCat = cat === 'all' || ad.type === cat;
+        return matchQ && matchCat;
+      });
+    }
+    function renderAdsGrid(targetId, items, showAccount) {
+      const el = document.getElementById(targetId); if (!el) return;
+      el.innerHTML = items.map(ad => { const acc = adsAccount(ad.accountId); return `
+        <button onclick="playAd(${ad.id})" class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group">
+          <img src="${ad.thumb}" alt="${ad.title}" loading="lazy" decoding="async" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" onerror="this.style.display='none'">
+          <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10"></div>
+          <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">${ad.type}</div>
+          <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-end justify-between gap-1">
+            <span class="text-[9px] text-white/90 truncate">${showAccount ? acc.name : ad.length}</span>
+            <span class="text-[9px] text-white font-semibold"><i class="fa-solid fa-play mr-0.5"></i>${ad.rewardLabel}</span>
+          </div>
+        </button>`; }).join('');
+    }
+    function renderAdsList(targetId, items){
+      const el = document.getElementById(targetId); if (!el) return;
+      el.innerHTML = items.map(ad => { const acc = adsAccount(ad.accountId); return `
+        <div class="bg-[#111118] border border-[#1e1e2a] rounded-xl p-2 flex gap-2 cursor-pointer" onclick="playAd(${ad.id})">
+          <div class="relative w-20 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-[#0d0d14]">
+            <img src="${ad.thumb}" alt="${ad.title}" loading="lazy" decoding="async" class="w-full h-full object-cover" onerror="this.style.display='none'">
+            <span class="absolute bottom-1 right-1 bg-black/70 text-white text-[9px] px-1 rounded">${ad.length}</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <button onclick="event.stopPropagation(); openAdsProfile('${ad.accountId}')" class="text-[10px] text-orange-300 font-semibold hover:underline">${acc.name}</button>
+              <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-[9px] font-semibold px-1 py-0.5 rounded">${ad.type}</span>
+            </div>
+            <p class="text-xs font-semibold text-white truncate mt-0.5">${ad.title}</p>
+            <p class="text-[10px] text-white/50 mt-0.5 truncate">${ad.desc}</p>
+            <p class="text-[10px] text-white/60 mt-0.5">Earn <span class="text-orange-300 font-semibold">${ad.rewardLabel}</span> free</p>
+          </div>
+        </div>`; }).join('') || `<div class="text-sm text-white/50 py-6 text-center">Hakuna matangazo yaliyopatikana.</div>`;
+    }
+    function renderAdsHome(){
+      const items = filteredAds();
+      const grid = document.getElementById('adsGrid');
+      const list = document.getElementById('adsListView');
+      const query = (document.getElementById('adsSearchInput')?.value || '').trim().toLowerCase();
+      const category = document.getElementById('adsCategoryFilter')?.value || 'all';
+      const filterKey = `${query}|${category}`;
+      if (filterKey !== state.adsFilterKey) { state.adsFilterKey = filterKey; state.adsVisibleCount = 48; }
+      const visibleItems = items.slice(0, state.adsVisibleCount);
+      const title = document.getElementById('adsResultsTitle');
+      if (title) title.textContent = `Available Ads (${items.length.toLocaleString()})`;
+      if (adsViewMode === 'grid') {
+        grid.style.display = ''; list.style.display = 'none';
+        renderAdsGrid('adsGrid', visibleItems, true);
+        if (!items.length) grid.innerHTML = '<div class="col-span-full text-xs text-white/50 py-6 text-center">Hakuna matangazo yaliyopatikana.</div>';
+      } else {
+        grid.style.display = 'none'; list.style.display = 'block';
+        renderAdsList('adsListView', visibleItems);
+      }
+      const loadMore = document.getElementById('adsLoadMore');
+      if (loadMore) loadMore.innerHTML = visibleItems.length < items.length ? `<button onclick="loadMoreAds()" class="tap-scale px-4 py-2 rounded-lg border border-white/15 bg-white/[0.05] text-[11px] font-semibold text-white/80">Load more · ${Math.min(items.length - visibleItems.length, 48)} more</button>` : '';
+      updateAdsStats();
+    }
+    function loadMoreAds(){ state.adsVisibleCount += 48; renderAdsHome(); }
+    function toggleAdsView(){
+      adsViewMode = adsViewMode === 'grid' ? 'list' : 'grid';
+      const btn = document.getElementById('adsViewToggle');
+      if (btn) btn.innerHTML = adsViewMode === 'grid' ? '<i class="fa-solid fa-list"></i>' : '<i class="fa-solid fa-table-cells"></i>';
+      renderAdsHome();
+    }
+    function updateAdsStats() {
+      const w = document.getElementById('adsWatchedCount'); if (w) w.textContent = String(state.adsWatched);
+      const al = document.getElementById('adsRemaining'); if (al) al.textContent = String(Math.max(0, 10 - state.adsWatched));
+      const free = document.getElementById('freeMB'); if (free) free.textContent = state.freeMb + ' MB';
+      const paid = document.getElementById('paidMB'); if (paid) paid.textContent = Number(state.paidMb).toFixed(2) + ' MB';
+      const rt = document.getElementById('remainingTime'); if (rt) rt.textContent = state.remainingMin + ' dakika';
+      const bal = document.getElementById('balanceText'); if (bal) bal.textContent = state.balanceMb + 'mb';
+    }
+    function openAdsGallery() {
+      closeAllSheets();
+      document.getElementById('adsGallerySheet').classList.add('open');
+      backToAdsHome(); updateAdsStats();
+    }
+    function closeAdsGallery() {
+      document.getElementById('adsGallerySheet').classList.remove('open');
+      const m = document.getElementById('adsInlineMsg'); if (m) m.style.display = 'none';
+      const media = document.getElementById('adsPlayerMedia'); if (media) media.innerHTML = '';
+    }
+    function backToAdsHome() {
+      currentAd = null;
+      document.getElementById('adsHomeView').style.display = 'block';
+      document.getElementById('adsPlayerView').style.display = 'none';
+      document.getElementById('adsProfileView').style.display = 'none';
+      const media = document.getElementById('adsPlayerMedia'); if (media) media.innerHTML = '';
+      renderAdsHome();
+    }
+    function openAdsProfile(accountId) {
+      const acc = adsAccount(accountId); const items = adsByAccount(accountId);
+      document.getElementById('adsHomeView').style.display = 'none';
+      document.getElementById('adsPlayerView').style.display = 'none';
+      document.getElementById('adsProfileView').style.display = 'block';
+      document.getElementById('adsProfileAvatar').textContent = acc.avatar;
+      document.getElementById('adsProfileName').textContent = acc.name;
+      document.getElementById('adsProfileBio').textContent = acc.bio;
+      document.getElementById('adsProfilePosts').textContent = String(items.length);
+      document.getElementById('adsProfileFollowers').textContent = acc.followers;
+      renderAdsGrid('adsProfileGrid', items.slice(0, 48), false);
+    }
+    function playAd(id) {
+      currentAd = ADS.find(a => a.id === id); if (!currentAd) return;
+      const acc = adsAccount(currentAd.accountId);
+      document.getElementById('adsHomeView').style.display = 'none';
+      document.getElementById('adsProfileView').style.display = 'none';
+      document.getElementById('adsPlayerView').style.display = 'block';
+      document.getElementById('adsPlayerAvatar').textContent = acc.avatar;
+      document.getElementById('adsPlayerAccount').textContent = acc.name;
+      document.getElementById('adsPlayerTitle').textContent = currentAd.title;
+      document.getElementById('adsPlayerDesc').textContent = currentAd.desc;
+      document.getElementById('adsPlayerMeta').textContent = `${currentAd.type} · ${currentAd.length}`;
+      document.getElementById('adsPlayerReward').textContent = currentAd.rewardLabel;
+      const media = document.getElementById('adsPlayerMedia');
+      if (currentAd.format === 'video') {
+        media.innerHTML = `<video src="${currentAd.media}" poster="${currentAd.thumb}" controls autoplay playsinline class="w-full h-full object-cover"></video>`;
+      } else {
+        media.innerHTML = `<img src="${currentAd.media}" alt="${currentAd.title}" class="w-full h-full object-cover">`;
+      }
+      const more = adsByAccount(currentAd.accountId).filter(a => a.id !== currentAd.id);
+      renderAdsGrid('adsMoreGrid', (more.length ? more : adsByAccount(currentAd.accountId)).slice(0, 48), false);
+      document.getElementById('adsInlineMsg').style.display = 'none';
+      const body = document.getElementById('adsGalleryBody'); if (body) body.scrollTop = 0;
+    }
+    function completeAdReward() {
+      if (!currentAd) return;
+      state.adsWatched += 1; state.freeMb += currentAd.rewardMb; state.balanceMb += currentAd.rewardMb;
+      updateAdsStats();
+      const msg = document.getElementById('adsInlineMsg');
+      msg.className = 'text-sm mt-3 p-3 rounded-xl bg-green-500/10 text-green-300 border border-green-500/20';
+      msg.textContent = `Hongera! +${currentAd.rewardMb} MB imeongezwa.`;
+      msg.style.display = 'block';
+      showToast(`+${currentAd.rewardMb} MB added`);
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === 'en' ? 'sw' : 'en';
+      document.getElementById('langBtn').textContent = state.lang === 'en' ? 'English' : 'Kiswahili';
+      const dict = {
+        en: { cta_reward: 'Tupigie pata 100mb', pkg_sub: 'Hot Bando Bundles', pkg_title: 'Packages', soko_sub: 'Rewards & Gear', set_sub: 'Account & Network', set_title: 'Setting' },
+        sw: { cta_reward: 'Tupigie pata 100mb', pkg_sub: 'Vifurushi vya Hot Bando', pkg_title: 'Vifurushi', soko_sub: 'Zawadi na Vifaa', set_sub: 'Akaunti na Mtandao', set_title: 'Mipangilio' }
+      }[state.lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.dataset.i18n;
+        if (dict[key]) el.textContent = dict[key];
+      });
+      showToast(state.lang === 'en' ? 'Language: English' : 'Lugha: Kiswahili');
+    }
+
+    function closeAllSheets() {
+      document.getElementById('backdrop').classList.remove('open');
+      document.getElementById('backdrop').classList.remove('comments-backdrop');
+      state.replyingToCommentId = null;
+      ['commentsSheet','rewardSheet','buySheet','cartSheet','imageViewer','adsGallerySheet'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.classList.remove('open');
+      });
+      const m = document.getElementById('adsInlineMsg'); if (m) m.style.display = 'none';
+      const media = document.getElementById('adsPlayerMedia'); if (media) media.innerHTML = '';
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+
+    function fireConfetti() {
+      const canvas = document.getElementById('confettiCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+      const colors = ['#F08A4B', '#E06B2E', '#C9521B', '#FFFFFF', '#FFD166'];
+      const particles = Array.from({ length: 55 }, () => ({
+        x: canvas.width / 2,
+        y: canvas.height * 0.68,
+        vx: (Math.random() - 0.5) * 11,
+        vy: -Math.random() * 12 - 5,
+        size: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * 360,
+        vrot: (Math.random() - 0.5) * 14,
+        alpha: 1
+      }));
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let alive = false;
+        particles.forEach(p => {
+          p.vy += 0.32; p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.alpha -= 0.015;
+          if (p.alpha > 0) {
+            alive = true;
+            ctx.save(); ctx.globalAlpha = p.alpha;
+            ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180);
+            ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+            ctx.restore();
+          }
+        });
+        if (alive) requestAnimationFrame(draw);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderFeed();
+      renderPackages();
+      renderSoko();
+      updateAdsStats();
+      updateCartBadge();
+      positionNavIndicator('home');
+      if (window.matchMedia('(min-width: 980px)').matches) switchTab('packages');
+      // gentle countdown (no reload/re-render interruption)
+      setInterval(() => { if (state.remainingMin > 0) { state.remainingMin -= 1; updateAdsStats(); } }, 60000);
+    });
+  </script>
+</body>
+</html>

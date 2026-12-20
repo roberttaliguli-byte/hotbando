@@ -1,234 +1,1414 @@
 <template>
-  <div class="pb-4">
-    <!-- Loading state -->
-    <div v-if="loading" class="mx-4 mt-8 text-center">
-      <i class="fas fa-spinner fa-spin text-2xl text-[#FF7A30]"></i>
-      <p class="text-sm text-white/50 mt-2">Inapakia taarifa...</p>
-    </div>
-    <!-- Error state -->
-    <div v-else-if="loadError" class="mx-4 mt-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-4">
-      <p class="text-sm text-red-400">{{ loadError }}</p>
-      <button class="ig-btn ig-btn-outline text-xs mt-2" @click="loadData()">Jaribu tena</button>
-    </div>
-    <template v-else>
-    <!-- Greeting -->
-    <div class="px-4 pt-4 pb-3 flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <p class="text-xs text-white/50">Karibu</p>
-        <h1 class="text-xl font-bold text-white truncate">{{ user?.name || 'User' }}</h1>
-        <p class="text-sm text-white/50 truncate">{{ user?.phone_number || 'HotBando Member' }}</p>
-      </div>
-      <div class="flex items-center gap-2 flex-shrink-0">
-        <button class="relative h-10 w-10 rounded-full bg-[#111118] border border-[#1e1e2a] text-white/80 hover:bg-[#1a1a22] transition" aria-label="Notifications" @click="showNotifications = !showNotifications">
-          <i class="fa-solid fa-bell"></i>
-          <span v-if="unreadCount" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-[18px]">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
-        </button>
-        <span class="flex items-center gap-1.5 text-xs font-medium text-white/60 bg-[#111118] border border-[#1e1e2a] rounded-full px-3 py-2">
-          <i class="fas fa-wifi text-[#FF7A30]"></i>{{ store.ssidshow || 'WiFi' }}
-        </span>
-        <button class="h-10 w-10 rounded-full bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition" title="Logout" @click="logout">
-          <i class="fas fa-sign-out-alt"></i>
-        </button>
-      </div>
-    </div>
+  <div class="stage">
+    <div id="appShell" class="app-shell" :class="{ 'light-glass': glassLight }">
+      <canvas ref="confettiCanvas" id="confettiCanvas"></canvas>
 
-    <!-- Durable payment confirmations and other account messages -->
-    <div v-if="showNotifications" class="mx-4 mt-3 rounded-2xl border border-[#262633] bg-[#111118] p-4">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-sm font-semibold text-white">Notifications</h2>
-        <button v-if="unreadCount" class="text-xs text-[#FF7A30]" @click="markNotificationsRead">Mark all read</button>
-      </div>
-      <div v-if="notifications.length" class="space-y-2 max-h-64 overflow-y-auto">
-      <div v-for="item in notifications" :key="item.id" class="rounded-xl border border-[#262633] bg-[#0a0a0f] px-4 py-3">
-        <p class="text-sm font-semibold text-white">{{ item.title }}</p>
-        <p class="mt-1 text-xs text-white/60">{{ item.message }}</p>
-        <router-link v-if="item.action_url" :to="item.action_url" class="mt-2 inline-block text-xs font-semibold text-[#FF7A30]">{{ item.action_text || 'Fungua' }}</router-link>
-      </div>
-      </div>
-      <p v-else class="text-xs text-white/50">Hakuna notifications mpya.</p>
-    </div>
+      <!-- Mandatory App Install Gate right after Login / Signup -->
+      <MandatoryInstallGate />
 
-    <!-- Balance card -->
-    <div class="mx-4 balance-card rounded-2xl p-5 text-white">
-      <div class="flex items-center justify-between">
-        <p class="text-white/80 text-xs font-medium">Time Remaining</p>
-        <i class="fas fa-wifi text-white/80"></i>
+      <!-- Floating Toast -->
+      <div class="toast glass-dark px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-semibold text-white whitespace-nowrap" :class="{ show: toastVisible }">
+        <span class="w-2 h-2 rounded-full bg-[#F08A4B]"></span>
+        <span>{{ toastText }}</span>
       </div>
-      <p class="text-3xl font-bold mt-1">{{ remainingTime }}</p>
-      <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
-        <div>
-          <p class="text-white/70 text-xs">Free Data (Ads)</p>
-          <p class="font-bold">{{ freeMB }} MB</p>
-        </div>
-        <div class="text-center">
-          <p class="text-white/70 text-xs">Paid Data</p>
-          <p class="font-bold">{{ paidMB }} MB</p>
-        </div>
-        <div class="text-right">
-          <p class="text-white/70 text-xs">Ads Left</p>
-          <p class="font-bold">{{ adsRemaining }}</p>
-        </div>
+
+      <!-- Loading Overlay on Initial Blocking Load -->
+      <div v-if="loading && !hasLoaded" class="absolute inset-0 z-[110] bg-[#120905]/95 flex flex-col items-center justify-center p-6 text-center">
+        <img src="/logo.png" alt="HotBando" class="h-14 w-14 rounded-2xl mb-4" />
+        <div class="w-9 h-9 border-2 border-[#F08A4B]/30 border-t-[#F08A4B] rounded-full animate-spin mb-3"></div>
+        <p class="text-sm font-semibold text-white/85">Inapakia taarifa za akaunti yako...</p>
       </div>
-    </div>
-    <p class="px-4 mt-2 text-[11px] text-white/50">{{ balanceNote }}</p>
 
-    <!-- Quick actions -->
-    <div class="grid grid-cols-3 gap-3 px-4 py-4">
-      <router-link to="/hotspot/subscribe" class="tile">
-        <div class="tile-icon" style="background:rgba(255,122,48,0.1);color:#FF7A30"><i class="fa-solid fa-store"></i></div>
-        <span>Buy Package</span>
-      </router-link>
-      <router-link to="/hotspot/ads" class="tile">
-        <div class="tile-icon" style="background:rgba(139,92,246,0.1);color:#8b5cf6"><i class="fa-solid fa-circle-play"></i></div>
-        <span>Watch Ads</span>
-      </router-link>
-      <button class="tile" @click="toggleConnection">
-        <div class="tile-icon" :style="connected ? 'background:rgba(34,197,94,0.1);color:#22c55e' : 'background:rgba(156,163,175,0.1);color:#9ca3af'"><i class="fa-solid fa-wifi"></i></div>
-        <span>{{ connected ? 'Connected' : 'Connect' }}</span>
-      </button>
-    </div>
-
-    <!-- Connection status -->
-    <div class="mx-4 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4">
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <span class="w-3 h-3 rounded-full flex-shrink-0" :class="connected ? 'bg-green-500' : connectionStatusKnown ? 'bg-red-500' : 'bg-gray-500'"></span>
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-white">{{ connected ? 'Connected' : connectionStatusKnown ? 'Disconnected' : 'Status unavailable' }}</p>
-            <p class="text-xs text-white/50 truncate">{{ store.ssidshow || 'HotBando WiFi' }}</p>
+      <!-- Error Banner when initial load fails -->
+      <div v-else-if="loadError && !hasLoaded" class="absolute inset-0 z-[110] bg-[#120905] flex items-center justify-center p-6 text-center">
+        <div class="glass-card rounded-3xl p-6 max-w-sm w-full space-y-4">
+          <div class="w-12 h-12 rounded-2xl bg-red-500/15 text-red-400 flex items-center justify-center mx-auto text-xl">
+            <i class="fa-solid fa-wifi"></i>
+          </div>
+          <h3 class="text-base font-extrabold text-white">Imeshindikana kupakia taarifa</h3>
+          <p class="text-xs text-white/75 leading-relaxed">{{ loadError }}</p>
+          <div class="flex gap-2.5">
+            <button type="button" class="flex-1 py-2.5 rounded-xl bg-white/10 text-xs font-bold" @click="logout">Ingia upya</button>
+            <button type="button" class="flex-1 py-2.5 rounded-xl glass-orange text-xs font-bold" @click="loadData()">Jaribu tena</button>
           </div>
         </div>
-        <button class="ig-btn flex-shrink-0" :class="connected ? 'ig-btn-outline' : 'ig-btn-primary'" @click="toggleConnection">
-          {{ connected ? 'Disconnect' : 'Connect' }}
-        </button>
       </div>
-      <p v-if="alertMsg" class="text-xs mt-2 rounded-lg px-2.5 py-1.5" :class="alertType === 'danger' ? 'bg-red-500/10 text-red-400' : alertType === 'warn' ? 'bg-yellow-500/10 text-yellow-300' : 'bg-white/5 text-white/75'">{{ alertMsg }}</p>
-      <p v-if="connMsg" class="text-xs mt-2" :class="connError ? 'text-red-400' : 'text-green-400'">{{ connMsg }}</p>
-      <p class="text-[11px] text-white/40 mt-2">Ukiwa umeunganishwa, fungua <a href="http://10.5.50.1/status" class="text-[#FF7A30] underline">http://10.5.50.1</a> muda wowote kuangalia salio na muda wako.</p>
-    </div>
 
-    <!-- Watched today -->
-    <div class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center justify-between">
-      <div>
-        <p class="text-sm font-semibold text-white">Ads Watched Today</p>
-        <p class="text-xs text-white/50">Tazama matangazo kupata data bure</p>
+      <!-- Slide-Down Search Overlay -->
+      <div id="searchOverlay" class="search-overlay glass-dark rounded-b-[28px] px-5 pt-10 pb-5" :class="{ open: searchOpen }">
+        <div class="flex items-center gap-3">
+          <div class="flex-1 flex items-center gap-2.5 bg-white/10 border border-white/20 rounded-2xl px-3.5 py-2.5">
+            <i class="fa-solid fa-magnifying-glass text-white/70 text-xs"></i>
+            <input
+              v-model="searchQuery"
+              type="text"
+              :placeholder="t('Tafuta matangazo au wadhamini...', 'Search recommended ads or sponsors...')"
+              class="bg-transparent w-full text-sm text-white placeholder-white/55 outline-none"
+            />
+          </div>
+          <button type="button" class="tap-scale text-xs font-semibold text-orange-300 px-2 py-2" @click="searchOpen = false">
+            {{ t('Funga', 'Close') }}
+          </button>
+        </div>
       </div>
-      <p class="text-2xl font-bold text-purple-500">{{ adsWatchedToday }}</p>
-    </div>
 
-    <InstallApp />
-  </template>
+      <!-- =================== TAB 1: HOME (REAL SOCIAL RECOMMENDED ADS FEED) =================== -->
+      <div id="tab-home" class="tab-page" :class="{ active: activeTab === 'home' }">
+        <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between gap-2">
+          <!-- Left: Real Account Balance Pill -->
+          <button
+            id="balancePill"
+            type="button"
+            class="tap-scale glass-orange cta-shimmer signal-ring rounded-full px-3 py-1.5 flex items-center gap-1.5"
+            @click="switchTab('setting')"
+          >
+            <i class="fa-solid fa-wifi text-xs text-white relative z-10"></i>
+            <span id="balanceText" class="relative z-10 text-[12px] font-bold tracking-tight text-white">{{ balancePillLabel }}</span>
+          </button>
+
+          <!-- Center: Wave Quota Indicator (<= 500MB / 20 min) -->
+          <div class="glass-dark rounded-full px-3 py-1 text-[10px] font-bold text-orange-200 border border-white/15">
+            Wave: {{ recommendationWindow.earnedMB || 0 }} / {{ recommendationWindow.capMB || 500 }} MB
+          </div>
+
+          <button
+            type="button"
+            aria-label="Search"
+            class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
+            @click="searchOpen = true"
+          >
+            <i class="fa-solid fa-magnifying-glass text-xs relative z-10"></i>
+          </button>
+        </div>
+
+        <!-- Cooldown Screen: 500MB limit reached or wave complete -> wait 20 minutes -->
+        <div
+          v-if="recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
+          data-testid="ad-cooldown-card"
+          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]"
+        >
+          <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
+            <div class="w-16 h-16 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
+              <i class="fa-solid fa-hourglass-half"></i>
+            </div>
+            <h2 class="text-xl font-extrabold text-white">Subiri Dakika 20</h2>
+            <p class="text-xs text-white/80 leading-relaxed">
+              Umekamilisha awamu yako ya matangazo yenye kiwango cha juu cha <b>{{ recommendationWindow.capMB || 500 }} MB</b> (umepata <b>{{ recommendationWindow.earnedMB }} MB</b>). Matangazo mapya yatapendekezwa baada ya:
+            </p>
+            <div class="text-3xl font-black font-mono text-orange-300 tracking-wider">
+              {{ formatCooldown(cooldownSecondsLeft) }}
+            </div>
+            <div class="flex gap-2.5 pt-2">
+              <button type="button" class="flex-1 py-2.5 rounded-xl bg-white/10 text-xs font-bold" @click="switchTab('packages')">
+                Nunua Kifurushi
+              </button>
+              <button type="button" class="flex-1 py-2.5 rounded-xl glass-orange text-xs font-bold" @click="loadSocialFeed()">
+                Kagua Tena
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Honest Empty State when DB has no live approved ads -->
+        <div
+          v-else-if="!feedLoading && !filteredFeedAds.length"
+          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]"
+        >
+          <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-3">
+            <i class="fa-solid fa-bullhorn text-3xl text-orange-300"></i>
+            <h3 class="text-base font-extrabold text-white">Hakuna Matangazo kwa Sasa</h3>
+            <p class="text-xs text-white/75 leading-relaxed">
+              Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.
+            </p>
+            <button type="button" class="tap-scale glass-orange px-4 py-2.5 rounded-xl text-xs font-bold" @click="switchTab('packages')">
+              Fungua Vifurushi
+            </button>
+          </div>
+        </div>
+
+        <!-- Vertical Snap Scroll of Real DB Recommended Ads -->
+        <div v-else class="feed-scroller">
+          <section
+            v-for="(ad, idx) in filteredFeedAds"
+            :key="ad.id"
+            class="feed-item"
+            style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.4) 0%, #1a0d07 60%, #0b0604 100%);"
+          >
+            <!-- Real Video or Image Creative -->
+            <video
+              v-if="ad.is_video && ad.video_url"
+              :ref="el => setFeedVideoRef(ad.id, el)"
+              :src="resolveMediaUrl(ad.video_url)"
+              class="absolute inset-0 w-full h-full object-cover"
+              playsinline
+              controls
+              preload="metadata"
+              @play="startFeedAdWatch(ad)"
+              @timeupdate="onFeedVideoProgress(ad)"
+              @ended="onFeedVideoEnded(ad)"
+            ></video>
+            <img
+              v-else-if="ad.image_url"
+              :src="resolveMediaUrl(ad.image_url)"
+              :alt="ad.title"
+              class="ken-burns"
+            />
+            <div v-else class="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
+              <i class="fa-solid fa-play text-[100px] text-white/60"></i>
+            </div>
+
+            <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(180deg, rgba(18,8,4,0.55) 0%, rgba(0,0,0,0.06) 35%, rgba(0,0,0,0.22) 65%, rgba(18,8,4,0.92) 100%);"></div>
+
+            <!-- Bottom-Left Real Sponsor, Creative Details & Green / Orange Action Button -->
+            <div class="absolute left-4 right-20 bottom-[102px] z-20 text-shadow-sm space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full glass-dark border border-white/15 text-orange-200">
+                  @{{ ad.sponsor_name }}
+                </span>
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white">
+                  +{{ ad.reward_mb }} MB Video
+                </span>
+              </div>
+              <h3 class="text-[15px] font-extrabold text-white leading-tight">{{ ad.title }}</h3>
+              <p v-if="ad.description" class="text-[12px] text-white/85 leading-snug line-clamp-2">{{ ad.description }}</p>
+
+              <!-- Real Action CTA Tiers + Video Claim Row -->
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <!-- Orange Golden Button: Buy / Order / Apply / Install App -> Golden MB + Internet Time -->
+                <button
+                  v-if="ad.cta_tier === 'golden_orange'"
+                  type="button"
+                  data-testid="golden-orange-cta-btn"
+                  :disabled="ctaBusyId === ad.id"
+                  class="tap-scale cta-shimmer bg-gradient-to-r from-[#FF7A30] via-[#ea6a24] to-[#d97706] border border-amber-300/60 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
+                  @click="handleAdCta(ad)"
+                >
+                  <i :class="ctaIconClass(ad.cta_type)"></i>
+                  <span>{{ ad.cta_label || 'Nunua / Agiza' }}</span>
+                  <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-amber-200">
+                    Golden +{{ ad.golden_reward_mb }}MB + {{ ad.golden_reward_minutes }}m
+                  </span>
+                </button>
+
+                <!-- Green Standard Button: Phone / WhatsApp / Social / External Website -> Standard MB -->
+                <button
+                  v-else-if="ad.cta_tier === 'standard_green'"
+                  type="button"
+                  data-testid="standard-green-cta-btn"
+                  :disabled="ctaBusyId === ad.id"
+                  class="tap-scale bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
+                  @click="handleAdCta(ad)"
+                >
+                  <i :class="ctaIconClass(ad.cta_type)"></i>
+                  <span>{{ ad.cta_label || 'Tembelea' }}</span>
+                  <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
+                    +{{ ad.reward_mb }} MB
+                  </span>
+                </button>
+
+                <!-- Watch-duration reward button for image/video completion -->
+                <button
+                  type="button"
+                  class="tap-scale bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-[11px] px-3 py-2 rounded-full flex items-center gap-1.5"
+                  :disabled="feedClaimBusyId === ad.id"
+                  @click="claimFeedWatchReward(ad)"
+                >
+                  <i class="fa-solid fa-circle-check text-emerald-300"></i>
+                  <span>
+                    {{
+                      feedClaimBusyId === ad.id
+                        ? 'Inakamilisha...'
+                        : (feedWatchStarted[ad.id]
+                            ? `Dai +${ad.reward_mb}MB (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
+                            : `Anza Tazama (${ad.duration}s)`)
+                    }}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Right-Side Real DB Likes, Comments & Share Stack -->
+            <div class="absolute right-3.5 bottom-[120px] z-20 flex flex-col items-center gap-4">
+              <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad)">
+                <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                  <i class="fa-solid fa-heart text-lg transition-colors" :class="ad.liked_by_me ? 'text-[#FF5A36]' : 'text-white'"></i>
+                </div>
+                <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.likes_count) }}</span>
+              </button>
+
+              <button type="button" data-testid="feed-comment-btn" class="tap-scale flex flex-col items-center gap-1" @click="openAdComments(ad)">
+                <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                  <i class="fa-solid fa-comment-dots text-lg text-white"></i>
+                </div>
+                <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.comments_count) }}</span>
+              </button>
+
+              <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="shareAd(ad)">
+                <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
+                  <i class="fa-solid fa-share text-lg text-white"></i>
+                </div>
+                <span class="text-[11px] font-bold text-white text-shadow-sm">Share</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- =================== TAB 2: PACKAGES & VOUCHER =================== -->
+      <div id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2c150c] via-[#1b0f0a] to-[#120906]">
+          <div class="px-4 pt-8 pb-2 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Hot Bando Bundles</p>
+              <h2 class="text-xl font-extrabold tracking-tight text-white">{{ t('Vifurushi', 'Packages') }}</h2>
+            </div>
+            <div class="glass-orange rounded-full px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-bolt text-[11px]"></i>
+              <span>{{ balancePillLabel }}</span>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
+            <div v-if="featuredPackage" class="glass-orange rounded-2xl p-4 relative overflow-hidden">
+              <div class="relative z-10">
+                <span class="inline-block text-[9px] font-bold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full mb-1.5">Inapendwa Zaidi</span>
+                <h3 class="text-lg font-extrabold">{{ featuredPackage.name }}</h3>
+                <p class="text-[11px] text-white/85 mt-0.5">{{ featuredPackage.duration_hours }}h • {{ featuredPackage.description || 'Internet ya kasi ya juu' }}</p>
+                <div class="mt-3 flex items-center justify-between">
+                  <span class="text-xl font-black">TSh {{ formatPrice(featuredPackage.price) }}</span>
+                  <button
+                    type="button"
+                    class="tap-scale bg-white text-[#C9521B] font-extrabold text-[11px] px-4 py-2 rounded-full shadow-lg"
+                    @click="openBuyModal(featuredPackage)"
+                  >
+                    {{ t('Nunua Sasa', 'Buy Now') }}
+                  </button>
+                </div>
+              </div>
+              <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-white/15 blur-xl pointer-events-none"></div>
+            </div>
+
+            <div v-if="packagesLoading" class="text-center py-6 text-xs text-white/60">Inapakia vifurushi...</div>
+            <div v-else-if="!packages.length" class="glass-card rounded-2xl p-4 text-center text-xs text-white/70">
+              Hakuna kifurushi kilicho hai kwa sasa.
+            </div>
+            <div v-else class="space-y-2.5">
+              <div
+                v-for="pkg in packages"
+                :key="pkg.id"
+                class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2"
+                :class="{ 'border border-orange-300/40': featuredPackage && pkg.id === featuredPackage.id }"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-10 h-10 shrink-0 rounded-xl glass-orange flex items-center justify-center text-sm text-white">
+                    <i class="fa-solid fa-wifi"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h4 class="font-extrabold text-[13px] truncate">{{ pkg.name }}</h4>
+                    <p class="text-[10px] text-white/65 truncate">{{ pkg.duration_hours }}h · {{ pkg.description || 'HotBando WiFi' }}</p>
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-xs font-black text-orange-300">{{ formatPrice(pkg.price) }} <span class="text-[9px] font-semibold text-orange-200/80">TZS</span></p>
+                  <button
+                    type="button"
+                    class="tap-scale mt-1 bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1 rounded-full text-[10px] font-bold"
+                    @click="openBuyModal(pkg)"
+                  >
+                    {{ t('Nunua', 'Buy') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Real Voucher Redemption Card -->
+            <div class="glass-card rounded-2xl p-4 space-y-2.5">
+              <div>
+                <h4 class="text-sm font-extrabold text-white"><i class="fa-solid fa-ticket text-orange-300 mr-1.5"></i>{{ t('Tumia Vocha', 'Redeem Voucher') }}</h4>
+                <p class="text-[11px] text-white/60">{{ t('Ingiza msimbo wa vocha kupata kifurushi mara moja.', 'Enter your voucher code to activate instantly.') }}</p>
+              </div>
+              <form class="flex gap-2" @submit.prevent="redeemVoucher">
+                <input
+                  v-model="voucherCode"
+                  type="text"
+                  placeholder="HB-XXXX-XXXX-XXXX"
+                  class="flex-1 min-w-0 bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase placeholder-white/40 outline-none focus:border-[#F08A4B]"
+                  required
+                />
+                <button
+                  type="submit"
+                  class="tap-scale glass-orange px-4 py-2 rounded-xl text-xs font-extrabold text-white shrink-0"
+                  :disabled="voucherBusy"
+                >
+                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
+                </button>
+              </form>
+              <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl" :class="voucherErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+                {{ voucherMsg }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== TAB 3: SOKO (100% REAL DB COMMODITIES & ORDERS) =================== -->
+      <div id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko' }">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+          <div class="px-4 pt-8 pb-2 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Soko Halisi &amp; Zawadi</p>
+              <h2 class="text-xl font-extrabold tracking-tight text-white">Soko</h2>
+            </div>
+            <button type="button" class="tap-scale relative cart-button glass-orb rounded-full w-9 h-9 flex items-center justify-center" @click="openCartDrawer">
+              <i class="fa-solid fa-bag-shopping text-xs text-white relative z-10"></i>
+              <span id="cartBadge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E06B2E] border border-white/40 text-[10px] font-extrabold flex items-center justify-center shadow">
+                {{ cartTotalCount }}
+              </span>
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
+            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-[#1a0e09]/95 backdrop-blur-xl">
+              <div class="flex gap-1.5">
+                <label class="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-2.5 h-9">
+                  <i class="fa-solid fa-magnifying-glass text-white/50 text-[10px]"></i>
+                  <input
+                    v-model="sokoSearch"
+                    type="search"
+                    :placeholder="t('Tafuta bidhaa...', 'Search commodities...')"
+                    class="w-full min-w-0 bg-transparent outline-none text-[11px] text-white placeholder:text-white/45"
+                  />
+                </label>
+                <select v-model="sokoCategory" class="max-w-[110px] rounded-lg border border-white/15 bg-[#2b140b] px-2 text-[10px] text-white outline-none">
+                  <option value="all">Zote</option>
+                  <option v-for="cat in sokoCategories" :key="cat" :value="cat">{{ cat }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div v-if="sokoLoading" class="text-center py-8 text-xs text-white/60">Inapakia bidhaa za Soko...</div>
+
+            <div v-else-if="!filteredSoko.length" class="glass-card rounded-2xl p-6 text-center space-y-2">
+              <i class="fa-solid fa-store text-2xl text-orange-300"></i>
+              <p class="text-sm font-bold text-white">Hakuna bidhaa zilizochapishwa bado</p>
+              <p class="text-xs text-white/65">Bidhaa zikiongezwa kwenye Soko na usimamizi zitaonekana hapa pamoja na zawadi za MB + muda wa intaneti.</p>
+            </div>
+
+            <div v-else class="grid grid-cols-2 gap-2.5">
+              <div v-for="item in filteredSoko" :key="item.id" class="glass-card rounded-2xl p-3 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-10 h-10 rounded-xl glass-orange flex items-center justify-center text-white">
+                      <i :class="item.icon_class || 'fa-solid fa-bag-shopping'"></i>
+                    </span>
+                    <span v-if="item.badge_label" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-orange-200">{{ item.badge_label }}</span>
+                  </div>
+                  <h4 class="text-xs font-extrabold text-white leading-snug">{{ item.name }}</h4>
+                  <p class="text-[10px] text-white/60 mt-0.5">{{ item.category }} · Stock {{ item.stock_qty }}</p>
+                  <p v-if="item.bonus_mb || item.bonus_minutes" class="text-[10px] font-bold text-emerald-300 mt-1">
+                    +{{ item.bonus_mb }}MB {{ item.bonus_minutes ? `+ ${item.bonus_minutes}m` : '' }}
+                  </p>
+                </div>
+                <div class="mt-3 pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                  <span class="text-xs font-black text-orange-300">TSh {{ formatPrice(item.price) }}</span>
+                  <button
+                    type="button"
+                    :disabled="item.stock_qty <= 0"
+                    class="tap-scale bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1 rounded-full text-[10px] font-bold disabled:opacity-40"
+                    @click="addToCart(item)"
+                  >
+                    {{ item.stock_qty > 0 ? '+ Nunua' : 'Imeisha' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Customer Real Past Soko Orders -->
+            <div v-if="sokoOrders.length" class="glass-card rounded-2xl p-3.5 space-y-2">
+              <p class="text-xs font-extrabold text-white">Oda Zako za Hivi Karibuni</p>
+              <div v-for="o in sokoOrders" :key="o.id" class="flex items-center justify-between text-[11px] py-1.5 border-t border-white/10">
+                <div>
+                  <p class="font-mono font-bold text-orange-300">{{ o.order_reference }}</p>
+                  <p class="text-white/60">Bonus: +{{ o.bonus_mb_granted }}MB · {{ o.bonus_minutes_granted }}m</p>
+                </div>
+                <span class="font-bold text-white">TSh {{ formatPrice(o.total_amount) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== TAB 4: SETTING (REAL ACCOUNT, STATUS & BALANCE) =================== -->
+      <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting' }">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+          <div class="px-5 pt-8 pb-3 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Akaunti &amp; Mtandao</p>
+              <h2 class="text-2xl font-extrabold tracking-tight text-white">{{ t('Akaunti', 'Setting') }}</h2>
+            </div>
+            <button
+              type="button"
+              class="tap-scale relative glass-orb px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5"
+              @click="toggleNotificationsDrawer"
+            >
+              <i class="fa-solid fa-bell text-orange-300"></i>
+              <span>{{ unreadCount }}</span>
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar px-5 pb-28 space-y-4">
+            <div class="glass-orange rounded-3xl p-4 flex items-center gap-3.5">
+              <div class="w-14 h-14 rounded-2xl bg-white/25 border border-white/40 flex items-center justify-center text-xl font-extrabold shadow shrink-0">
+                {{ userInitials }}
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-extrabold text-base leading-tight truncate">{{ user?.name || store.user?.name || 'Mteja wa HotBando' }}</h3>
+                <p class="text-xs text-white/85 truncate">{{ store.location || 'HotBando Zone' }} · {{ user?.phone_number || store.user?.phone_number || '—' }}</p>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                  <span class="bg-white/20 px-2 py-0.5 rounded-full">{{ balancePillLabel }}</span>
+                  <span v-if="store.mac" class="bg-white/20 px-2 py-0.5 rounded-full font-mono">{{ store.mac }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Real WiFi Switch -->
+            <div class="glass-card rounded-3xl p-4 space-y-3">
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-bold">Hot Bando Wifi</p>
+                  <p id="connStatusText" class="text-xs font-medium" :class="connected ? 'text-emerald-300' : 'text-amber-300'">
+                    {{ connected ? '● Imeunganishwa • Router imethibitisha' : (connectionStatusKnown ? '○ Haijaunganishwa • Gusa kuunganisha' : '◌ Inakagua hali ya router...') }}
+                  </p>
+                </div>
+                <div
+                  id="connSwitch"
+                  class="switch-track shrink-0"
+                  :class="{ on: connected, 'opacity-60 pointer-events-none': connBusy }"
+                  @click="toggleConnection"
+                >
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+
+              <div v-if="connMsg" class="text-xs px-3 py-2 rounded-xl" :class="connError ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+                {{ connMsg }}
+              </div>
+
+              <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-white/70">
+                <span>Router: <b class="text-white font-mono">{{ store.routerID || '—' }}</b></span>
+                <button type="button" class="underline text-orange-300 font-semibold" @click="refreshConnectionStatus()">
+                  {{ t('Kagua tena', 'Check status') }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Balance Card with live countdown & RADIUS freshness -->
+            <div class="balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
+              <div class="flex items-center justify-between">
+                <p class="text-white/80 text-xs font-medium">{{ t('Muda Uliobaki', 'Time Remaining') }}</p>
+                <i class="fa-solid fa-wifi text-white/80"></i>
+              </div>
+              <p class="text-3xl font-bold mt-1" id="remainingTime">{{ remainingTime }}</p>
+              <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
+                <div>
+                  <p class="text-white/70 text-xs">Free Data (Ads)</p>
+                  <p class="font-bold" id="freeMB">{{ freeMB }} MB</p>
+                </div>
+                <div class="text-center">
+                  <p class="text-white/70 text-xs">Paid Data</p>
+                  <p class="font-bold" id="paidMB">{{ paidMB }} MB</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-white/70 text-xs">Ads Left</p>
+                  <p class="font-bold" id="adsRemaining">{{ adsRemaining }}</p>
+                </div>
+              </div>
+              <p class="mt-3 pt-2.5 border-t border-white/15 text-[11px] text-white/85 flex items-center justify-between gap-2">
+                <span>{{ balanceNote }}</span>
+                <button type="button" class="underline font-bold shrink-0" @click="loadData({ background: false })">Refresh</button>
+              </p>
+            </div>
+
+            <div class="glass-card rounded-3xl p-4 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-sm font-bold">Notifications</p>
+                  <p class="text-xs text-white/60">{{ notifications.length }} ujumbe wa hivi karibuni</p>
+                </div>
+                <button type="button" class="tap-scale px-3 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-bold" @click="toggleNotificationsDrawer">
+                  Fungua ({{ unreadCount }})
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Language</p>
+                  <p class="text-xs text-white/60">Kiswahili / English</p>
+                </div>
+                <button type="button" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold" @click="toggleLanguage">
+                  {{ lang === 'sw' ? 'Kiswahili' : 'English' }}
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                <div>
+                  <p class="text-sm font-bold">Glass Accent</p>
+                  <p class="text-xs text-white/60">Dark / Warm Light Glass</p>
+                </div>
+                <div class="switch-track" :class="{ on: glassLight }" @click="glassLight = !glassLight">
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-white/10">
+                <button type="button" class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale" @click="logout">
+                  <i class="fa-solid fa-power-off mr-1.5"></i> Toka kwenye Akaunti (Logout)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== FLOATING BOTTOM NAV =================== -->
+      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40">
+        <nav id="bottomNav" class="glass-orange-soft rounded-full px-1.5 py-1.5 grid grid-cols-4 items-stretch relative gap-1">
+          <div id="navIndicator" :style="navIndicatorStyle"></div>
+          <button
+            v-for="tab in navTabs"
+            :key="tab.key"
+            type="button"
+            :data-nav="tab.key"
+            class="nav-btn relative z-10 tap-scale flex flex-col items-center justify-center gap-1 py-2 rounded-full min-h-[54px]"
+            :class="activeTab === tab.key ? 'text-white' : 'text-white/75'"
+            @click="switchTab(tab.key)"
+          >
+            <i :class="tab.icon" class="text-sm"></i>
+            <span class="text-[10.5px] leading-none text-center w-full" :class="activeTab === tab.key ? 'font-bold' : 'font-semibold'">{{ tab.label }}</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- =================== BACKDROP =================== -->
+      <div id="backdrop" class="sheet-backdrop" :class="{ open: anySheetOpen, 'comments-backdrop': activeSheet === 'comments' }" @click="closeAllSheets"></div>
+
+      <!-- =================== REAL DB COMMENTS SHEET =================== -->
+      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-extrabold">Maoni ({{ activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
+          <button type="button" class="tap-scale text-white/60 hover:text-white text-sm font-bold px-2" @click="closeAllSheets">✕</button>
+        </div>
+        <div class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1">
+          <div v-if="commentsLoading" class="text-center py-6 text-xs text-white/60">Inapakia maoni...</div>
+          <div v-else-if="!activeAdComments.length" class="text-center py-6 text-xs text-white/60">Kuwa wa kwanza kutoa maoni kuhusu tangazo hili.</div>
+          <div v-for="c in activeAdComments" :key="c.id" class="bg-white/5 border border-white/10 rounded-2xl p-3">
+            <p class="text-xs font-bold text-orange-300">@{{ c.author }}</p>
+            <p class="text-xs text-white/90 mt-1">{{ c.text }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+          <input
+            v-model="newCommentText"
+            type="text"
+            placeholder="Andika maoni yako..."
+            class="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-3.5 py-2.5 text-xs text-white placeholder-white/50 outline-none"
+            @keyup.enter="postAdComment"
+          />
+          <button type="button" :disabled="commentBusy" class="tap-scale glass-orange px-3.5 py-2.5 rounded-full text-xs font-extrabold" @click="postAdComment">
+            {{ commentBusy ? '...' : 'Tuma' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- =================== REAL CLICKPESA BUY SHEET =================== -->
+      <div id="buySheet" class="sheet-panel glass-dark rounded-t-[32px] p-6" :class="{ open: activeSheet === 'buy' }">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-4"></div>
+        <div class="flex items-start justify-between mb-3">
+          <div>
+            <h3 class="text-lg font-extrabold">{{ buyTarget?.name }} — TSh {{ formatPrice(buyTarget?.price) }}</h3>
+            <p class="text-xs text-white/70 mt-0.5">Malipo ya haraka kupitia M-Pesa, Mixx/Tigo Pesa, Airtel Money, au HaloPesa.</p>
+          </div>
+          <button type="button" class="text-white/60 px-2" @click="closeAllSheets">✕</button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-white/75 mb-1.5 font-medium">Namba ya simu ya kulipia</label>
+            <input
+              v-model="buyPhone"
+              type="tel"
+              inputmode="numeric"
+              placeholder="07XXXXXXXX"
+              class="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white outline-none focus:border-[#F08A4B]"
+              @input="buyQuote = null"
+            />
+          </div>
+
+          <div v-if="buyQuote" class="bg-white/5 border border-white/10 rounded-2xl p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-white/65">Kifurushi</span><span class="font-bold">TSh {{ formatPrice(buyQuote.amount) }}</span></div>
+            <div class="flex justify-between"><span class="text-white/65">Ada</span><span class="font-bold">TSh {{ formatPrice(buyQuote.fee) }}</span></div>
+            <div class="flex justify-between pt-1 border-t border-white/10"><span class="text-white/80 font-bold">Jumla</span><span class="font-black text-orange-300">TSh {{ formatPrice(buyQuote.total) }}</span></div>
+          </div>
+
+          <p v-if="buyMsg" class="text-xs px-3 py-2 rounded-xl" :class="buyErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+            {{ buyMsg }}
+          </p>
+
+          <button
+            type="button"
+            class="tap-scale w-full cta-shimmer glass-orange py-3.5 rounded-2xl font-extrabold text-sm"
+            :disabled="buyBusy"
+            @click="startPackagePurchase"
+          >
+            {{ buyBusy ? 'Inaendelea...' : (buyQuote ? 'Tuma Push USSD Sasa' : 'Endelea') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- =================== SOKO REAL ORDER CART SHEET =================== -->
+      <div id="cartSheet" class="sheet-panel glass-dark rounded-t-[32px] p-6 max-h-[78%] flex flex-col" :class="{ open: activeSheet === 'cart' }">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-extrabold">Kikapu Chako cha Soko</h3>
+            <p class="text-[11px] text-white/55">Kila oda inakupa zawadi ya MB + muda wa intaneti</p>
+          </div>
+          <button type="button" class="tap-scale text-white/60 text-sm font-bold px-2" @click="closeAllSheets">✕</button>
+        </div>
+        <div class="flex-1 overflow-y-auto no-scrollbar space-y-2.5 mb-4">
+          <div v-if="!cart.length" class="text-center py-6 text-xs text-white/60">Kikapu chako kiko wazi.</div>
+          <div v-for="ci in cart" :key="ci.id" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold">{{ ci.name }}</p>
+              <p class="text-[11px] text-orange-300 font-bold">TSh {{ formatPrice(ci.price * ci.qty) }}</p>
+              <p v-if="ci.bonus_mb || ci.bonus_minutes" class="text-[10px] text-emerald-300">
+                +{{ (ci.bonus_mb || 0) * ci.qty }}MB + {{ (ci.bonus_minutes || 0) * ci.qty }}m
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="w-6 h-6 rounded-full bg-white/15 text-xs font-bold" @click="changeCartQty(ci.id, -1)">-</button>
+              <span class="text-xs font-bold">{{ ci.qty }}</span>
+              <button type="button" class="w-6 h-6 rounded-full bg-white/15 text-xs font-bold" @click="changeCartQty(ci.id, 1)">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-white/10 pt-3 space-y-2">
+          <div class="flex items-center justify-between text-sm">
+            <span class="text-white/65">Jumla</span>
+            <span class="font-bold">TSh {{ formatPrice(cartSubtotal) }}</span>
+          </div>
+          <div v-if="sokoOrderMsg" class="text-xs px-3 py-2 rounded-xl" :class="sokoOrderErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
+            {{ sokoOrderMsg }}
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm" @click="cart = []">Futa</button>
+            <button type="button" :disabled="sokoOrderBusy || !cart.length" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm disabled:opacity-50" @click="submitSokoOrder">
+              {{ sokoOrderBusy ? 'Inahifadhi...' : 'Kamilisha Oda &amp; Pata MB' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== NOTIFICATIONS SHEET =================== -->
+      <div id="notifSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'notifications' }">
+        <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-extrabold">Notifications</h3>
+          <button type="button" class="text-white/60 text-sm font-bold px-2" @click="closeAllSheets">✕</button>
+        </div>
+        <div class="flex-1 overflow-y-auto no-scrollbar space-y-2.5">
+          <div v-if="!notifications.length" class="text-center py-6 text-xs text-white/60">Hakuna taarifa mpya kwa sasa.</div>
+          <div v-for="n in notifications" :key="n.id" class="glass-card rounded-2xl p-3 space-y-1">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-extrabold text-orange-300">{{ n.title }}</p>
+              <span class="text-[10px] text-white/50">{{ n.is_read ? 'Imesomwa' : 'Mpya' }}</span>
+            </div>
+            <p class="text-xs text-white/85 leading-relaxed">{{ n.message }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real ClickPesa Checkout Modal -->
+      <PesapalCheckoutModal
+        :show="showCheckout"
+        :checkoutUrl="checkoutUrl"
+        :orderTrackingId="checkoutTracking"
+        :amount="checkoutAmount"
+        :providerFee="checkoutFee"
+        :totalAmount="checkoutTotal"
+        statusEndpointBase="/api/clickpesa/status"
+        title="Kamilisha Malipo — HotBando"
+        @completed="onCheckoutCompleted"
+        @failed="onCheckoutFailed"
+        @close="closeCheckout"
+      />
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { hotspotGet, hotspotPost } from '../../api/client'
 import { useHotspotStore } from '../../stores/hotspot'
-import InstallApp from '../../components/InstallApp.vue'
+import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
+import PesapalCheckoutModal from '../../components/PesapalCheckoutModal.vue'
+import MandatoryInstallGate from '../../components/MandatoryInstallGate.vue'
 
 const router = useRouter()
 const store = useHotspotStore()
-const user = ref(null)
+
+// Core dashboard state (synced strictly from backend)
 const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref(null)
+const user = ref(null)
 const remainingTime = ref('—')
 const remainingSeconds = ref(0)
 const freeMB = ref(0)
 const paidMB = ref('0.00')
 const adsRemaining = ref(0)
-const adsWatchedToday = ref(0)
 const balanceSource = ref('account_balance')
 const balanceSyncedAt = ref(null)
 const balanceFreshness = ref('unverified')
+
+// Router connection state
 const connected = ref(false)
 const connectionStatusKnown = ref(false)
+const connBusy = ref(false)
 const connMsg = ref('')
 const connError = ref(false)
-const alertMsg = ref('')
-const alertType = ref('info')
+
+// Social Feed Recommended Ads state (real MySQL data only)
+const feedLoading = ref(false)
+const feedAds = ref([])
+const recommendationWindow = ref({ capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 })
+const cooldownSecondsLeft = ref(0)
+const activeCommentAd = ref(null)
+const activeAdComments = ref([])
+const commentsLoading = ref(false)
+const commentBusy = ref(false)
+const newCommentText = ref('')
+const ctaBusyId = ref(null)
+const feedClaimBusyId = ref(null)
+const feedWatchStarted = ref({})
+const feedWatchSeconds = ref({})
+const feedVideoEls = new Map()
+const feedWatchIntervals = new Map()
+
+// Real Packages + ClickPesa Checkout state
+const packages = ref([])
+const packagesLoading = ref(false)
+const voucherCode = ref('')
+const voucherBusy = ref(false)
+const voucherMsg = ref('')
+const voucherErr = ref(false)
+const buyTarget = ref(null)
+const buyPhone = ref('')
+const buyQuote = ref(null)
+const buyBusy = ref(false)
+const buyMsg = ref('')
+const buyErr = ref(false)
+const showCheckout = ref(false)
+const checkoutUrl = ref('')
+const checkoutTracking = ref('')
+const checkoutAmount = ref(0)
+const checkoutFee = ref(0)
+const checkoutTotal = ref(0)
+
+// Real DB Soko state
+const sokoLoading = ref(false)
+const sokoProducts = ref([])
+const sokoOrders = ref([])
+const sokoSearch = ref('')
+const sokoCategory = ref('all')
+const cart = ref([])
+const sokoOrderBusy = ref(false)
+const sokoOrderMsg = ref('')
+const sokoOrderErr = ref(false)
+
+// Chrome & notifications
 const notifications = ref([])
-const showNotifications = ref(false)
-const unreadCount = computed(() => notifications.value.filter(item => !item.is_read).length)
-const balanceNote = computed(() => {
-  if (balanceFreshness.value === 'recent') {
-    const synced = balanceSyncedAt.value ? new Date(balanceSyncedAt.value) : null
-    const when = synced && !Number.isNaN(synced.getTime())
-      ? synced.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'hivi karibuni'
-    return `Salio limesasishwa na matumizi ya router saa ${when}.`
-  }
-  if (balanceFreshness.value === 'stale') {
-    return 'Salio linaonyesha taarifa ya mwisho iliyopokelewa kutoka router; matumizi ya hivi karibuni yanaweza kuchelewa kuonekana.'
-  }
-  return 'Salio linaloonyeshwa linatokana na akaunti yako; halijathibitishwa bado na matumizi ya router.'
-})
-let lowBundleNotified = false
-let connectedNotified = false
-let outOfBundleNotified = false
+const activeTab = ref('home')
+const activeSheet = ref('')
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const glassLight = ref(false)
+const lang = ref('sw')
+const toastVisible = ref(false)
+const toastText = ref('')
+const confettiCanvas = ref(null)
+
+let loadPromise = null
 let pollTimer = null
 let countdownTimer = null
-let loadPromise = null
+let toastTimer = null
 
-function checkAlert() {
-  const hasBundle = remainingSeconds.value > 0
-  const hasFree = parseFloat(freeMB.value) > 0
-  if (hasBundle && remainingSeconds.value <= 300) {
-    alertMsg.value = 'Bundle yako inaisha hivi karibuni! Nunua vocha au tazama matangazo kupata free internet.'
-    alertType.value = 'warn'
-    if (!lowBundleNotified) {
-      lowBundleNotified = true
+const navTabs = [
+  { key: 'home', label: 'Home', icon: 'fa-solid fa-house' },
+  { key: 'packages', label: 'Packages', icon: 'fa-solid fa-gift' },
+  { key: 'soko', label: 'Soko', icon: 'fa-solid fa-bag-shopping' },
+  { key: 'setting', label: 'Setting', icon: 'fa-solid fa-gear' }
+]
+
+const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
+const anySheetOpen = computed(() => ['comments', 'buy', 'cart', 'notifications'].includes(activeSheet.value))
+
+const balancePillLabel = computed(() => {
+  if (paidMB.value && paidMB.value !== '0.00' && remainingSeconds.value > 0) {
+    return paidMB.value === 'Unlimited' ? 'Unlimited' : `${paidMB.value} MB`
+  }
+  const free = Number(freeMB.value || 0)
+  if (free > 0) return `${free.toFixed(0)} MB`
+  return remainingSeconds.value > 0 ? remainingTime.value : '0 MB'
+})
+
+const balanceNote = computed(() => {
+  const timeText = balanceSyncedAt.value
+    ? new Date(balanceSyncedAt.value).toLocaleTimeString('sw-TZ', { hour: '2-digit', minute: '2-digit' })
+    : ''
+  if (balanceSource.value === 'radius_accounting' && balanceFreshness.value === 'recent') {
+    return timeText ? `Salio limesasishwa na matumizi ya router saa ${timeText}` : 'Salio limesasishwa na router'
+  }
+  if (balanceSource.value === 'radius_accounting' && balanceFreshness.value === 'stale') {
+    return timeText ? `Usasisho wa mwisho wa salio: saa ${timeText}` : 'Usasisho wa router unasubiriwa'
+  }
+  return 'Salio la akaunti — matumizi ya router bado hayajasawazishwa'
+})
+
+const userInitials = computed(() => {
+  const n = String(user.value?.name || store.user?.name || 'HB').trim()
+  return n ? n.slice(0, 2).toUpperCase() : 'HB'
+})
+
+const navIndicatorStyle = computed(() => {
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
+  if (isDesktop) {
+    const desktopTabs = ['packages', 'soko', 'setting']
+    const idx = Math.max(0, desktopTabs.indexOf(activeTab.value === 'home' ? 'packages' : activeTab.value))
+    return {
+      width: 'calc(33.333% - 6px)',
+      transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
     }
-  } else if (!hasBundle && !hasFree) {
-    const balanceUnconfirmed = balanceFreshness.value !== 'recent'
-    alertMsg.value = balanceUnconfirmed
-      ? 'Salio halijathibitishwa na matumizi ya hivi karibuni ya router. Subiri kusasishwa au angalia tena muunganisho.'
-      : 'Huna data. Nunua kifurushi au tazama matangazo kupata internet bure.'
-    alertType.value = balanceUnconfirmed ? 'warn' : 'danger'
-    lowBundleNotified = false
-    connectedNotified = false
-    outOfBundleNotified = true
-  } else {
-    alertMsg.value = hasBundle
-      ? connected.value
-        ? `Umeunganishwa kwenye HotBando. Una ${remainingTime.value} iliyobaki kwenye kifurushi chako.`
-        : `Vocha yako bado inatumika. Tunathibitisha muunganisho wa router…`
-      : balanceFreshness.value === 'recent'
-        ? `Kifurushi kimeisha. Bado una ${freeMB.value} MB za bure; tazama matangazo kupata data zaidi.`
-        : 'Kifurushi kimeisha. Salio la bure halijathibitishwa na matumizi ya hivi karibuni ya router.'
-    alertType.value = 'info'
-    lowBundleNotified = false
-    outOfBundleNotified = false
-    if (connected.value && !connectedNotified) {
-      connectedNotified = true
-    }
+  }
+  const idx = Math.max(0, navTabs.findIndex(tab => tab.key === activeTab.value))
+  return {
+    width: 'calc(25% - 6px)',
+    transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
+  }
+})
+
+const filteredFeedAds = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return feedAds.value.filter(ad => !q || `${ad.title} ${ad.description} ${ad.sponsor_name}`.toLowerCase().includes(q))
+})
+
+const featuredPackage = computed(() => {
+  if (!packages.value.length) return null
+  return packages.value.find(p => Number(p.duration_hours) === 24) || packages.value[0]
+})
+
+const sokoCategories = computed(() => {
+  return Array.from(new Set(sokoProducts.value.map(p => p.category).filter(Boolean)))
+})
+
+const filteredSoko = computed(() => {
+  const q = sokoSearch.value.trim().toLowerCase()
+  return sokoProducts.value.filter(it => {
+    const catOk = sokoCategory.value === 'all' || it.category === sokoCategory.value
+    const qOk = !q || `${it.name} ${it.category} ${it.description || ''}`.toLowerCase().includes(q)
+    return catOk && qOk
+  })
+})
+
+const cartTotalCount = computed(() => cart.value.reduce((acc, item) => acc + item.qty, 0))
+const cartSubtotal = computed(() => cart.value.reduce((acc, item) => acc + item.price * item.qty, 0))
+
+function t(sw, en) {
+  return lang.value === 'sw' ? sw : en
+}
+
+function formatPrice(val) {
+  return Number(val || 0).toLocaleString()
+}
+
+function formatShort(num) {
+  const n = Number(num || 0)
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
+  return String(n)
+}
+
+function formatCooldown(secs) {
+  const s = Math.max(0, Number(secs || 0))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function ctaIconClass(type) {
+  const map = {
+    phone: 'fa-solid fa-phone',
+    whatsapp: 'fa-brands fa-whatsapp',
+    social: 'fa-solid fa-share-nodes',
+    website: 'fa-solid fa-globe',
+    buy: 'fa-solid fa-cart-shopping',
+    order: 'fa-solid fa-box-open',
+    apply: 'fa-solid fa-file-signature',
+    install_app: 'fa-solid fa-mobile-screen-button'
+  }
+  return map[type] || 'fa-solid fa-bolt'
+}
+
+function showToast(msg) {
+  toastText.value = msg
+  toastVisible.value = true
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastVisible.value = false }, 2800)
+}
+
+function toggleLanguage() {
+  lang.value = lang.value === 'sw' ? 'en' : 'sw'
+  showToast(lang.value === 'sw' ? 'Lugha: Kiswahili' : 'Language: English')
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  if (tab === 'packages' && !packages.value.length) void loadPackages()
+  if (tab === 'soko') void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
+  if (tab === 'home') void loadSocialFeed()
+}
+
+function closeAllSheets() {
+  activeSheet.value = ''
+}
+
+function resolveMediaUrl(url) {
+  if (!url) return ''
+  const clean = String(url).trim()
+  if (/^https?:\/\//i.test(clean) || clean.startsWith('/')) return clean
+  return `/uploads/${clean.replace(/^\/+/, '')}`
+}
+
+function setFeedVideoRef(adId, el) {
+  if (el) feedVideoEls.set(adId, el)
+  else feedVideoEls.delete(adId)
+}
+
+async function loadSocialFeed() {
+  feedLoading.value = true
+  try {
+    const res = await hotspotGet('/social-feed', { timeout: 6000 })
+    feedAds.value = Array.isArray(res?.recommendedAds) ? res.recommendedAds : []
+    recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
+    cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
+  } catch {
+    feedAds.value = []
+  } finally {
+    feedLoading.value = false
   }
 }
 
-function sendNotification(title, body) {
-  // Update in-app alert banner
-  alertMsg.value = body
-  alertType.value = title.includes('Bundle yako') ? 'warn' : title.includes('Umeunganishwa') ? 'info' : 'info'
+async function startFeedAdWatch(ad) {
+  if (feedWatchStarted.value[ad.id]) return
+  feedWatchStarted.value = { ...feedWatchStarted.value, [ad.id]: true }
+  feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: 0 }
+  try {
+    await hotspotPost(`/social-feed/${ad.id}/start`, {})
+  } catch {}
+  if (!ad.is_video && !feedWatchIntervals.has(ad.id)) {
+    const timer = setInterval(() => {
+      const next = (feedWatchSeconds.value[ad.id] || 0) + 1
+      feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: next }
+      if (next >= Number(ad.duration || 15)) {
+        clearInterval(timer)
+        feedWatchIntervals.delete(ad.id)
+      }
+    }, 1000)
+    feedWatchIntervals.set(ad.id, timer)
+  }
+}
 
-  // Add to notification inbox
-  notifications.value.unshift({ id: Date.now(), title, message: body, is_read: 0 })
-  syncAppBadge()
+function onFeedVideoProgress(ad) {
+  const el = feedVideoEls.get(ad.id)
+  if (!el) return
+  const tSec = Number(el.currentTime || 0)
+  if (tSec > (feedWatchSeconds.value[ad.id] || 0)) {
+    feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: tSec }
+  }
+}
 
-  // Send browser notification if permission granted (avoid stacking over captive portal)
-  if (Notification.permission === 'granted') {
-    const notification = new Notification(title, {
-      body: body,
-      icon: '/logo.png',
-      badge: '/logo.png',
-      tag: 'hotbando-' + Date.now()
+function onFeedVideoEnded(ad) {
+  feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: Math.max(feedWatchSeconds.value[ad.id] || 0, Number(ad.duration || 15)) }
+}
+
+async function claimFeedWatchReward(ad) {
+  if (!feedWatchStarted.value[ad.id]) {
+    await startFeedAdWatch(ad)
+    return
+  }
+  if (feedClaimBusyId.value === ad.id) return
+  feedClaimBusyId.value = ad.id
+  try {
+    const r = await hotspotPost('/complete-ad', {
+      ad_id: ad.id,
+      watched_duration: Math.ceil(feedWatchSeconds.value[ad.id] || 0)
     })
-    notification.onclick = () => {
-      notification.close()
-      window.focus()
-      markNotificationsRead()
+    if (r?.success) {
+      fireConfetti()
+      showToast(r.message || `Umepata +${r.addedMB}MB!`)
+      await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
+    } else {
+      showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
     }
+  } catch (e) {
+    showToast(e.response?.data?.message || 'Imeshindikana kudai zawadi.')
+  } finally {
+    feedClaimBusyId.value = null
+  }
+}
+
+function openExternalTarget(ctaType, ctaTarget) {
+  const raw = String(ctaTarget || '').trim()
+  if (!raw) return
+  if (ctaType === 'phone') {
+    window.location.href = raw.startsWith('tel:') ? raw : `tel:${raw}`
+    return
+  }
+  if (ctaType === 'whatsapp' && !/^https?:\/\//i.test(raw)) {
+    const clean = raw.replace(/\D/g, '')
+    window.open(`https://wa.me/${clean}`, '_blank', 'noopener,noreferrer')
+    return
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    window.open(raw, '_blank', 'noopener,noreferrer')
+  }
+}
+
+async function handleAdCta(ad) {
+  if (ctaBusyId.value === ad.id) return
+  ctaBusyId.value = ad.id
+  try {
+    const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {})
+    if (res?.success) {
+      if (res.grantedMB > 0 || res.grantedMinutes > 0) {
+        fireConfetti()
+        await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
+      }
+      showToast(res.message || 'Hatua imekamilika!')
+      openExternalTarget(ad.cta_type, ad.cta_target)
+    } else {
+      showToast(res?.message || 'Imeshindikana.')
+    }
+  } catch (e) {
+    showToast(e.response?.data?.message || 'Hitilafu ya kurekodi hatua.')
+  } finally {
+    ctaBusyId.value = null
+  }
+}
+
+async function toggleAdLike(ad) {
+  try {
+    const res = await hotspotPost(`/social-feed/${ad.id}/like`, {})
+    if (res?.success) {
+      ad.liked_by_me = res.liked
+      ad.likes_count = res.likesCount
+    }
+  } catch {
+    showToast('Imeshindikana kuhifadhi like.')
+  }
+}
+
+async function openAdComments(ad) {
+  activeCommentAd.value = ad
+  activeSheet.value = 'comments'
+  commentsLoading.value = true
+  try {
+    const res = await hotspotGet(`/social-feed/${ad.id}/comments`)
+    activeAdComments.value = Array.isArray(res?.comments) ? res.comments : []
+  } catch {
+    activeAdComments.value = []
+  } finally {
+    commentsLoading.value = false
+  }
+}
+
+async function postAdComment() {
+  const txt = newCommentText.value.trim()
+  if (!txt || !activeCommentAd.value || commentBusy.value) return
+  commentBusy.value = true
+  try {
+    const res = await hotspotPost(`/social-feed/${activeCommentAd.value.id}/comments`, { comment_text: txt })
+    if (res?.success && res.comment) {
+      activeAdComments.value = [res.comment, ...activeAdComments.value]
+      activeCommentAd.value.comments_count = res.commentsCount
+      newCommentText.value = ''
+    }
+  } catch {
+    showToast('Imeshindikana kutuma maoni.')
+  } finally {
+    commentBusy.value = false
+  }
+}
+
+async function shareAd(ad) {
+  try {
+    await navigator.clipboard.writeText(`${window.location.origin}/hotspot`)
+  } catch {}
+  showToast(`Link ya "${ad.title}" imenakiliwa!`)
+}
+
+async function loadPackages() {
+  packagesLoading.value = true
+  try {
+    const res = await hotspotGet('/packages')
+    packages.value = Array.isArray(res?.packages) ? res.packages : []
+  } catch {
+    packages.value = []
+  } finally {
+    packagesLoading.value = false
+  }
+}
+
+function openBuyModal(pkg) {
+  buyTarget.value = pkg
+  buyPhone.value = user.value?.phone_number || ''
+  buyQuote.value = null
+  buyMsg.value = ''
+  buyErr.value = false
+  activeSheet.value = 'buy'
+}
+
+async function startPackagePurchase() {
+  if (buyBusy.value || !buyTarget.value) return
+  let clean = String(buyPhone.value || '').trim().replace(/\D/g, '')
+  if (clean.startsWith('255') && clean.length === 12) clean = '0' + clean.slice(3)
+  if (!/^0[0-9]{9}$/.test(clean)) {
+    buyMsg.value = 'Weka namba sahihi ya simu (mfano: 0712345678).'
+    buyErr.value = true
+    return
+  }
+  buyBusy.value = true
+  buyMsg.value = ''
+  buyErr.value = false
+  try {
+    if (!buyQuote.value) {
+      const q = await apiPost('/clickpesa/preview', {
+        purpose: 'package_purchase',
+        package_id: buyTarget.value.id,
+        phoneNumber: clean
+      })
+      buyQuote.value = {
+        amount: Number(q.amount || buyTarget.value.price),
+        fee: Number(q.fee || 0),
+        total: Number(q.total || q.amount || buyTarget.value.price)
+      }
+      buyMsg.value = 'Hakikisha kiasi kisha bonyeza "Tuma Push USSD Sasa".'
+      buyBusy.value = false
+      return
+    }
+
+    const r = await apiPost('/clickpesa/pay', {
+      purpose: 'package_purchase',
+      package_id: buyTarget.value.id,
+      phoneNumber: clean,
+      expectedTotal: buyQuote.value.total
+    })
+    if (r?.success && r.orderReference) {
+      checkoutTracking.value = r.orderReference
+      checkoutAmount.value = Number(r.amount || buyQuote.value.amount)
+      checkoutFee.value = Number(r.providerFee ?? buyQuote.value.fee)
+      checkoutTotal.value = Number(r.customerTotal || buyQuote.value.total)
+      checkoutUrl.value = ''
+      closeAllSheets()
+      showCheckout.value = true
+    } else {
+      buyMsg.value = r?.error || 'Imeshindikana kuanzisha malipo.'
+      buyErr.value = true
+    }
+  } catch (e) {
+    buyMsg.value = e.response?.data?.error || 'Hitilafu ya malipo.'
+    buyErr.value = true
+  } finally {
+    buyBusy.value = false
+  }
+}
+
+async function onCheckoutCompleted() {
+  showCheckout.value = false
+  showToast('Malipo yamekamilika! Inaunganisha...')
+  await loadData({ background: true })
+  await refreshConnectionStatus({ background: true })
+}
+
+function onCheckoutFailed() {
+  showCheckout.value = false
+}
+
+function closeCheckout() {
+  showCheckout.value = false
+  checkoutTracking.value = ''
+}
+
+async function redeemVoucher() {
+  const cleanCode = String(voucherCode.value || '').trim().toUpperCase()
+  if (!cleanCode || voucherBusy.value) return
+  voucherBusy.value = true
+  voucherMsg.value = ''
+  voucherErr.value = false
+  try {
+    const r = await hotspotPost('/voucher', { voucher_code: cleanCode }, { timeout: 12000 })
+    const ok = r?.success === 'success' || r?.success === true
+    voucherMsg.value = r?.message || (ok ? 'Voucher imewashwa!' : 'Voucher sio sahihi.')
+    voucherErr.value = !ok
+    if (ok) {
+      voucherCode.value = ''
+      fireConfetti()
+      await loadData({ background: true })
+      await refreshConnectionStatus({ background: true })
+    }
+  } catch (e) {
+    voucherMsg.value = e.response?.data?.message || e.response?.data?.error || 'Voucher sio sahihi.'
+    voucherErr.value = true
+  } finally {
+    voucherBusy.value = false
+  }
+}
+
+async function loadSokoProducts() {
+  sokoLoading.value = true
+  try {
+    const res = await hotspotGet('/soko/products')
+    sokoProducts.value = Array.isArray(res?.products) ? res.products : []
+  } catch {
+    sokoProducts.value = []
+  } finally {
+    sokoLoading.value = false
+  }
+}
+
+async function loadSokoOrders() {
+  try {
+    const res = await hotspotGet('/soko/orders')
+    sokoOrders.value = Array.isArray(res?.orders) ? res.orders : []
+  } catch {
+    sokoOrders.value = []
+  }
+}
+
+function addToCart(item) {
+  const existing = cart.value.find(c => c.id === item.id)
+  if (existing) {
+    if (existing.qty < item.stock_qty) existing.qty += 1
+  } else {
+    cart.value.push({ ...item, qty: 1 })
+  }
+  showToast(`${item.name} imeongezwa`)
+}
+
+function changeCartQty(id, delta) {
+  const idx = cart.value.findIndex(c => c.id === id)
+  if (idx === -1) return
+  cart.value[idx].qty += delta
+  if (cart.value[idx].qty <= 0) cart.value.splice(idx, 1)
+}
+
+function openCartDrawer() {
+  sokoOrderMsg.value = ''
+  sokoOrderErr.value = false
+  activeSheet.value = 'cart'
+}
+
+async function submitSokoOrder() {
+  if (!cart.value.length || sokoOrderBusy.value) return
+  sokoOrderBusy.value = true
+  sokoOrderMsg.value = ''
+  sokoOrderErr.value = false
+  try {
+    const res = await hotspotPost('/soko/order', {
+      items: cart.value.map(c => ({ product_id: c.id, quantity: c.qty })),
+      phone_number: user.value?.phone_number || ''
+    })
+    if (res?.success) {
+      fireConfetti()
+      cart.value = []
+      sokoOrderMsg.value = res.message || 'Oda imehifadhiwa!'
+      showToast(res.message || 'Oda imehifadhiwa!')
+      await Promise.allSettled([loadSokoProducts(), loadSokoOrders(), loadData({ background: true })])
+      setTimeout(() => closeAllSheets(), 1200)
+    } else {
+      sokoOrderMsg.value = res?.message || 'Imeshindikana kuhifadhi oda.'
+      sokoOrderErr.value = true
+    }
+  } catch (e) {
+    sokoOrderMsg.value = e.response?.data?.message || 'Imeshindikana kuhifadhi oda.'
+    sokoOrderErr.value = true
+  } finally {
+    sokoOrderBusy.value = false
+  }
+}
+
+function toggleNotificationsDrawer() {
+  activeSheet.value = 'notifications'
+  if (unreadCount.value > 0) {
+    hotspotPost('/notifications/read', {}).then(() => {
+      notifications.value = notifications.value.map(n => ({ ...n, is_read: 1 }))
+    }).catch(() => {})
+  }
+}
+
+function fireConfetti() {
+  const canvas = confettiCanvas.value
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  canvas.width = canvas.parentElement?.clientWidth || window.innerWidth
+  canvas.height = canvas.parentElement?.clientHeight || window.innerHeight
+  const pieces = Array.from({ length: 42 }, () => ({
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    vx: (Math.random() - 0.5) * 10,
+    vy: (Math.random() - 0.8) * 11,
+    size: 4 + Math.random() * 5,
+    color: ['#F08A4B', '#E06B2E', '#ffffff', '#86efac'][Math.floor(Math.random() * 4)],
+    life: 60
+  }))
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    let alive = false
+    for (const p of pieces) {
+      if (p.life <= 0) continue
+      alive = true
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.25
+      p.life -= 1
+      ctx.fillStyle = p.color
+      ctx.fillRect(p.x, p.y, p.size, p.size)
+    }
+    if (alive) requestAnimationFrame(draw)
+    else ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+  requestAnimationFrame(draw)
+}
+
+async function loadNotifications() {
+  try {
+    const r = await hotspotGet('/notifications')
+    notifications.value = Array.isArray(r.notifications) ? r.notifications : []
+  } catch {}
+}
+
+async function refreshConnectionStatus({ background = false } = {}) {
+  try {
+    const r = await hotspotGet('/device-status', { timeout: 6000 })
+    if (typeof r?.connected === 'boolean') {
+      connected.value = r.connected
+      connectionStatusKnown.value = true
+    } else if (!background && !connectionStatusKnown.value) {
+      connected.value = false
+    }
+  } catch {
+    if (!background && !connectionStatusKnown.value) connected.value = false
   }
 }
 
@@ -252,26 +1432,28 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
       }
       user.value = r.user || null
       if (r.user) {
-        store.user = { ...store.user, ...r.user, mac_address: r.mac_address || r.user.mac_address || store.user?.mac_address, last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id }
+        store.user = {
+          ...store.user,
+          ...r.user,
+          mac_address: r.mac_address || r.user.mac_address || store.user?.mac_address,
+          last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id
+        }
       }
       remainingSeconds.value = Number(r.remainingSeconds) || 0
       remainingTime.value = r.remainingTime || '—'
       freeMB.value = r.freeMB ?? 0
       paidMB.value = r.paidMB ?? '0.00'
       adsRemaining.value = r.adsRemaining || 0
-      adsWatchedToday.value = r.adsWatchedToday || 0
       balanceSource.value = r.balanceSource || 'account_balance'
       balanceSyncedAt.value = r.balanceSyncedAt || null
       balanceFreshness.value = r.balanceFreshness || 'unverified'
       hasLoaded.value = true
       loadError.value = null
       loading.value = false
-      checkAlert()
-      // Never block initial dashboard rendering on RouterOS WireGuard API or inbox calls.
       void Promise.allSettled([
         refreshConnectionStatus({ background: true }),
         loadNotifications()
-      ]).then(() => checkAlert())
+      ])
     } catch (e) {
       if (e.response?.status === 401) {
         loading.value = false
@@ -279,7 +1461,6 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
         setTimeout(() => router.push('/hotspot/login'), 1500)
         return
       }
-      // Never wipe already-loaded dashboard data on transient background poll failures.
       if (hasLoaded.value || background) return
 
       const status = e.response?.status
@@ -290,19 +1471,9 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
         return loadData({ background: false, retriesRemaining: retriesRemaining - 1 })
       }
 
-      if (status === 403) {
-        loadError.value = 'Tafadhali unganisha kwenye WiFi ya HotBando.'
-      } else if (status === 503) {
-        loadError.value = 'Router iko offline. Tafadhali jaribu baadaye.'
-      } else if (status === 500) {
-        loadError.value = 'Tatizo la seva. Tafadhali jaribu tena.'
-      } else if (e.code === 'ECONNABORTED' || e.message?.includes('timeout')) {
-        loadError.value = 'Ombi linachukua muda mrefu. Hakikisha umeunganishwa kwenye WiFi.'
-      } else if (!e.response) {
-        loadError.value = 'Tatizo la mtandao. Hakikisha WiFi imeunganishwa vizuri.'
-      } else {
-        loadError.value = `Imeshindikana kupakia taarifa (${status || 'unknown'}). Tafadhali jaribu tena.`
-      }
+      loadError.value = status === 403
+        ? 'Tafadhali unganisha kwenye WiFi ya HotBando.'
+        : (status === 503 ? 'Router iko offline. Tafadhali jaribu baadaye.' : 'Imeshindikana kupakia taarifa. Tafadhali jaribu tena.')
       loading.value = false
     } finally {
       loadPromise = null
@@ -313,63 +1484,6 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
   } finally {
     if (isInitialBlockingLoad && !loadPromise) loading.value = false
   }
-}
-
-function syncAppBadge() {
-  if (!('setAppBadge' in navigator)) return
-  const count = unreadCount.value
-  const action = count ? navigator.setAppBadge(count) : navigator.clearAppBadge()
-  action.catch(() => {})
-}
-
-async function loadNotifications() {
-  try {
-    const r = await hotspotGet('/notifications')
-    notifications.value = Array.isArray(r.notifications) ? r.notifications : []
-    syncAppBadge()
-  } catch (e) { /* account dashboard remains usable if messages are unavailable */ }
-}
-
-async function markNotificationsRead() {
-  try {
-    await hotspotPost('/notifications/read')
-    notifications.value = notifications.value.map(item => ({ ...item, is_read: 1 }))
-    syncAppBadge()
-  } catch (e) { /* keep the inbox visible if marking read fails */ }
-}
-
-async function loadUsage() {
-  try {
-    const r = await hotspotGet('/usage')
-    freeMB.value = r.freeMB ?? freeMB.value
-    paidMB.value = r.paidMB ?? paidMB.value
-    remainingTime.value = r.remainingTime || remainingTime.value
-    remainingSeconds.value = r.remainingSeconds || 0
-    balanceSource.value = r.balanceSource || balanceSource.value
-    balanceSyncedAt.value = r.balanceSyncedAt || null
-    balanceFreshness.value = r.balanceFreshness || 'unverified'
-    checkAlert()
-  } catch (e) { /* ignore polling errors */ }
-}
-
-function normalizeMac(value) {
-  return String(value || '').replace(/[^a-f\d]/gi, '').toLowerCase()
-}
-
-async function refreshConnectionStatus({ background = false } = {}) {
-  if (!background && !connectionStatusKnown.value) connectionStatusKnown.value = false
-  try {
-    const status = await hotspotGet('/device-status', { timeout: 8000 })
-    if (status.success === true) {
-      connectionStatusKnown.value = true
-      connected.value = status.isConnectedToRouter === true
-    } else if (!background) {
-      connected.value = false
-    }
-  } catch (e) {
-    if (!background && !connectionStatusKnown.value) connected.value = false
-  }
-  checkAlert()
 }
 
 function handleVisibilityChange() {
@@ -387,30 +1501,45 @@ onMounted(async () => {
     return
   }
 
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+
   await loadData()
-  // Do NOT auto-connect on dashboard load: every Wi-Fi join opens the
-  // captive portal and displays usage here so the OS captive sheet does not
-  // close immediately, and internet starts only when the customer connects
-  // (after buying a bundle, redeeming a voucher, or watching an ad).
+  void Promise.allSettled([loadSocialFeed(), loadPackages(), loadSokoProducts(), loadSokoOrders()])
+
   countdownTimer = setInterval(() => {
     if (remainingSeconds.value > 0) remainingSeconds.value = Math.max(0, remainingSeconds.value - 1)
     const days = Math.floor(remainingSeconds.value / 86400)
     const hours = Math.floor((remainingSeconds.value % 86400) / 3600)
     const minutes = Math.floor((remainingSeconds.value % 3600) / 60)
-    remainingTime.value = remainingSeconds.value <= 0 ? 'Hakuna muda uliobaki' : days ? `${days} siku ${hours} masaa` : hours ? `${hours} masaa ${minutes} dakika` : minutes ? `${minutes} dakika` : 'Chini ya dakika moja'
-    if (hasLoaded.value) checkAlert()
+    remainingTime.value = remainingSeconds.value <= 0
+      ? 'Hakuna muda uliobaki'
+      : days ? `${days} siku ${hours} masaa` : hours ? `${hours} masaa ${minutes} dakika` : minutes ? `${minutes} dakika` : 'Chini ya dakika moja'
+
+    if (cooldownSecondsLeft.value > 0) {
+      cooldownSecondsLeft.value -= 1
+      if (cooldownSecondsLeft.value === 0 && recommendationWindow.value.cooldownActive) {
+        void loadSocialFeed()
+      }
+    }
   }, 1000)
+
   pollTimer = setInterval(() => {
     if (hasLoaded.value) loadData({ background: true })
   }, 45000)
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   if (pollTimer) clearInterval(pollTimer)
   if (countdownTimer) clearInterval(countdownTimer)
+  if (toastTimer) clearTimeout(toastTimer)
+  for (const timer of feedWatchIntervals.values()) clearInterval(timer)
+  feedWatchIntervals.clear()
 })
 
 async function toggleConnection() {
+  if (connBusy.value) return
+  connBusy.value = true
   connMsg.value = ''
   try {
     const endpoint = connected.value ? '/disconnect' : '/connect'
@@ -418,7 +1547,9 @@ async function toggleConnection() {
     if (r.success) {
       store.mac = r.mac || store.mac
       store.routerID = r.routerID || store.routerID
-      if (store.user) store.user = { ...store.user, mac_address: store.mac || store.user.mac_address, last_router_id: store.routerID }
+      if (store.user) {
+        store.user = { ...store.user, mac_address: store.mac || store.user.mac_address, last_router_id: store.routerID }
+      }
     }
     connMsg.value = r.message || ''
     connError.value = !r.success
@@ -435,35 +1566,351 @@ async function toggleConnection() {
       }
       loadData({ background: true })
     }
-  } catch (e) {
+  } catch {
     connError.value = true
     connMsg.value = 'Imeshindikana. Tafadhali jaribu tena.'
+  } finally {
+    connBusy.value = false
   }
 }
 
-// LOGOUT FUNCTION - Clear session and redirect to login
 async function logout() {
   try {
-    console.log('🚀 Logging out user...')
-    // Call backend logout endpoint
-    await hotspotPost('/logout').catch(() => {}) // Ignore errors, logout anyway
-    
-    // Clear store state completely
-    console.log('🧹 Clearing store...')
+    await hotspotPost('/logout').catch(() => {})
+  } finally {
     await store.logout()
-    
-    // Clear any cached data
     localStorage.removeItem('hotbando_session')
     sessionStorage.removeItem('hotbando_user')
-    
-    // Redirect to login with fresh session
-    console.log('🔐 Redirecting to login...')
-    router.replace('/hotspot/login')
-  } catch (e) {
-    console.error('Logout error:', e)
-    // Even if logout fails, clear state and redirect
-    await store.logout()
     router.replace('/hotspot/login')
   }
 }
 </script>
+
+<style scoped>
+.stage {
+  --hb-light: #F08A4B;
+  --hb-mid: #E06B2E;
+  --hb-deep: #C9521B;
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(240, 138, 75, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(201, 82, 27, 0.2) 0%, transparent 50%),
+    linear-gradient(160deg, #120905 0%, #090402 100%);
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #140a05;
+  display: flex;
+}
+
+@media (min-width: 980px) {
+  .stage { padding: 20px; }
+  .app-shell {
+    width: min(1600px, 100%);
+    height: min(940px, 100%);
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .tab-page { padding-bottom: 0 !important; }
+  #tab-home, #tab-packages, #tab-soko, #tab-setting { top: 0; bottom: 0; }
+  #tab-home {
+    left: 42%;
+    right: 0;
+    width: 58%;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    z-index: 2;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  #searchOverlay { left: 42%; right: 0; width: auto; }
+  #tab-packages, #tab-soko, #tab-setting {
+    left: 0;
+    right: auto;
+    width: 42%;
+    opacity: 0;
+    transform: none;
+    z-index: 1;
+  }
+  #tab-packages {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  #tab-packages.active, #tab-soko.active, #tab-setting.active {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 4;
+  }
+  .mobile-nav-wrap {
+    left: 12px !important;
+    right: auto !important;
+    width: calc(42% - 24px);
+    bottom: 18px !important;
+    z-index: 45;
+  }
+  #bottomNav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #bottomNav [data-nav="home"] { display: none; }
+  #commentsSheet { left: 42%; right: 0; width: auto; max-height: 76%; border-radius: 24px 24px 0 0; }
+  #backdrop.comments-backdrop { left: 42%; }
+}
+
+.glass-orange {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(240, 138, 75, 0.48) 0%, rgba(224, 107, 46, 0.32) 50%, rgba(201, 82, 27, 0.46) 100%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 12px 34px rgba(10, 4, 1, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.glass-orange-soft {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255, 168, 108, 0.34) 0%, rgba(201, 82, 27, 0.28) 55%, rgba(110, 38, 10, 0.38) 100%);
+  backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 20px 46px rgba(6, 2, 1, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.glass-dark {
+  position: relative;
+  background: linear-gradient(160deg, rgba(36, 18, 10, 0.85) 0%, rgba(16, 8, 4, 0.94) 100%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.glass-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(240, 138, 75, 0.08) 55%, rgba(255, 255, 255, 0.04) 100%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.glass-orb {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(240, 138, 75, 0.14) 60%, rgba(20, 8, 2, 0.28) 100%);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.app-shell.light-glass .page-bg {
+  background: radial-gradient(circle at 25% 10%, #4d2616 0%, #2d160c 50%, #1c0d07 100%) !important;
+}
+
+.app-shell.light-glass .glass-card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(240, 138, 75, 0.14) 100%);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.tap-scale {
+  transition: transform 0.2s var(--spring), filter 0.2s ease, opacity 0.2s ease;
+  cursor: pointer;
+}
+.tap-scale:active { transform: scale(0.95); }
+
+.cta-shimmer {
+  position: relative;
+  overflow: hidden;
+  animation: ctaPulse 3.2s ease-in-out infinite;
+}
+@keyframes ctaPulse {
+  0%, 100% { box-shadow: 0 10px 26px rgba(201, 82, 27, 0.44); }
+  50% { box-shadow: 0 14px 34px rgba(240, 138, 75, 0.72); }
+}
+
+.signal-ring { position: relative; }
+.signal-ring::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 198, 150, 0.55);
+  animation: signalPulse 2.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes signalPulse {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(1.2); opacity: 0; }
+}
+
+.page-orbs { position: relative; }
+.page-orbs::before,
+.page-orbs::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(56px);
+  pointer-events: none;
+  z-index: 0;
+}
+.page-orbs::before {
+  width: 240px;
+  height: 240px;
+  top: -40px;
+  right: -60px;
+  background: radial-gradient(circle, rgba(240, 138, 75, 0.42) 0%, transparent 70%);
+}
+.page-orbs::after {
+  width: 220px;
+  height: 220px;
+  bottom: 80px;
+  left: -60px;
+  background: radial-gradient(circle, rgba(201, 82, 27, 0.34) 0%, transparent 70%);
+}
+.page-orbs > * { position: relative; z-index: 1; }
+
+.feed-scroller {
+  height: 100%;
+  width: 100%;
+  overflow-y: scroll;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+.feed-scroller::-webkit-scrollbar { display: none; }
+.feed-item {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  background: #1a0d07;
+}
+.ken-burns {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: kenBurns 14s ease-in-out infinite alternate;
+}
+@keyframes kenBurns {
+  0% { transform: scale(1.02); }
+  100% { transform: scale(1.08); }
+}
+
+#navIndicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 210, 175, 0.14) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  transition: transform 0.4s var(--spring), width 0.2s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tab-page {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(14px) scale(0.985);
+  pointer-events: none;
+  transition: opacity 0.35s var(--spring), transform 0.35s var(--spring);
+  overflow: hidden;
+}
+.tab-page.active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 4, 2, 0.58);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+  z-index: 60;
+}
+.sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+.sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: translateY(105%);
+  transition: transform 0.38s var(--spring);
+  z-index: 65;
+}
+.sheet-panel.open { transform: translateY(0); }
+
+.search-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translateY(-112%);
+  transition: transform 0.38s var(--spring);
+  z-index: 58;
+}
+.search-overlay.open { transform: translateY(0); }
+
+.toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translate(-50%, -18px) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.32s var(--spring);
+  z-index: 120;
+}
+.toast.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+
+.switch-track {
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 3px;
+  transition: background 0.25s ease;
+  cursor: pointer;
+}
+.switch-track.on { background: linear-gradient(135deg, #F08A4B, #C9521B); }
+.switch-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.28s var(--spring);
+}
+.switch-track.on .switch-thumb { transform: translateX(20px); }
+
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.text-shadow-sm { text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+
+#confettiCanvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+}
+</style>

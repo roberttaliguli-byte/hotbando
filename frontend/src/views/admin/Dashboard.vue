@@ -116,6 +116,29 @@
         </div>
       </div>
 
+      <!-- Social Ad Matrix & Top Bought Soko Commodities -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="section-card">
+          <div class="section-header">
+            <h3 class="section-title"><i class="fas fa-heart text-pink-400"></i> Most Liked Ads</h3>
+            <router-link to="/admin/campaigns" class="text-xs text-[#FF7A30] hover:underline">Full matrix</router-link>
+          </div>
+          <div class="section-body">
+            <div class="h-52"><canvas ref="socialAdsChartRef"></canvas></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h3 class="section-title"><i class="fas fa-bag-shopping text-[#34d399]"></i> Most Bought Soko Commodities</h3>
+            <router-link to="/admin/campaigns" class="text-xs text-[#FF7A30] hover:underline">Manage Soko</router-link>
+          </div>
+          <div class="section-body">
+            <div class="h-52"><canvas ref="sokoCommoditiesChartRef"></canvas></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Recent Activity -->
       <div class="section-card">
         <div class="section-header">
@@ -151,6 +174,8 @@ import { adminGet, adminPost } from '../../api/client'
 
 const stats = ref({})
 const chartRef = ref(null)
+const socialAdsChartRef = ref(null)
+const sokoCommoditiesChartRef = ref(null)
 const loading = ref(true)
 const toast = ref(null)
 
@@ -161,17 +186,73 @@ function showToast(message, type = 'success') {
 
 onMounted(async () => {
   try {
-    const data = await adminGet('/dashboard-stats')
+    const [data, social] = await Promise.all([
+      adminGet('/dashboard-stats'),
+      adminGet('/business/social-analytics').catch(() => ({}))
+    ])
     stats.value = data
     loading.value = false
     await nextTick()
     if (data.chartData?.labels?.length) renderChart(data.chartData)
+    if (social?.success) renderSocialMatrixCharts(social)
   } catch (e) {
     console.error(e)
   } finally {
     loading.value = false
   }
 })
+
+let socialAdsChart = null
+let sokoCommoditiesChart = null
+function renderSocialMatrixCharts(social) {
+  if (typeof Chart === 'undefined') return
+  const topAds = social.topLikedAds || []
+  const topCommodities = social.topCommodities || []
+  if (socialAdsChartRef.value) {
+    if (socialAdsChart) socialAdsChart.destroy()
+    socialAdsChart = new Chart(socialAdsChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: topAds.map(a => a.title?.slice(0, 16) || `#${a.id}`),
+        datasets: [
+          { label: 'Likes', data: topAds.map(a => Number(a.likes_count || 0)), backgroundColor: '#f43f5e' },
+          { label: 'Comments', data: topAds.map(a => Number(a.comments_count || 0)), backgroundColor: '#60a5fa' },
+          { label: 'CTA Clicks', data: topAds.map(a => Number(a.cta_clicks_count || 0)), backgroundColor: '#FF7A30' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#9ca3af' } } },
+        scales: {
+          x: { ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(30,30,42,0.5)' } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(30,30,42,0.5)' } }
+        }
+      }
+    })
+  }
+  if (sokoCommoditiesChartRef.value) {
+    if (sokoCommoditiesChart) sokoCommoditiesChart.destroy()
+    sokoCommoditiesChart = new Chart(sokoCommoditiesChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: topCommodities.map(p => p.name?.slice(0, 16) || `#${p.id}`),
+        datasets: [
+          { label: 'Units Sold', data: topCommodities.map(p => Number(p.units_sold || 0)), backgroundColor: '#34d399' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#9ca3af' } } },
+        scales: {
+          x: { ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(30,30,42,0.5)' } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(30,30,42,0.5)' } }
+        }
+      }
+    })
+  }
+}
 
 let trendChart = null
 function renderChart(chartData, attempt = 0) {

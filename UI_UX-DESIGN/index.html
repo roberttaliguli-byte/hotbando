@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HotBando WiFi</title>
+<link rel="icon" type="image/png" href="customer_dashboard/logo.png">
+<link href="customer_dashboard/vendor/fonts/poppins/poppins.css" rel="stylesheet">
+<link href="customer_dashboard/vendor/css/font-awesome.min.css" rel="stylesheet">
+<script src="customer_dashboard/vendor/js/tailwind.js"></script>
+<script>
+tailwind.config = { theme:{ fontFamily:{ sans:['Poppins','sans-serif'] }, extend:{ colors:{ brand:{500:'#FF7A30',600:'#ea6a24'} } } } };
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:'Poppins',sans-serif;background:#0a0a0f;color:#f0f0f5;overflow:hidden}
+:root{--bg:#0a0a0f;--card:#111118;--border:#1e1e2a;--muted:#9ca3af;--muted2:#6b7280;--brand:#FF7A30}
+.app{max-width:470px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;background:#0a0a0f;border-left:1px solid #1a1a24;border-right:1px solid #1a1a24;overflow:hidden}
+.main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:16px 16px 10px;min-height:0}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.logo{display:flex;align-items:center;gap:8px}
+.logo img{height:36px;width:36px;border-radius:10px}
+.logo span{font-weight:700;font-size:18px;color:#fff}
+.online{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:#86efac;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);padding:6px 9px;border-radius:999px;font-weight:600}
+.online i{font-size:6px}
+.hero{margin-bottom:18px}
+.hero h1{font-size:30px;line-height:1.1;font-weight:800;color:#fff}
+.hero h1 .accent{color:var(--brand)}
+.hero p{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+.label{font-size:12px;color:#d1d5db;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.label span{color:var(--muted2);font-weight:500}
+.packages{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.pkg{background:var(--card);border:1.5px solid var(--border);border-radius:18px;padding:18px 6px 14px;text-align:center;cursor:pointer;transition:all .18s;position:relative;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.pkg:hover{transform:translateY(-2px);border-color:#3a3a48}
+.pkg:active{transform:translateY(0)}
+.pkg.popular{border-color:rgba(255,122,48,.45);background:linear-gradient(180deg,rgba(255,122,48,.14),rgba(255,122,48,.03));box-shadow:0 10px 24px rgba(255,122,48,.14)}
+.pkg .tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;font-size:8px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.pkg .amount{font-size:28px;font-weight:800;color:#fff;line-height:1}
+.pkg .tzs{font-size:10px;color:var(--muted);margin-top:5px;font-weight:600}
+.pkg .dur{font-size:10px;color:var(--muted2);margin-top:8px}
+.pkg .tap{margin-top:10px;font-size:9px;color:var(--brand);font-weight:700;letter-spacing:.2px}
+.ads-row{background:linear-gradient(135deg,rgba(139,92,246,.16),rgba(255,122,48,.08));border:1.5px solid rgba(139,92,246,.26);border-radius:18px;padding:16px 14px;display:flex;align-items:center;gap:12px;cursor:pointer;margin-bottom:14px;-webkit-tap-highlight-color:transparent;transition:all .18s}
+.ads-row:hover{transform:translateY(-1px);border-color:rgba(139,92,246,.5)}
+.ads-row:active{transform:translateY(0)}
+.ads-icon{width:48px;height:48px;border-radius:14px;background:rgba(139,92,246,.22);color:#c4b5fd;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+.ads-row h3{font-size:15px;font-weight:700;color:#fff;line-height:1.2}
+.ads-row p{font-size:11px;color:rgba(255,255,255,.68);margin-top:3px}
+.ads-badge{margin-left:auto;background:rgba(167,139,250,.18);color:#ddd6fe;font-size:10px;font-weight:700;padding:8px 10px;border-radius:999px;white-space:nowrap}
+.hint{font-size:11px;color:var(--muted2);text-align:center;line-height:1.6;display:flex;align-items:center;justify-content:center;gap:8px}
+.hint i{color:var(--brand);font-size:11px}
+.bottom{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #1e1e2a;background:#0a0a0f;flex-shrink:0}
+.bottom-row{display:flex;align-items:center;justify-content:center;gap:10px;font-size:12px;color:#9ca3af}
+.link-btn{background:none;border:none;color:#fff;font-weight:700;font-family:inherit;font-size:12px;cursor:pointer;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.link-btn.brand{color:var(--brand)}
+/* overlay / modals */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:50;display:none;align-items:center;justify-content:center;padding:16px}
+.overlay.show{display:flex}
+.modal{width:100%;max-width:430px;background:#111118;border:1px solid #2a2a36;border-radius:24px;padding:18px 18px 24px;animation:pop .2s ease-out;max-height:calc(100dvh - 32px);overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+@keyframes pop{from{transform:translateY(14px) scale(.98);opacity:.7}to{transform:translateY(0) scale(1);opacity:1}}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;gap:12px}
+.modal-head h2{font-size:20px;font-weight:700;color:#fff;line-height:1.2}
+.modal-head p{font-size:12px;color:var(--muted);margin-top:4px}
+.close{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.06);border:none;color:#9ca3af;font-size:15px;cursor:pointer;flex-shrink:0}
+.selected-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,122,48,.1);border:1px solid rgba(255,122,48,.22);color:#ffb088;padding:10px 12px;border-radius:14px;font-size:13px;font-weight:600;margin-bottom:14px}
+.selected-pill i{color:var(--brand)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:#d1d5db;margin-bottom:7px;font-weight:500}
+.input{width:100%;height:52px;background:#0d0d14;border:1px solid #2f2f3d;border-radius:14px;padding:0 16px;color:#fff;font-size:17px;font-family:inherit;outline:none}
+.input:focus{border-color:var(--brand)}
+.input::placeholder{color:#6b7280}
+.phone-hint{font-size:10px;color:var(--muted2);margin-top:7px;display:flex;align-items:center;gap:6px;line-height:1.5}
+.phone-hint i{color:#86efac;font-size:10px;flex-shrink:0}
+.submit{width:100%;height:52px;margin-top:10px;background:var(--brand);color:#fff;border:none;border-radius:14px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.submit:hover{background:#ea6a24}
+.msg{margin-top:10px;font-size:12px;padding:11px 12px;border-radius:12px;display:none;line-height:1.5}
+.msg.err{display:block;background:rgba(239,68,68,.1);color:#fca5a5;border:1px solid rgba(239,68,68,.2)}
+.msg.ok{display:block;background:rgba(34,197,94,.1);color:#86efac;border:1px solid rgba(34,197,94,.2)}
+.helper{margin-top:12px;font-size:11px;color:#6b7280;text-align:center;line-height:1.6}
+.helper b{color:#9ca3af}
+/* success / advice card */
+.success-icon{width:58px;height:58px;border-radius:18px;background:rgba(34,197,94,.12);color:#4ade80;display:flex;align-items:center;justify-content:center;font-size:24px;margin:4px auto 14px}
+.center{text-align:center}
+.pay-title{font-size:20px;font-weight:800;color:#fff;margin-bottom:6px}
+.pay-sub{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:16px}
+.summary{background:#0d0d14;border:1px solid #232331;border-radius:14px;padding:12px 14px;margin-bottom:14px;text-align:left}
+.sum-row{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:5px 0}
+.sum-row .k{color:#8b909a}
+.sum-row .v{color:#fff;font-weight:600;text-align:right}
+.advice{background:linear-gradient(135deg,rgba(255,122,48,.12),rgba(139,92,246,.08));border:1px solid rgba(255,122,48,.22);border-radius:16px;padding:14px;margin-top:2px;text-align:left}
+.advice h3{font-size:14px;font-weight:700;color:#fff;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.advice h3 i{color:var(--brand)}
+.advice p{font-size:12px;color:#cfd3da;line-height:1.65;margin-bottom:12px}
+.advice-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn-outline{height:44px;border-radius:12px;border:1px solid #3a3a48;background:transparent;color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.btn-fill{height:44px;border-radius:12px;border:none;background:var(--brand);color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.small-note{font-size:10px;color:#6b7280;text-align:center;margin-top:12px;line-height:1.6}
+@media (max-height:700px){
+ .main{padding:10px 14px 8px;justify-content:flex-start}
+ .top{margin-bottom:10px}
+ .hero{margin-bottom:12px}
+ .hero h1{font-size:26px}
+ .pkg{min-height:96px;padding:14px 6px 10px}
+ .pkg .amount{font-size:24px}
+ .ads-row{padding:12px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="main">
+    <div class="top">
+      <div class="logo">
+        <img src="customer_dashboard/logo.png" alt="HotBando">
+        <span>HotBando</span>
+      </div>
+      <div class="online"><i class="fa-solid fa-circle"></i> WiFi iko hewani</div>
+    </div>
+
+    <section class="hero">
+      <h1>Gusa kifurushi.<br><span class="accent">Ungwe sasa.</span></h1>
+      <p>Chagua bei yako, weka namba ya malipo. Mfumo utakutambua kiotomatiki.</p>
+    </section>
+
+    <div class="label">Chagua kifurushi <span>bonyeza moja tu</span></div>
+    <div class="packages" id="packages">
+      <button class="pkg" onclick="choosePackage(1000)">
+        <div class="amount">1,000</div>
+        <div class="tzs">TZS</div>
+        <div class="dur">Haraka</div>
+        <div class="tap">CHAGUA</div>
+      </button>
+      <button class="pkg popular" onclick="choosePackage(2000)">
+        <span class="tag">Inapendwa</span>
+        <div class="amount">2,000</div>
+        <div class="tzs">TZS</div>
+        <div class="dur">Bora zaidi</div>
+        <div class="tap">CHAGUA</div>
+      </button>
+      <button class="pkg" onclick="choosePackage(3000)">
+        <div class="amount">3,000</div>
+        <div class="tzs">TZS</div>
+        <div class="dur">Zaidi</div>
+        <div class="tap">CHAGUA</div>
+      </button>
+    </div>
+
+    <button class="ads-row" onclick="chooseAds()">
+      <div class="ads-icon"><i class="fa-solid fa-circle-play"></i></div>
+      <div style="text-align:left">
+        <h3>Pata MB bure</h3>
+        <p>Tazama ads fupi, pata internet bila kulipa.</p>
+      </div>
+      <div class="ads-badge">BURE</div>
+    </button>
+
+    <p class="hint"><i class="fa-solid fa-hand-pointer"></i> Gusa kifurushi au MB bure kuendelea</p>
+  </main>
+
+  <div class="bottom">
+    <div class="bottom-row">
+      <span>Tayari una akaunti?</span>
+      <button class="link-btn" onclick="openModal('login')">Ingia</button>
+      <button class="link-btn brand" onclick="openModal('signup')">Jisajili</button>
+    </div>
+  </div>
+</div>
+
+<!-- Phone number popup -->
+<div class="overlay" id="phoneOverlay" onclick="if(event.target===this)closePhone()">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="phoneTitle">Weka namba ya simu</h2>
+        <p id="phoneSub">Tutakutumia ombi la malipo kwenye simu yako.</p>
+      </div>
+      <button class="close" onclick="closePhone()" aria-label="Funga"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="selected-pill" id="selectedPill"><i class="fa-solid fa-wifi"></i><span id="selectedText">Kifurushi TZS 2,000</span></div>
+
+    <div class="field">
+      <label for="payPhone">Namba ya simu</label>
+      <input class="input" id="payPhone" type="tel" inputmode="numeric" placeholder="07XXXXXXXX" autocomplete="tel" maxlength="12">
+      <p class="phone-hint"><i class="fa-solid fa-circle-check"></i> Hakuna akaunti au password. Mfumo unakutambua kiotomatiki kwa namba hii.</p>
+    </div>
+
+    <button class="submit" id="phoneSubmit" onclick="submitPhone()">
+      <span id="phoneSubmitText">Endelea</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </button>
+    <div class="msg" id="phoneMsg"></div>
+  </div>
+</div>
+
+<!-- Payment / advice popup -->
+<div class="overlay" id="payOverlay" onclick="if(event.target===this)closePay()">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="payModalTitle">Ombi limetumwa</h2>
+      <button class="close" onclick="closePay()" aria-label="Funga"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="center">
+      <div class="success-icon" id="payIcon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+      <p class="pay-title" id="payTitle">Thibitisha kwenye simu yako</p>
+      <p class="pay-sub" id="paySub">Tumetuma ombi la malipo. Weka PIN yako kukamilisha.</p>
+    </div>
+    <div class="summary">
+      <div class="sum-row"><span class="k">Uliochagua</span><span class="v" id="sumChoice">Kifurushi TZS 2,000</span></div>
+      <div class="sum-row"><span class="k">Namba ya simu</span><span class="v" id="sumPhone">07XXXXXXXX</span></div>
+      <div class="sum-row"><span class="k">Utambulisho</span><span class="v" id="sumId">Unatambuliwa kiotomatiki</span></div>
+    </div>
+
+    <div class="advice">
+      <h3><i class="fa-solid fa-user-plus"></i> Pata udhibiti zaidi</h3>
+      <p>Jisajili bure ili uone salio, historia ya malipo, muda uliobaki, na uunganishe vifaa vyako kwa urahisi.</p>
+      <div class="advice-actions">
+        <button class="btn-outline" onclick="closePay()">Baadaye</button>
+        <button class="btn-fill" onclick="closePay(); openModal('signup')">Jisajili sasa</button>
+      </div>
+    </div>
+    <p class="small-note">Hata bila kujisajili, huduma inaendelea kawaida kwa namba yako.</p>
+  </div>
+</div>
+
+<!-- Login / Signup modal -->
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="modalTitle">Ingia</h2>
+      </div>
+      <button class="close" onclick="closeModal()" aria-label="Funga"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div id="loginForm">
+      <div class="field">
+        <label>Namba ya simu</label>
+        <input class="input" id="loginPhone" type="tel" placeholder="07XXXXXXXX" value="0776126464">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input class="input" id="loginPass" type="password" placeholder="Weka password" value="123456">
+      </div>
+      <button class="submit" onclick="doLogin()">Ingia sasa</button>
+      <div class="msg" id="loginMsg"></div>
+      <p class="helper">Demo login: <b>0776126464</b> / <b>123456</b></p>
+      <p style="margin-top:14px;text-align:center;font-size:13px;color:#9ca3af">Huna akaunti? <button class="link-btn brand" style="padding:0" onclick="openModal('signup')">Jisajili</button></p>
+    </div>
+
+    <div id="signupForm" style="display:none">
+      <div class="field">
+        <label>Jina</label>
+        <input class="input" id="signupName" type="text" placeholder="Jina lako">
+      </div>
+      <div class="field">
+        <label>Namba ya simu</label>
+        <input class="input" id="signupPhone" type="tel" placeholder="07XXXXXXXX">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input class="input" id="signupPass" type="password" placeholder="Tengeneza password">
+      </div>
+      <button class="submit" onclick="doSignup()">Jisajili sasa</button>
+      <div class="msg" id="signupMsg"></div>
+      <p style="margin-top:14px;text-align:center;font-size:13px;color:#9ca3af">Una akaunti? <button class="link-btn brand" style="padding:0" onclick="openModal('login')">Ingia</button></p>
+    </div>
+  </div>
+</div>
+
+<script>
+  let selected = { type: 'package', value: 2000 };
+
+  function normalizePhone(v) { return String(v || '').trim().replace(/\s+/g, '').replace(/^\+255/, '0'); }
+  function validPhone(v) { return /^0[67]\d{8}$/.test(normalizePhone(v)); }
+
+  function choosePackage(amount) {
+    selected = { type: 'package', value: amount };
+    openPhonePopup();
+  }
+
+  function chooseAds() {
+    selected = { type: 'ads', value: 0 };
+    openPhonePopup();
+  }
+
+  function openPhonePopup() {
+    const isAds = selected.type === 'ads';
+    document.getElementById('phoneTitle').textContent = isAds ? 'Weka namba yako' : 'Namba ya malipo';
+    document.getElementById('phoneSub').textContent = isAds
+      ? 'Tutaongeza MB bure kwenye namba hii baada ya kutazama ad.'
+      : 'Tutakutumia ombi la malipo kwenye simu yako.';
+    document.getElementById('selectedPill').innerHTML = isAds
+      ? '<i class="fa-solid fa-circle-play"></i><span>MB bure kwa kutazama ads</span>'
+      : '<i class="fa-solid fa-wifi"></i><span>Kifurushi TZS ' + selected.value.toLocaleString() + '</span>';
+    document.getElementById('phoneSubmitText').textContent = isAds ? 'Anza kupata MB bure' : 'Tuma ombi la malipo';
+    document.getElementById('phoneMsg').className = 'msg';
+    document.getElementById('phoneMsg').textContent = '';
+    document.getElementById('phoneOverlay').classList.add('show');
+    setTimeout(() => document.getElementById('payPhone').focus(), 120);
+  }
+
+  function closePhone() { document.getElementById('phoneOverlay').classList.remove('show'); }
+
+  function submitPhone() {
+    const input = document.getElementById('payPhone');
+    const phone = normalizePhone(input.value);
+    if (!validPhone(phone)) {
+      input.style.borderColor = '#ef4444';
+      const msg = document.getElementById('phoneMsg');
+      msg.className = 'msg err';
+      msg.textContent = 'Weka namba sahihi ya simu (mfano: 0712345678).';
+      setTimeout(() => input.style.borderColor = '#2f2f3d', 1200);
+      return;
+    }
+    input.value = phone;
+    closePhone();
+    showConfirmation(phone);
+  }
+
+  // Allow Enter key to submit
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && document.getElementById('phoneOverlay').classList.contains('show')) {
+      submitPhone();
+    }
+  });
+
+  function showConfirmation(phone) {
+    const isAds = selected.type === 'ads';
+    document.getElementById('payModalTitle').textContent = isAds ? 'Uko karibu kupata MB bure' : 'Ombi limetumwa';
+    document.getElementById('payIcon').innerHTML = isAds ? '<i class="fa-solid fa-circle-play"></i>' : '<i class="fa-solid fa-mobile-screen-button"></i>';
+    document.getElementById('payTitle').textContent = isAds ? 'Tayari kuanza' : 'Thibitisha kwenye simu yako';
+    document.getElementById('paySub').textContent = isAds
+      ? 'Namba yako imetambuliwa. Baada ya kutazama ad, MB zako zitaongezwa kiotomatiki.'
+      : 'Tumetuma ombi la malipo kwenye namba yako. Weka PIN kukamilisha.';
+    document.getElementById('sumChoice').textContent = isAds ? 'MB bure kwa kutazama ads' : 'Kifurushi TZS ' + selected.value.toLocaleString();
+    document.getElementById('sumPhone').textContent = phone;
+    document.getElementById('sumId').textContent = 'HB-' + phone.slice(-4) + ' • imetambuliwa';
+    document.getElementById('payOverlay').classList.add('show');
+  }
+
+  function closePay() { document.getElementById('payOverlay').classList.remove('show'); }
+
+  function openModal(mode) {
+    document.getElementById('overlay').classList.add('show');
+    document.getElementById('modalTitle').textContent = mode === 'login' ? 'Ingia' : 'Jisajili';
+    document.getElementById('loginForm').style.display = mode === 'login' ? 'block' : 'none';
+    document.getElementById('signupForm').style.display = mode === 'signup' ? 'block' : 'none';
+    clearMsgs();
+    if (mode === 'signup') {
+      const p = normalizePhone(document.getElementById('payPhone').value);
+      if (validPhone(p)) document.getElementById('signupPhone').value = p;
+    }
+  }
+  function closeModal() { document.getElementById('overlay').classList.remove('show'); clearMsgs(); }
+  function clearMsgs() { ['loginMsg','signupMsg'].forEach(id => { const el = document.getElementById(id); el.className='msg'; el.textContent=''; }); }
+  function showMsg(id, text, type) { const el = document.getElementById(id); el.className = 'msg ' + (type || 'err'); el.textContent = text; }
+
+  function doLogin() {
+    const phone = normalizePhone(document.getElementById('loginPhone').value);
+    const pass = String(document.getElementById('loginPass').value || '').trim();
+    if (!phone || !pass) { showMsg('loginMsg', 'Weka namba ya simu na password.', 'err'); return; }
+    if (phone === '0776126464' && pass === '123456') {
+      showMsg('loginMsg', 'Umeingia kikamilifu! Tunaelekeza kwenye dashboard...', 'ok');
+      setTimeout(() => { window.location.href = 'next_highbrid/index.html'; }, 900);
+      return;
+    }
+    showMsg('loginMsg', 'Namba ya simu au password si sahihi.', 'err');
+  }
+
+  function doSignup() {
+    const name = document.getElementById('signupName').value.trim();
+    const phone = normalizePhone(document.getElementById('signupPhone').value);
+    const pass = String(document.getElementById('signupPass').value || '').trim();
+    if (!name || !phone || !pass) { showMsg('signupMsg', 'Jaza jina, namba ya simu na password.', 'err'); return; }
+    if (pass.length < 4) { showMsg('signupMsg', 'Password iwe angalau herufi/namba 4.', 'err'); return; }
+    showMsg('signupMsg', 'Akaunti imetengenezwa! Tunafungua app yako...', 'ok');
+    setTimeout(() => { window.location.href = 'next_highbrid/index.html'; }, 900);
+  }
+</script>
+</body>
+</html>
