@@ -84,12 +84,28 @@
         <p class="text-[10px] text-white/50 break-all">{{ dashboardUrl }}</p>
       </div>
 
-      <!-- iOS Safari Add to Home Screen instructions -->
-      <div v-else-if="isIos" class="rounded-2xl bg-black/40 border border-white/15 p-4 space-y-2 text-xs text-white/80">
+      <!-- iOS Safari Add to Home Screen instructions (includes seamless session handoff link) -->
+      <div v-else-if="isIos" class="rounded-2xl bg-black/40 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
         <p class="font-bold text-orange-200">Sakinisha kwenye iPhone / iPad:</p>
-        <p>1. Fungua <b class="break-all text-white">{{ dashboardUrl }}</b> ndani ya <b>Safari</b>.</p>
-        <p>2. Gusa kitufe cha <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) chini.</p>
-        <p>3. Chagua <b>Add to Home Screen</b> kisha fungua ikoni ya <b>HotBando</b> kwenye simu yako.</p>
+        <p>1. Fungua ndani ya <b>Safari</b> bila kujaza taarifa upya:</p>
+        <div class="flex gap-2">
+          <a
+            :href="dashboardUrl"
+            target="_blank"
+            rel="noopener"
+            class="flex-1 py-2 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
+          >
+            Fungua Safari
+          </a>
+          <button
+            type="button"
+            class="py-2 px-3 rounded-xl font-bold bg-white/10 border border-white/20"
+            @click="copyDashboardUrl"
+          >
+            {{ copied ? 'Imenakiliwa!' : 'Nakili Link' }}
+          </button>
+        </div>
+        <p>2. Gusa kitufe cha <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) chini kisha chagua <b>Add to Home Screen</b>.</p>
       </div>
 
       <!-- Generic Chromium / Desktop fallback when prompt hasn't fired yet -->
@@ -116,8 +132,11 @@
 
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
+import { hotspotPost } from '../api/client'
+import { useHotspotStore } from '../stores/hotspot'
 
 const emit = defineEmits(['installed'])
+const store = useHotspotStore()
 
 const isInstalled = ref(false)
 const manualModalOpen = ref(false)
@@ -133,11 +152,26 @@ const chromeIntentUrl = ref('')
 
 let deferredPrompt = null
 
-function resolveDashboardUrl() {
-  if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
-    return `${window.location.origin}/hotspot/dashboard`
+function resolveDashboardUrl(handoffToken = '') {
+  const origin = (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:')
+    ? window.location.origin
+    : 'https://www.hotbandowifi.online'
+  const url = new URL(`${origin}/hotspot/dashboard`)
+  if (handoffToken) url.searchParams.set('handoff', handoffToken)
+  if (store.routerID) url.searchParams.set('router_id', store.routerID)
+  return url.toString()
+}
+
+async function refreshHandoffLinks() {
+  let token = ''
+  if (store.isLoggedIn) {
+    try {
+      const res = await hotspotPost('/session-handoff', {})
+      if (res?.success && res.handoffToken) token = res.handoffToken
+    } catch {}
   }
-  return 'https://www.hotbandowifi.online/hotspot/dashboard'
+  dashboardUrl.value = resolveDashboardUrl(token)
+  chromeIntentUrl.value = buildChromeIntentUrl(dashboardUrl.value)
 }
 
 function buildChromeIntentUrl(targetUrl) {
@@ -241,6 +275,9 @@ async function installNow() {
 }
 
 async function copyDashboardUrl() {
+  if (!dashboardUrl.value.includes('handoff=') && store.isLoggedIn) {
+    await refreshHandoffLinks()
+  }
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(dashboardUrl.value)
@@ -274,6 +311,8 @@ onMounted(async () => {
 
   if (isInstalled.value) {
     emit('installed')
+  } else {
+    void refreshHandoffLinks()
   }
 
   if (window.isSecureContext && window.deferredPrompt) {

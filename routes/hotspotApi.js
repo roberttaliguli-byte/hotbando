@@ -7,6 +7,7 @@ const mikrotikService = require('../utils/mikrotik');
 const { getRealClientMAC, getRealSSID, formatRemainingTime } = hotspotController.helpers;
 const portalRouterIdentity = require('../utils/portalRouterIdentity');
 const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = portalRouterIdentity;
+const { issueSessionHandoff, consumeSessionHandoff } = require('../utils/portalSessionHandoff');
 const { authRateLimit } = require('../middleware/security');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
 const socialAdsController = require('../controllers/socialAdsController');
@@ -65,14 +66,38 @@ router.get('/session', async (req, res) => {
         if (req.session.hotbando_user) {
             req.session.hotbando_user = publicSessionUser(req.session.hotbando_user);
         }
+        // Accept a one-time captive-portal -> browser/app handoff token so
+        // customers never have to re-type phone & password after leaving the mini-browser.
+        const rawHandoff = req.query?.handoff || req.headers['x-hotspot-handoff'];
+        let handoffData = null;
+        if (rawHandoff) {
+            handoffData = await consumeSessionHandoff(rawHandoff);
+            if (handoffData?.userId) {
+                try {
+                    const [handoffUsers] = await db.execute(
+                        'SELECT * FROM users WHERE id = ? AND role = "customer" AND is_active = 1 LIMIT 1',
+                        [handoffData.userId]
+                    );
+                    if (handoffUsers.length > 0) {
+                        req.session.hotbando_user = publicSessionUser(handoffUsers[0]);
+                    }
+                } catch (_) {}
+            }
+        }
+
         // Accept the x-router-id header the controller already supports, while
         // preserving query/session precedence for existing portal clients.
         const sameVerifiedClient = req.session.portalIdentityVerified === true &&
             normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
         const requestCandidates = collectRouterCandidates({ query: req.query, headers: req.headers });
+        const handoffCandidates = handoffData?.routerID
+            ? collectRouterCandidates({ query: { router_id: handoffData.routerID } })
+            : [];
         const candidates = requestCandidates.length > 0
             ? requestCandidates
-            : (sameVerifiedClient ? collectRouterCandidates({ session: req.session }) : []);
+            : (handoffCandidates.length > 0
+                ? handoffCandidates
+                : (sameVerifiedClient ? collectRouterCandidates({ session: req.session }) : []));
 
         // Only accept a router that is actually registered. A stale or
         // fabricated id (ROUTER_DEFAULT) must never overwrite a valid session.
@@ -94,11 +119,17 @@ router.get('/session', async (req, res) => {
             } catch (_) {}
         }
 
-        const reportedMac = getRealClientMAC(req) || (sameVerifiedClient ? req.session.mac : null) || null;
+        const reportedMac = getRealClientMAC(req)
+            || handoffData?.mac
+            || (sameVerifiedClient ? req.session.mac : null)
+            || null;
         const rawQueryIp = req.query?.ip ? normalizeClientIP(req.query.ip) : null;
+        const handoffHotspotIp = handoffData?.hotspotClientIP ? normalizeClientIP(handoffData.hotspotClientIP) : null;
         const queryHotspotIp = (rawQueryIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(rawQueryIp))
             ? rawQueryIp
-            : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null);
+            : (handoffHotspotIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(handoffHotspotIp)
+                ? handoffHotspotIp
+                : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null));
         const checkObservedRouterIp = async (routerId, clientIp) => {
             if (typeof portalRouterIdentity.isRouterObservedPublicIpAsync === 'function') {
                 return portalRouterIdentity.isRouterObservedPublicIpAsync(routerId, clientIp);
@@ -185,6 +216,31 @@ router.get('/session', async (req, res) => {
 
 // Login / register / voucher / ads delegate to controller (JSON-aware)
 // Strict rate limit on auth endpoints: 5 attempts per 15 min per IP
+router.post('/session-handoff', authRateLimit, async (req, res) => {
+    try {
+        const user = req.session?.hotbando_user;
+        if (!user?.id) {
+            return res.status(401).json({ success: false, message: 'Umelazimika kuingia kwenye akaunti yako.' });
+        }
+        const issued = await issueSessionHandoff({
+            userId: user.id,
+            routerID: req.session.routerID || null,
+            mac: req.session.mac || null,
+            hotspotClientIP: req.session.hotspotClientIP || null
+        });
+        if (!issued?.token) {
+            return res.status(500).json({ success: false, message: 'Imeshindikana kutengeneza kiungo cha kuhamisha kikao.' });
+        }
+        res.set('Cache-Control', 'no-store, private');
+        return res.json({
+            success: true,
+            handoffToken: issued.token,
+            expiresInSeconds: issued.expiresInSeconds
+        });
+    } catch (_) {
+        return res.status(500).json({ success: false, message: 'Imeshindikana kuhamisha kikao.' });
+    }
+});
 router.post('/login', authRateLimit, hotspotController.loginUser);
 router.post('/register', authRateLimit, hotspotController.register);
 router.post('/connect', requireWifi, hotspotController.connect);

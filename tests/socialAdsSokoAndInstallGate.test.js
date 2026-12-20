@@ -449,4 +449,67 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
             routerConnected: true
         });
     });
+
+    test('Captive-portal to Chrome/app single-use session handoff avoids duplicate login prompt', async () => {
+        const webviewSession = {
+            hotbando_user: { id: 88, name: 'Handoff Mteja', phone_number: '0712888888' },
+            routerID: 'HB-RB3011',
+            mac: '4E:7E:8C:EA:3C:FB',
+            hotspotClientIP: '10.5.50.120',
+            portalIdentityVerified: true,
+            portalClientIP: '197.186.7.122'
+        };
+        const webviewApp = makeHotspotApp(webviewSession);
+
+        const issueRes = await request(webviewApp)
+            .post('/api/hotspot/session-handoff')
+            .set('x-forwarded-for', '197.186.7.122');
+        expect(issueRes.status).toBe(200);
+        expect(issueRes.body.success).toBe(true);
+        const handoffToken = issueRes.body.handoffToken;
+        expect(typeof handoffToken).toBe('string');
+        expect(handoffToken.length).toBeGreaterThanOrEqual(32);
+
+        // Chrome / installed app starts with an empty session cookie jar
+        const chromeSession = {};
+        const chromeApp = makeHotspotApp(chromeSession);
+        db.execute.mockImplementation(async (sql) => {
+            if (/FROM users WHERE id = \?/i.test(sql)) {
+                return [[{ id: 88, name: 'Handoff Mteja', phone_number: '0712888888', role: 'customer', is_active: 1 }]];
+            }
+            if (/FROM mikrotiks m/i.test(sql)) {
+                return [[{ id: 5, router_id: 'HB-RB3011', router_name: 'MikroTik', status: 'online', ssid: 'HotBando-Free-WiFi', location: 'Dar' }]];
+            }
+            return [[]];
+        });
+        jest.spyOn(mikrotikService, 'resolveClientMAC')
+            .mockResolvedValueOnce('4E:7E:8C:EA:3C:FB');
+
+        const consumeRes = await request(chromeApp)
+            .get(`/api/hotspot/session?handoff=${encodeURIComponent(handoffToken)}`)
+            .set('x-forwarded-for', '197.186.7.122');
+        expect(consumeRes.status).toBe(200);
+        expect(consumeRes.body).toMatchObject({
+            onWifi: true,
+            routerID: 'HB-RB3011',
+            mac: '4E:7E:8C:EA:3C:FB',
+            identityStatus: 'verified',
+            user: { id: 88, name: 'Handoff Mteja', phone_number: '0712888888' }
+        });
+
+        // Second use of the same handoff token must fail (single-use)
+        const replaySession = {};
+        const replayApp = makeHotspotApp(replaySession);
+        const replayRes = await request(replayApp)
+            .get(`/api/hotspot/session?handoff=${encodeURIComponent(handoffToken)}`)
+            .set('x-forwarded-for', '197.186.7.122');
+        expect(replayRes.status).toBe(200);
+        expect(replayRes.body.user).toBeNull();
+        expect(replayRes.body.onWifi).toBe(false);
+
+        const gateSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/components/MandatoryInstallGate.vue'), 'utf8');
+        const routerSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/router/index.js'), 'utf8');
+        expect(gateSrc).toContain('/session-handoff');
+        expect(routerSrc).toContain('stripHandoffFromQuery');
+    });
 });

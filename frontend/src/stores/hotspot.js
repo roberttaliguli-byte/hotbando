@@ -23,8 +23,9 @@ export const useHotspotStore = defineStore('hotspot', {
       const explicitRouterID = params.routerID || params.routerid || params.router_id || ''
       const explicitMac = params.mac || ''
       const explicitIp = params.ip || ''
-      const paramsKey = `${explicitRouterID}|${explicitMac}|${explicitIp}`
-      if (this.initialized && (!explicitRouterID || this.initParamsKey === paramsKey)) return
+      const explicitHandoff = params.handoff || ''
+      const paramsKey = `${explicitRouterID}|${explicitMac}|${explicitIp}|${explicitHandoff}`
+      if (this.initialized && (!explicitRouterID && !explicitHandoff || this.initParamsKey === paramsKey)) return
       if (this.initPromise && this.initParamsKey === paramsKey) return this.initPromise
       this.initParamsKey = paramsKey
       this.initPromise = this.loadSession(params)

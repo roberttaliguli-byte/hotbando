@@ -185,6 +185,12 @@ const router = createRouter({
 
 // ==================== Unified RBAC Guard ====================
 router.beforeEach(async (to) => {
+  const stripHandoffFromQuery = (q = {}) => {
+    if (!q || !q.handoff) return null
+    const { handoff: _drop, ...rest } = q
+    return rest
+  }
+
   // Hotspot guest routes (login/signup) — bounce logged-in customers
   const hotspotGuestRoutes = ['hotspot-login', 'hotspot-signup']
   if (hotspotGuestRoutes.includes(to.name)) {
@@ -193,9 +199,11 @@ router.beforeEach(async (to) => {
     if (!hotspot.onWifi && hotspot.portalRedirectHint && hotspot.tryGatewayRebound()) {
       return false
     }
+    const cleanQuery = stripHandoffFromQuery(to.query) || to.query
     if (hotspot.isLoggedIn) {
-      return hotspot.onWifi ? '/hotspot/dashboard' : { path: '/hotspot', query: to.query }
+      return hotspot.onWifi ? '/hotspot/dashboard' : { path: '/hotspot', query: cleanQuery }
     }
+    if (to.query.handoff) return { name: to.name, query: cleanQuery, replace: true }
     return  // allow
   }
 
@@ -207,8 +215,10 @@ router.beforeEach(async (to) => {
     if (!hotspot.onWifi && hotspot.portalRedirectHint && hotspot.tryGatewayRebound()) {
       return false
     }
-    if (!hotspot.isLoggedIn) return { path: '/hotspot/login', query: to.query }
-    if (!hotspot.onWifi) return { path: '/hotspot', query: to.query }
+    const cleanQuery = stripHandoffFromQuery(to.query) || to.query
+    if (!hotspot.isLoggedIn) return { path: '/hotspot/login', query: cleanQuery }
+    if (!hotspot.onWifi) return { path: '/hotspot', query: cleanQuery }
+    if (to.query.handoff) return { path: to.path, query: cleanQuery, replace: true }
     return  // allow
   }
 
