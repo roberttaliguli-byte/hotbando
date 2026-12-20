@@ -276,10 +276,37 @@ ${trustSetup()}
   :if ([:find $hbMarkerText "# HOTBANDO-CONFIG-APPLIED-V1"] != 0) do={ :error "hotbando-config-applied.txt is not HotBando-owned" }
   /file remove $hbAppliedMarkers
 }
-:local hbForeignPoll [/system scheduler find where name="hotbando-poll" and comment!="HotBando poll v3"]
-:if ([:len $hbForeignPoll] > 0) do={ :error "hotbando-poll exists without verified HotBando ownership" }
-:local hbForeignHeartbeat [/system scheduler find where name="hotbando-heartbeat" and comment!="HotBando heartbeat v3"]
-:if ([:len $hbForeignHeartbeat] > 0) do={ :error "hotbando-heartbeat exists without verified HotBando ownership" }
+# A trailing comment can be lost when a long script is pasted into a terminal.
+# Verify poller ownership from the installed event instead, then restore the
+# canonical comment so later recovery scripts accept it too.
+:local hbExistingPoll [/system scheduler find where name="hotbando-poll"]
+:if ([:len $hbExistingPoll] > 1) do={ :error "Multiple hotbando-poll schedulers exist" }
+:if ([:len $hbExistingPoll] = 1) do={
+  :local hbPollComment [/system scheduler get $hbExistingPoll comment]
+  :if ($hbPollComment = "HotBando poll v3") do={
+    :put "hotbando-poll is already HotBando-owned"
+  } else={
+    :if ($hbPollComment != "") do={ :error "hotbando-poll exists without verified HotBando ownership" }
+    :local hbPollEvent [/system scheduler get $hbExistingPoll on-event]
+    :local hbPollIdentity "${sanitize(id)}"
+    :local hbPollStatus "${PUBLIC_BASE_URL}/api/zero-touch/provision/status"
+    :local hbPollProvision "/api/zero-touch/provision"
+    :local hbPollCredential "${sanitize(credentials.pollToken || '')}"
+    :if (([:typeof [:find $hbPollEvent $hbPollIdentity]] = "nil") or ([:typeof [:find $hbPollEvent $hbPollStatus]] = "nil") or ([:typeof [:find $hbPollEvent $hbPollProvision]] = "nil") or ([:typeof [:find $hbPollEvent $hbPollCredential]] = "nil") or ([:typeof [:find $hbPollEvent "check-certificate=yes"]] = "nil") or ([:typeof [:find $hbPollEvent "# HOTBANDO-PROVISION-V1"]] = "nil") or ([:typeof [:find $hbPollEvent "/import file-name="]] = "nil")) do={ :error "hotbando-poll exists without verified HotBando ownership" }
+    /system scheduler set $hbExistingPoll comment="HotBando poll v3"
+  }
+}
+:local hbExistingHeartbeat [/system scheduler find where name="hotbando-heartbeat"]
+:if ([:len $hbExistingHeartbeat] > 1) do={ :error "Multiple hotbando-heartbeat schedulers exist" }
+:if ([:len $hbExistingHeartbeat] = 1) do={
+  :local hbHeartbeatComment [/system scheduler get $hbExistingHeartbeat comment]
+  :if ($hbHeartbeatComment != "HotBando heartbeat v3" and $hbHeartbeatComment != "") do={ :error "hotbando-heartbeat exists without verified HotBando ownership" }
+  :if ($hbHeartbeatComment = "") do={
+    :local hbHeartbeatEvent [/system scheduler get $hbExistingHeartbeat on-event]
+    :if ([:typeof [:find $hbHeartbeatEvent "/api/zero-touch/heartbeat"]] = "nil") do={ :error "hotbando-heartbeat exists without verified HotBando ownership" }
+    /system scheduler set $hbExistingHeartbeat comment="HotBando heartbeat v3"
+  }
+}
 
 # System identity and least-privilege API user.
 /system identity set name="${routerName}"
@@ -489,7 +516,7 @@ ${HOTSPOT_ADMIN_PASSWORD ? `:local hbHotspotAdmin [/ip hotspot user find where n
 :local hbExpectedRevision "${sanitize(expectedRevision)}"
 :do { /file remove [find name="hotbando-config-revision.txt"] } on-error={}
 /file add name="hotbando-config-revision.txt" contents=$hbExpectedRevision
-/system scheduler remove [find name="hotbando-heartbeat" comment="HotBando heartbeat v3"]
+:do { /system scheduler remove [find name="hotbando-heartbeat"] } on-error={}
 /system scheduler add name="hotbando-heartbeat" interval=2m start-time=startup on-event={
   :local hbHeartbeatCredential "${sanitize(credentials.heartbeatToken)}"
   :local hbHeartbeatRouter [:convert "${id}" to=url]

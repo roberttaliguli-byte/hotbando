@@ -135,6 +135,19 @@ describe('isolated RB3011UiAS scripts', () => {
         expect(Buffer.byteLength(script)).toBeLessThan(58000);
     });
 
+    test('accepts a verified blank-comment poller and restores its ownership comment', () => {
+        const script = rb3011.generateRb3011ProvisionScript({
+            ...base,
+            credentials: { ...base.credentials, pollToken: 'poll-token-test' }
+        });
+        expect(script).toContain(':local hbExistingPoll [/system scheduler find where name="hotbando-poll"]');
+        expect(script).toContain('[:find $hbPollEvent $hbPollIdentity]');
+        expect(script).toContain('[:find $hbPollEvent $hbPollCredential]');
+        expect(script).toContain('/system scheduler set $hbExistingPoll comment="HotBando poll v3"');
+        expect(script).toContain('hotbando-poll exists without verified HotBando ownership');
+        expect(balanced(script)).toBe(true);
+    });
+
     test('generic generator is not affected when no model is selected', () => {
         const generic = routerProvision.generateProvisionScript({
             router: { router_name: 'Other', model: 'RB5009UGS+IN' },

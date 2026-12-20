@@ -457,7 +457,14 @@ function generateWaitScript({ routerID, routerName, assignedIp, credentials }) {
 
 :local hbPollSchedulers [/system scheduler find where name="hotbando-poll"]
 :if ([:len $hbPollSchedulers] > 1) do={ :error "Duplicate HotBando poll schedulers; left unchanged" }
-:if ([:len $hbPollSchedulers] = 1 and [/system scheduler get $hbPollSchedulers comment] != "HotBando poll v3") do={ :error "hotbando-poll is not verified as HotBando-owned; left unchanged" }
+:if ([:len $hbPollSchedulers] = 1) do={
+  :local hbPollComment [/system scheduler get $hbPollSchedulers comment]
+  :if ($hbPollComment != "HotBando poll v3" and $hbPollComment != "") do={ :error "hotbando-poll is not verified as HotBando-owned; left unchanged" }
+  :if ($hbPollComment = "") do={
+    :local hbPollEvent [/system scheduler get $hbPollSchedulers on-event]
+    :if (([:typeof [:find $hbPollEvent "hb-provision-package.rsc"]] = "nil") or ([:typeof [:find $hbPollEvent "check-certificate=yes"]] = "nil")) do={ :error "hotbando-poll is not verified as HotBando-owned; left unchanged" }
+  }
+}
 :local hbAppliedMarkerFiles [/file find where name="hotbando-config-applied.txt"]
 :if ([:len $hbAppliedMarkerFiles] > 1) do={ :error "Duplicate HotBando applied-config markers; left unchanged" }
 :if ([:len $hbAppliedMarkerFiles] = 1) do={
@@ -467,10 +474,17 @@ function generateWaitScript({ routerID, routerName, assignedIp, credentials }) {
 }
 :local hbHeartbeatSchedulers [/system scheduler find where name="hotbando-heartbeat"]
 :if ([:len $hbHeartbeatSchedulers] > 1) do={ :error "Duplicate HotBando heartbeat schedulers; left unchanged" }
-:if ([:len $hbHeartbeatSchedulers] = 1 and [/system scheduler get $hbHeartbeatSchedulers comment] != "HotBando heartbeat v3") do={ :error "hotbando-heartbeat is not verified as HotBando-owned; left unchanged" }
-:do { /system scheduler remove [find name="hotbando-poll" comment="HotBando poll v3"] } on-error={}
+:if ([:len $hbHeartbeatSchedulers] = 1) do={
+  :local hbHeartbeatComment [/system scheduler get $hbHeartbeatSchedulers comment]
+  :if ($hbHeartbeatComment != "HotBando heartbeat v3" and $hbHeartbeatComment != "") do={ :error "hotbando-heartbeat is not verified as HotBando-owned; left unchanged" }
+  :if ($hbHeartbeatComment = "") do={
+    :local hbHeartbeatEvent [/system scheduler get $hbHeartbeatSchedulers on-event]
+    :if ([:typeof [:find $hbHeartbeatEvent "/api/zero-touch/heartbeat"]] = "nil") do={ :error "hotbando-heartbeat is not verified as HotBando-owned; left unchanged" }
+  }
+}
+:do { /system scheduler remove [find name="hotbando-poll"] } on-error={}
 :do { :log info "HB_PROVISION_REMOVE scheduler HotBando-heartbeat"
-/system scheduler remove [find name="hotbando-heartbeat" comment="HotBando heartbeat v3"] } on-error={}
+/system scheduler remove [find name="hotbando-heartbeat"] } on-error={}
 
 /system scheduler add name="hotbando-poll" interval=2m start-time=startup on-event={
   :local hbRouterId "${sanitize(routerID)}"

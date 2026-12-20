@@ -350,7 +350,7 @@ describe('generateWaitScript secure pending state', () => {
         expect(script).toContain('[:find $hbStatus "# HOTBANDO-PROVISION-READY-V1"]');
         expect(script).toContain('# HOTBANDO-PENDING-ROUTER-V1');
         expect(script).not.toContain('/interface wireguard remove');
-        expect(script).not.toContain('/system scheduler remove [find name="hotbando-poll"]');
+        expect(script).toContain('/system scheduler remove [find name="hotbando-poll"]');
     });
 
     test('logs RouterOS fetch, package, import, and heartbeat failures with actionable details', () => {
