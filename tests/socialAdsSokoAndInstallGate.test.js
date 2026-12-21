@@ -511,5 +511,10 @@ describe('Social Scroll Ads (500MB / 20min), Green vs Golden Orange CTAs, Soko D
         const routerSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/router/index.js'), 'utf8');
         expect(gateSrc).toContain('/session-handoff');
         expect(routerSrc).toContain('stripHandoffFromQuery');
+        const dashSrc2 = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        expect(dashSrc2).toContain('action-screen-spinner');
+        expect(dashSrc2).toContain('voucherBusy || logoutBusy');
+        expect(dashSrc2).toContain('tumia-vocha-submit-btn');
+        expect(dashSrc2).toContain('settings-logout-btn');
     });
 });

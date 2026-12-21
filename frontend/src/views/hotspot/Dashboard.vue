@@ -19,6 +19,20 @@
         <p class="text-sm font-semibold text-white/85">Inapakia taarifa za akaunti yako...</p>
       </div>
 
+      <!-- Screen Spinner Overlay for Weka Vocha & Logout so user clearly sees action in progress -->
+      <div
+        v-if="voucherBusy || logoutBusy"
+        data-testid="action-screen-spinner"
+        class="absolute inset-0 z-[130] bg-[#0b0604]/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center"
+      >
+        <img src="/logo.png" alt="HotBando" class="h-14 w-14 rounded-2xl mb-4 border border-white/20" />
+        <div class="w-12 h-12 border-4 border-[#FF7A30]/25 border-t-[#FF7A30] rounded-full animate-spin mb-4"></div>
+        <p class="text-base font-extrabold text-white">
+          {{ voucherBusy ? 'Inawasha vocha na kuunganisha WiFi...' : 'Inatoka kwenye akaunti yako...' }}
+        </p>
+        <p class="text-xs text-white/70 mt-1.5">Tafadhali subiri kidogo...</p>
+      </div>
+
       <!-- Error Banner when initial load fails -->
       <div v-else-if="loadError && !hasLoaded" class="absolute inset-0 z-[110] bg-[#120905] flex items-center justify-center p-6 text-center">
         <div class="glass-card rounded-3xl p-6 max-w-sm w-full space-y-4">
@@ -451,10 +465,12 @@
                 />
                 <button
                   type="submit"
-                  class="tap-scale bg-[#140a05] hover:bg-black px-4 py-2.5 rounded-xl text-xs font-extrabold text-white shrink-0 shadow border-b-4 border-b-[#22c55e]"
+                  data-testid="tumia-vocha-submit-btn"
+                  class="tap-scale bg-[#140a05] hover:bg-black px-4 py-2.5 rounded-xl text-xs font-extrabold text-white shrink-0 shadow border-b-4 border-b-[#22c55e] flex items-center gap-1.5 disabled:opacity-65"
                   :disabled="voucherBusy"
                 >
-                  {{ voucherBusy ? '...' : t('Washa', 'Redeem') }}
+                  <i v-if="voucherBusy" class="fa-solid fa-circle-notch fa-spin text-xs"></i>
+                  <span>{{ voucherBusy ? 'Subiri...' : t('Washa', 'Redeem') }}</span>
                 </button>
               </form>
               <p v-if="voucherMsg" class="text-xs px-3 py-2 rounded-xl font-semibold" :class="voucherErr ? 'bg-red-950/75 text-red-200' : 'bg-emerald-950/75 text-emerald-200'">
@@ -687,8 +703,15 @@
               </div>
 
               <div class="pt-3 border-t border-white/10">
-                <button type="button" class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale" @click="logout">
-                  <i class="fa-solid fa-power-off mr-1.5"></i> Toka kwenye Akaunti (Logout)
+                <button
+                  type="button"
+                  data-testid="settings-logout-btn"
+                  :disabled="logoutBusy"
+                  class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale flex items-center justify-center gap-2 disabled:opacity-65"
+                  @click="logout"
+                >
+                  <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
+                  <span>{{ logoutBusy ? 'Inatoka...' : 'Toka kwenye Akaunti (Logout)' }}</span>
                 </button>
               </div>
             </div>
@@ -1252,6 +1275,7 @@ const packages = ref([])
 const packagesLoading = ref(false)
 const voucherCode = ref('')
 const voucherBusy = ref(false)
+const logoutBusy = ref(false)
 const voucherMsg = ref('')
 const voucherErr = ref(false)
 const buyTarget = ref(null)
@@ -2246,12 +2270,15 @@ async function toggleConnection() {
 }
 
 async function logout() {
+  if (logoutBusy.value) return
+  logoutBusy.value = true
   try {
     await hotspotPost('/logout').catch(() => {})
   } finally {
     await store.logout()
     localStorage.removeItem('hotbando_session')
     sessionStorage.removeItem('hotbando_user')
+    logoutBusy.value = false
     router.replace('/hotspot/login')
   }
 }

@@ -26,16 +26,23 @@
         <router-link to="/hotspot/ads" class="ig-nav-item" :class="{ active: route.name === 'hotspot-ads' }">
           <i class="fa-solid fa-circle-play"></i><span>Ads</span>
         </router-link>
-        <button class="ig-nav-item" @click="logout">
-          <i class="fa-solid fa-power-off"></i><span>Logout</span>
+        <button class="ig-nav-item" :disabled="logoutBusy" @click="logout">
+          <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i><span>{{ logoutBusy ? 'Subiri...' : 'Logout' }}</span>
         </button>
       </nav>
+      <div
+        v-if="logoutBusy"
+        class="fixed inset-0 z-[220] bg-[#0a0a0f]/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center"
+      >
+        <div class="w-11 h-11 border-4 border-[#FF7A30]/25 border-t-[#FF7A30] rounded-full animate-spin mb-3"></div>
+        <p class="text-sm font-bold text-white">Inatoka kwenye akaunti yako...</p>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../stores/hotspot'
 import { hotspotPost } from '../api/client'
@@ -98,11 +105,16 @@ onUnmounted(() => {
   if (retryTimer) clearTimeout(retryTimer)
 })
 
+const logoutBusy = ref(false)
+
 async function logout() {
+  if (logoutBusy.value) return
+  logoutBusy.value = true
   try {
     await hotspotPost('/logout').catch(() => {})
   } finally {
     await store.logout()
+    logoutBusy.value = false
     router.replace('/hotspot/login')
   }
 }

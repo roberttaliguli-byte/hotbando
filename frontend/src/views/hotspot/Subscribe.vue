@@ -59,8 +59,19 @@
           </div>
         </div>
         <div class="flex gap-2 mt-4">
-          <input v-model="voucherCode" class="ig-input flex-1" placeholder="Enter voucher code">
-          <button class="ig-btn ig-btn-primary flex-shrink-0" @click="redeemVoucher">Redeem</button>
+          <input v-model="voucherCode" class="ig-input flex-1" placeholder="Enter voucher code" :disabled="voucherBusy">
+          <button class="ig-btn ig-btn-primary flex-shrink-0 inline-flex items-center gap-1.5 disabled:opacity-65" :disabled="voucherBusy" @click="redeemVoucher">
+            <i v-if="voucherBusy" class="fa-solid fa-circle-notch fa-spin text-xs"></i>
+            <span>{{ voucherBusy ? 'Subiri...' : 'Redeem' }}</span>
+          </button>
+        </div>
+        <div
+          v-if="voucherBusy"
+          class="fixed inset-0 z-[220] bg-[#0a0a0f]/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center"
+        >
+          <div class="w-11 h-11 border-4 border-[#FF7A30]/25 border-t-[#FF7A30] rounded-full animate-spin mb-3"></div>
+          <p class="text-sm font-bold text-white">Inawasha vocha na kuunganisha WiFi...</p>
+          <p class="text-xs text-white/60 mt-1">Tafadhali subiri kidogo...</p>
         </div>
         <p v-if="voucherMsg" class="text-sm mt-2" :class="voucherError ? 'text-red-400' : 'text-green-400'">{{ voucherMsg }}</p>
       </div>
@@ -182,6 +193,7 @@ const store = useHotspotStore()
 const packages = ref([])
 const loading = ref(true)
 const voucherCode = ref('')
+const voucherBusy = ref(false)
 const voucherMsg = ref('')
 const voucherError = ref(false)
 
@@ -460,7 +472,8 @@ async function copyVoucher() {
 
 async function redeemVoucher() {
   const cleanCode = String(voucherCode.value || '').trim().toUpperCase()
-  if (!cleanCode) return
+  if (!cleanCode || voucherBusy.value) return
+  voucherBusy.value = true
   voucherMsg.value = ''
   voucherError.value = false
   try {
@@ -478,6 +491,8 @@ async function redeemVoucher() {
   } catch (e) {
     voucherMsg.value = e.response?.data?.message || e.response?.data?.error || 'Voucher sio sahihi au imekwisha muda wake.'
     voucherError.value = true
+  } finally {
+    voucherBusy.value = false
   }
 }
 </script>
