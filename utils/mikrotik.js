@@ -210,7 +210,7 @@ class MikrotikService {
                 if (routerPassword !== apiPassword) passwordsToTry.push(apiPassword);
                 if (routerPassword !== '') passwordsToTry.push('');
             }
-            const connectTimeoutMs = isMarkedOffline ? 2500 : 5000;
+            const connectTimeoutMs = (isMarkedOffline && !isConfiguredRouter) ? 2500 : 5000;
             const isTransientConnectError = (err) => {
                 const msg = String(err?.message || '').toLowerCase();
                 return msg.includes('connect-timeout') || msg.includes('timeout') ||

@@ -453,7 +453,7 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         expect(dashSrc).toContain('transform: scaleY(0.32);');
         expect(dashSrc).not.toContain('filter: blur(56px);');
         expect(dashSrc).not.toContain('animation: ctaPulse');
-        expect(dashSrc).toContain('FEED_WARM_BACKGROUNDS');
+        expect(dashSrc).toContain('background: #000;');
         expect(dashSrc).toContain('background: transparent;');
 
         // Feed scrolling pauses offscreen videos and defers non-adjacent preloading
@@ -464,5 +464,24 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         // Parallel dashboard API queries and non-waterfall mount
         expect(hotspotApiSrc).toContain('balanceFreshness\n        ] = await Promise.all([');
         expect(dashSrc).toContain('void loadSocialFeed()\n  await loadData()');
+    });
+
+    test('admin Routers.vue shows RouterOS status spinner with timeout retry and /system routerboard print copy box; Users.vue renders 14-day growth graph', () => {
+        const routersVue = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/admin/Routers.vue'), 'utf8');
+        const usersVue = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/admin/Users.vue'), 'utf8');
+        const businessJs = fs.readFileSync(path.join(__dirname, '..', 'routes/business.js'), 'utf8');
+
+        expect(routersVue).toContain('data-testid="routerboard-print-copy-box"');
+        expect(routersVue).toContain('/system routerboard print');
+        expect(routersVue).toContain('data-testid="router-status-spinner"');
+        expect(routersVue).toContain('detailWaitingRetry');
+        expect(routersVue).toContain('data-testid="enrollment-provisioning-spinner"');
+
+        expect(usersVue).toContain('data-testid="customer-growth-chart-card"');
+        expect(usersVue).toContain('data-testid="customer-growth-canvas"');
+        expect(usersVue).toContain('User Growth (14 days)');
+        expect(usersVue).toContain('build14DaySeries');
+        expect(usersVue).not.toContain('v-if="stats.growth && stats.growth.length"');
+        expect(businessJs).toContain('offset = 13; offset >= 0; offset -= 1');
     });
 });

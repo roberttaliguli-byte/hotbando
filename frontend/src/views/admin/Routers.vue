@@ -231,6 +231,21 @@
                 </select>
               </label>
               <p v-if="selectedEnrollmentModel" class="text-xs" style="color: #93c5fd">{{ selectedEnrollmentModel.label }} · RouterOS {{ selectedEnrollmentModel.minRouterOsVersion }}+ required.</p>
+              <div data-testid="routerboard-print-copy-box" class="rounded-xl p-2.5 flex items-center justify-between gap-2" style="background: #0a0a0f; border: 1px solid var(--border)">
+                <div class="min-w-0">
+                  <p class="text-[11px]" style="color: #9ca3af">Run in MikroTik Terminal to view Serial Number (SN) &amp; device info:</p>
+                  <code class="text-xs font-mono font-semibold text-white select-all">/system routerboard print</code>
+                </div>
+                <button
+                  type="button"
+                  data-testid="copy-routerboard-print-btn"
+                  @click="copyTerminalCommand('/system routerboard print')"
+                  class="btn btn-secondary btn-sm shrink-0"
+                >
+                  <i class="fas mr-1" :class="copiedTerminalCmd === '/system routerboard print' ? 'fa-check text-emerald-400' : 'fa-copy'"></i>
+                  {{ copiedTerminalCmd === '/system routerboard print' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
               <label class="block text-xs" style="color: #9ca3af">RouterBOARD serial number
                 <input v-model.trim="enrollmentSerial" class="form-input mt-1 w-full" autocomplete="off" placeholder="Hardware serial e.g. HFE09F8GY7Q (not model)" :disabled="!!activeEnrollment" />
               </label>
@@ -300,6 +315,10 @@
               <div>Registration: <span class="text-white">{{ enrollmentVerification?.registration_verified ? 'Verified' : 'Not verified' }}</span></div>
               <div>Owner approval: <span class="text-white">{{ enrollmentVerification?.setup_status === 'pending' ? 'Pending' : ['configuring', 'configured'].includes(enrollmentVerification?.setup_status) ? 'Approved' : 'Not verified' }}</span></div>
               <div>Provisioning: <span class="text-white">{{ enrollmentVerification?.setup_status === 'configuring' ? 'In progress' : enrollmentVerification?.setup_status === 'configured' ? 'Configured' : enrollmentVerification?.setup_status === 'failed' ? 'Failed' : enrollmentVerification?.setup_status || 'Not started' }}</span></div>
+              <div v-if="enrollmentVerification?.setup_status === 'configuring'" data-testid="enrollment-provisioning-spinner" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs" style="background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.25); color: #93c5fd">
+                <i class="fas fa-spinner fa-spin shrink-0"></i>
+                <span>Processing provisioning in background — waiting for router download, WireGuard handshake, and RouterOS management API. Please wait…</span>
+              </div>
               <div>Last heartbeat: <span class="text-white">{{ formatDate(enrollmentVerification?.last_heartbeat_at) }}</span></div>
               <div>Last successful WireGuard handshake: <span class="text-white">{{ formatDate(enrolledRouter?.last_handshake) }}</span></div>
               <div>Operational connectivity: <span class="text-white">{{ enrolledRouter?.status === 'online' ? 'Verified by router API or live WireGuard handshake' : 'Not verified' }}</span></div>
@@ -549,7 +568,10 @@
           <button @click="closeDetail" class="p-2 rounded-lg" style="color: #6b7280"><i class="fas fa-times text-lg hover:text-white"></i></button>
         </div>
         <div class="p-5 space-y-4">
-          <p v-if="detailLoading" class="text-xs" style="color:#9ca3af">Checking RouterOS management API…</p>
+          <div v-if="detailLoading || detailWaitingRetry" data-testid="router-status-spinner" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs" style="background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.25); color: #93c5fd" role="status">
+            <i class="fas fa-spinner fa-spin shrink-0"></i>
+            <span>{{ detailWaitingRetry ? 'Processing — waiting for RouterOS management API over WireGuard, please wait…' : 'Checking RouterOS management API, please wait…' }}</span>
+          </div>
           <div v-else-if="detailRouter.apiReachable === true" class="text-xs text-green-400" role="status">
             RouterOS management API is reachable<span v-if="detailRouter.live_checked_at"> · last successful check {{ formatDate(detailRouter.live_checked_at) }}</span>
           </div>
@@ -689,6 +711,8 @@ const statusFilter = ref('')
 const toast = ref(null)
 let liveRefreshTimer = null
 let enrollmentExpiryTimer = null
+let detailRetryTimer = null
+let enrollmentPollTimer = null
 let routerStatusRequestId = 0
 const currentTime = ref(Date.now())
 
@@ -731,7 +755,9 @@ const saving = ref(false)
 const form = ref({ router_id: '', router_name: '', host: '', port: 8728, user: 'admin', password: '', ssid: '', location_id: null, location_name: '', location_city: '', location_region: '', latitude: null, longitude: null })
 const detailRouter = ref(null)
 const detailLoading = ref(false)
+const detailWaitingRetry = ref(false)
 const detailError = ref('')
+const copiedTerminalCmd = ref('')
 
 // WireGuard
 const wgServer = ref({})
@@ -805,6 +831,8 @@ onMounted(async () => {
 onUnmounted(() => {
   window.clearInterval(liveRefreshTimer)
   window.clearInterval(enrollmentExpiryTimer)
+  if (detailRetryTimer) window.clearTimeout(detailRetryTimer)
+  if (enrollmentPollTimer) window.clearInterval(enrollmentPollTimer)
   preparationScript.value = ''
   registrationScript.value = ''
 })
@@ -1123,6 +1151,10 @@ async function loadProvisioningSessions() {
 async function createEnrollment() {
   if (creatingEnrollment.value || !enrollmentModel.value || !enrollmentSerial.value) return
   creatingEnrollment.value = true
+  if (enrollmentPollTimer) {
+    window.clearInterval(enrollmentPollTimer)
+    enrollmentPollTimer = null
+  }
   activeEnrollment.value = null
   preparationScript.value = ''
   registrationScript.value = ''
@@ -1172,6 +1204,16 @@ async function refreshEnrollmentVerification() {
     }
     if (result.verification?.registration_verified) await loadRouters()
     await loadProvisioningSessions()
+    if (result.verification?.setup_status === 'configuring') {
+      if (!enrollmentPollTimer) {
+        enrollmentPollTimer = window.setInterval(() => {
+          if (activeEnrollment.value?.sessionId) void refreshEnrollmentVerification()
+        }, 4000)
+      }
+    } else if (enrollmentPollTimer) {
+      window.clearInterval(enrollmentPollTimer)
+      enrollmentPollTimer = null
+    }
   } catch (e) {
     registrationError.value = e.response?.data?.message || 'The server could not verify this step yet.'
   }
@@ -1185,6 +1227,20 @@ async function markPreparationExecuted() {
 async function markRegistrationExecuted() {
   registrationReported.value = true
   await refreshEnrollmentVerification()
+}
+
+async function copyTerminalCommand(cmd) {
+  if (!cmd) return
+  try {
+    await navigator.clipboard.writeText(cmd)
+    copiedTerminalCmd.value = cmd
+    showToast(`Copied: ${cmd}`, 'success')
+    window.setTimeout(() => {
+      if (copiedTerminalCmd.value === cmd) copiedTerminalCmd.value = ''
+    }, 2000)
+  } catch (e) {
+    showToast('Copy failed; copy the command manually', 'error')
+  }
 }
 
 async function copyEnrollmentScript(script, step) {
@@ -1221,6 +1277,10 @@ async function closeActiveEnrollment() {
       await loadProvisioningSessions()
     } catch (e) { showToast('Could not revoke the active enrollment; it remains open', 'error'); return }
   }
+  if (enrollmentPollTimer) {
+    window.clearInterval(enrollmentPollTimer)
+    enrollmentPollTimer = null
+  }
   activeEnrollment.value = null
   preparationScript.value = ''
   registrationScript.value = ''
@@ -1234,7 +1294,11 @@ async function revokeProvisioningSession(session) {
     await adminPost(`/router-provisioning/sessions/${encodeURIComponent(session.session_id)}/revoke`, {})
     await loadProvisioningSessions()
     if (activeEnrollment.value?.sessionId === session.session_id) {
-      activeEnrollment.value = null
+      if (enrollmentPollTimer) {
+    window.clearInterval(enrollmentPollTimer)
+    enrollmentPollTimer = null
+  }
+  activeEnrollment.value = null
       preparationScript.value = ''
       registrationScript.value = ''
     }
@@ -1308,10 +1372,15 @@ function viewRouter(r) {
   // Opening another detail invalidates the previous router's response without
   // allowing it to overwrite the newly selected router's modal state.
   routerStatusRequestId += 1
+  if (detailRetryTimer) {
+    window.clearTimeout(detailRetryTimer)
+    detailRetryTimer = null
+  }
   detailLoading.value = false
+  detailWaitingRetry.value = false
   detailRouter.value = { ...r }
   detailError.value = ''
-  checkRouterStatus(detailRouter.value, { notify: false })
+  checkRouterStatus(detailRouter.value, { notify: false, autoRetryCount: 1 })
 }
 
 function routerStatusFailure(error) {
@@ -1350,11 +1419,16 @@ function routerStatusFailure(error) {
   return { category, message }
 }
 
-async function checkRouterStatus(router = detailRouter.value, { notify = true } = {}) {
+async function checkRouterStatus(router = detailRouter.value, { notify = true, autoRetryCount = 1, isAutoRetry = false } = {}) {
   const routerID = router?.router_id
-  if (!routerID || detailLoading.value) return
-  const requestId = ++routerStatusRequestId
+  if (!routerID || (detailLoading.value && !isAutoRetry)) return
+  if (detailRetryTimer) {
+    window.clearTimeout(detailRetryTimer)
+    detailRetryTimer = null
+  }
+  const requestId = isAutoRetry ? routerStatusRequestId : ++routerStatusRequestId
   detailLoading.value = true
+  if (!isAutoRetry) detailWaitingRetry.value = false
   detailError.value = ''
   try {
     const response = await adminGet(`/routers/${encodeURIComponent(routerID)}/status`)
@@ -1382,6 +1456,7 @@ async function checkRouterStatus(router = detailRouter.value, { notify = true } 
       location_source: live.location?.source || detailRouter.value?.location_source || 'unassigned',
       live_checked_at: live.lastChecked || new Date().toISOString()
     }
+    detailWaitingRetry.value = false
     detailRouter.value = updatedRouter
     successfulRouterStatusChecks.set(routerID, { lastChecked: updatedRouter.live_checked_at })
     const routerIndex = routers.value.findIndex(item => item.router_id === routerID)
@@ -1390,6 +1465,17 @@ async function checkRouterStatus(router = detailRouter.value, { notify = true } 
   } catch (error) {
     if (requestId === routerStatusRequestId && detailRouter.value?.router_id === routerID) {
       const failure = routerStatusFailure(error)
+      if (autoRetryCount > 0 && failure.category === 'connection timeout') {
+        detailWaitingRetry.value = true
+        detailRetryTimer = window.setTimeout(() => {
+          detailRetryTimer = null
+          if (requestId === routerStatusRequestId && detailRouter.value?.router_id === routerID) {
+            checkRouterStatus(detailRouter.value, { notify, autoRetryCount: autoRetryCount - 1, isAutoRetry: true })
+          }
+        }, 2000)
+        return
+      }
+      detailWaitingRetry.value = false
       detailRouter.value = { ...detailRouter.value, apiReachable: false, apiCheckCategory: failure.category, apiCheckError: failure.message }
       detailError.value = failure.message
       const routerIndex = routers.value.findIndex(item => item.router_id === routerID)
@@ -1397,14 +1483,19 @@ async function checkRouterStatus(router = detailRouter.value, { notify = true } 
       if (notify) showToast(`RouterOS check failed: ${failure.category} — ${failure.message}`, 'error')
     }
   } finally {
-    if (requestId === routerStatusRequestId) detailLoading.value = false
+    if (requestId === routerStatusRequestId && !detailWaitingRetry.value) detailLoading.value = false
   }
 }
 
 function closeDetail() {
   routerStatusRequestId += 1
+  if (detailRetryTimer) {
+    window.clearTimeout(detailRetryTimer)
+    detailRetryTimer = null
+  }
   detailRouter.value = null
   detailLoading.value = false
+  detailWaitingRetry.value = false
   detailError.value = ''
   rotationExpiresAt.value = null
   rotationRouterId.value = ''

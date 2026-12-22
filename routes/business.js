@@ -83,12 +83,32 @@ router.get('/customers/stats', async (req, res) => {
        FROM users u WHERE u.role='customer' GROUP BY u.package ORDER BY count DESC`
     );
 
-    // Growth last 14 days
-    const [growth] = await db.execute(
-      `SELECT DATE(created_at) as day, COUNT(*) as new_users
-       FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+    // Growth last 14 days (zero-filled across every day so the graph always shows a full 14-day series)
+    const [growthRows] = await db.execute(
+      `SELECT DATE_FORMAT(DATE(created_at), '%Y-%m-%d') as day, COUNT(*) as new_users
+       FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
        GROUP BY DATE(created_at) ORDER BY day`
     );
+    const growthByDay = new Map(
+      (growthRows || []).map((row) => [
+        row.day instanceof Date ? row.day.toISOString().slice(0, 10) : String(row.day).slice(0, 10),
+        Number(row.new_users || 0)
+      ])
+    );
+    const growth = [];
+    const baseDay = new Date();
+    baseDay.setHours(0, 0, 0, 0);
+    for (let offset = 13; offset >= 0; offset -= 1) {
+      const d = new Date(baseDay.getTime() - offset * 86400000);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const dayNum = String(d.getDate()).padStart(2, '0');
+      const isoDay = `${y}-${m}-${dayNum}`;
+      growth.push({
+        day: isoDay,
+        new_users: growthByDay.get(isoDay) || 0
+      });
+    }
 
     res.json({
       success: true,

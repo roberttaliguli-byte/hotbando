@@ -45,19 +45,37 @@
       </div>
     </div>
 
-    <!-- Growth mini-chart -->
-    <div v-if="stats.growth && stats.growth.length" class="section-card p-4">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-sm font-medium text-white"><i class="fas fa-chart-area mr-2" style="color: #FF7A30"></i>User Growth (14 days)</h3>
-        <div class="flex gap-3 text-xs" style="color: #6b7280">
-          <span>Today: <b class="text-white">{{ stats.todayNew }}</b></span>
-          <span>This Week: <b class="text-white">{{ stats.weekNew }}</b></span>
-          <span>This Month: <b class="text-white">{{ stats.monthNew }}</b></span>
+    <!-- Customer Analytics Graphs (Always visible at top of Customer Management) -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" data-testid="customer-growth-chart-card">
+      <div class="section-card p-4 lg:col-span-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-medium text-white">
+            <i class="fas fa-chart-area mr-2" style="color: #FF7A30"></i>User Growth (14 days)
+          </h3>
+          <div class="flex gap-3 text-xs" style="color: #9ca3af">
+            <span>Today: <b class="text-white">{{ stats.todayNew }}</b></span>
+            <span>This Week: <b class="text-white">{{ stats.weekNew }}</b></span>
+            <span>This Month: <b class="text-white">{{ stats.monthNew }}</b></span>
+          </div>
+        </div>
+        <div class="relative" style="height: 185px">
+          <canvas ref="growthChartRef" data-testid="customer-growth-canvas"></canvas>
         </div>
       </div>
-      <div class="flex items-end gap-1" style="height: 60px">
-        <div v-for="(g, i) in stats.growth" :key="i" class="flex-1 rounded-t transition-all" :title="g.day + ': ' + g.new_users + ' users'"
-          :style="{ height: growthHeight(g.new_users) + '%', background: 'linear-gradient(to top, #FF7A30, #ea6a24)' }"></div>
+
+      <div class="section-card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-medium text-white">
+            <i class="fas fa-chart-pie mr-2" style="color: #60a5fa"></i>Customers by Package
+          </h3>
+          <span class="text-xs" style="color: #9ca3af">{{ stats.total }} total</span>
+        </div>
+        <div v-if="stats.byPackage && stats.byPackage.length" class="relative" style="height: 185px">
+          <canvas ref="packageChartRef" data-testid="customer-package-canvas"></canvas>
+        </div>
+        <div v-else class="flex items-center justify-center text-xs" style="height: 185px; color: #6b7280">
+          No package breakdown data yet
+        </div>
       </div>
     </div>
 
@@ -350,8 +368,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { adminGet, adminPost } from '../../api/client'
+
+const growthChartRef = ref(null)
+const packageChartRef = ref(null)
+let growthChart = null
+let packageChart = null
 
 const activeTab = ref('list')
 const loading = ref(false)
@@ -420,8 +443,97 @@ const healthScore = computed(() => {
 const healthColor = computed(() => healthScore.value > 70 ? '#34d399' : healthScore.value > 40 ? '#f59e0b' : '#f87171')
 const healthLabel = computed(() => healthScore.value > 70 ? 'Healthy' : healthScore.value > 40 ? 'Needs Attention' : 'Critical')
 
+function build14DaySeries(rawGrowth) {
+  const map = new Map()
+  for (const row of rawGrowth || []) {
+    if (!row?.day) continue
+    map.set(String(row.day).slice(0, 10), Number(row.new_users || 0))
+  }
+  const series = []
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  for (let offset = 13; offset >= 0; offset -= 1) {
+    const d = new Date(today.getTime() - offset * 86400000)
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    series.push({
+      day: iso,
+      label: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+      new_users: map.get(iso) || 0
+    })
+  }
+  return series
+}
+
+function renderCustomerCharts(attempt = 0) {
+  if (typeof Chart === 'undefined') {
+    if (attempt < 15) setTimeout(() => renderCustomerCharts(attempt + 1), 150)
+    return
+  }
+  if (growthChartRef.value) {
+    const series = build14DaySeries(stats.value.growth)
+    if (growthChart) { growthChart.destroy(); growthChart = null }
+    growthChart = new Chart(growthChartRef.value, {
+      type: 'line',
+      data: {
+        labels: series.map(s => s.label),
+        datasets: [{
+          label: 'New Customers',
+          data: series.map(s => s.new_users),
+          borderColor: '#FF7A30',
+          backgroundColor: 'rgba(255, 122, 48, 0.18)',
+          fill: true,
+          tension: 0.35,
+          borderWidth: 2.5,
+          pointRadius: 3.5,
+          pointHoverRadius: 6,
+          pointBackgroundColor: '#FF7A30'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#9ca3af', font: { size: 10 }, maxRotation: 0 }, grid: { color: 'rgba(30,30,42,0.4)' } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af', font: { size: 10 }, precision: 0, stepSize: 1 }, grid: { color: 'rgba(30,30,42,0.5)' } }
+        }
+      }
+    })
+  }
+  if (packageChartRef.value && stats.value.byPackage?.length) {
+    if (packageChart) { packageChart.destroy(); packageChart = null }
+    const pkgRows = stats.value.byPackage.slice(0, 6)
+    packageChart = new Chart(packageChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: pkgRows.map(p => (p.package_name || 'No Package').slice(0, 14)),
+        datasets: [{
+          label: 'Customers',
+          data: pkgRows.map(p => Number(p.count || 0)),
+          backgroundColor: ['#FF7A30', '#3b82f6', '#34d399', '#a78bfa', '#f59e0b', '#ec4899'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: '#9ca3af', font: { size: 10 }, precision: 0 }, grid: { color: 'rgba(30,30,42,0.5)' } }
+        }
+      }
+    })
+  }
+}
+
 async function loadStats() {
-  try { const r = await adminGet('/business/customers/stats'); Object.assign(stats.value, r) } catch (e) { console.error(e) }
+  try {
+    const r = await adminGet('/business/customers/stats')
+    Object.assign(stats.value, r)
+    await nextTick()
+    renderCustomerCharts()
+  } catch (e) { console.error(e) }
 }
 
 async function loadCustomers() {
