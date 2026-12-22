@@ -387,16 +387,40 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         const user = req.session.hotbando_user;
         const balance = buildAuthoritativeBalance(user, formatRemainingTime);
 
-        const [todayViews] = await db.execute(
-            'SELECT COUNT(*) as count FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
-            [user.id]
-        );
+        const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
+        const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
 
-        const [adLimitSetting] = await db.execute(
-            'SELECT setting_value FROM system_settings WHERE setting_key = "daily_ad_limit"'
-        );
+        const [
+            [todayViews],
+            [adLimitSetting],
+            [windowViews],
+            [windowCtaEvents],
+            balanceFreshness
+        ] = await Promise.all([
+            db.execute(
+                'SELECT COUNT(*) as count FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
+                [user.id]
+            ),
+            db.execute(
+                'SELECT setting_value FROM system_settings WHERE setting_key = "daily_ad_limit"'
+            ),
+            db.execute(
+                `SELECT ad_id, data_earned, created_at FROM ad_views
+                 WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+                 ORDER BY created_at ASC`,
+                [user.id, AD_COOLDOWN_MINUTES]
+            ).catch(() => [[]]),
+            db.execute(
+                `SELECT ad_id, cta_tier, reward_bytes_granted, reward_minutes_granted, created_at
+                 FROM ad_cta_events
+                 WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+                 ORDER BY created_at ASC`,
+                [user.id, AD_COOLDOWN_MINUTES]
+            ).catch(() => [[]]),
+            readBalanceFreshness(user.id, macAddr)
+        ]);
+
         const dailyAdLimit = adLimitSetting.length > 0 ? parseInt(adLimitSetting[0].setting_value) : 8;
-
         const adsWatchedToday = Number(todayViews?.[0]?.count || 0);
         const adsRemainingRaw = Math.max(0, dailyAdLimit - adsWatchedToday);
 
@@ -409,21 +433,6 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             cooldownSeconds: 0
         };
         try {
-            const [[windowViews], [windowCtaEvents]] = await Promise.all([
-                db.execute(
-                    `SELECT ad_id, data_earned, created_at FROM ad_views
-                     WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
-                     ORDER BY created_at ASC`,
-                    [user.id, AD_COOLDOWN_MINUTES]
-                ),
-                db.execute(
-                    `SELECT ad_id, cta_tier, reward_bytes_granted, reward_minutes_granted, created_at
-                     FROM ad_cta_events
-                     WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
-                     ORDER BY created_at ASC`,
-                    [user.id, AD_COOLDOWN_MINUTES]
-                )
-            ]);
             const { recommendationWindow } = buildAdRecommendationWindow({
                 ads: [],
                 windowViews: Array.isArray(windowViews) ? windowViews : [],
@@ -433,10 +442,6 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         } catch (_) {}
 
         const adsRemaining = waveSummary.cooldownActive ? 0 : adsRemainingRaw;
-
-        const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
-        const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
-        const balanceFreshness = await readBalanceFreshness(user.id, macAddr);
         res.set('Cache-Control', 'no-store, private');
         res.json({
             user: {

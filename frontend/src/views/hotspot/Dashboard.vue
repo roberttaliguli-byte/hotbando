@@ -267,9 +267,9 @@
         </div>
 
         <!-- Vertical Snap Scroll with Flexible Video Screen -->
-        <div v-else class="feed-scroller">
+        <div v-else ref="feedScrollerEl" class="feed-scroller smooth-scroll" @scroll.passive="onFeedScroll">
           <section
-            v-for="ad in filteredFeedAds"
+            v-for="(ad, adIdx) in filteredFeedAds"
             :key="ad.id"
             class="feed-item flex flex-col"
             style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.28) 0%, #120804 60%, #070302 100%);"
@@ -283,7 +283,7 @@
                 class="feed-media-el"
                 playsinline
                 controls
-                preload="metadata"
+                :preload="adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'"
                 @loadedmetadata="onFeedVideoMetadata(ad, $event)"
                 @play="onFeedVideoPlay(ad)"
                 @pause="onFeedVideoPause(ad)"
@@ -487,7 +487,7 @@
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
+          <div class="flex-1 overflow-y-auto smooth-scroll no-scrollbar px-4 pb-28 space-y-3">
             <div v-if="featuredPackage" class="glass-orange rounded-2xl p-4 relative overflow-hidden">
               <div class="relative z-10">
                 <span class="inline-block text-[9px] font-bold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full mb-1.5">Inapendwa Zaidi</span>
@@ -596,8 +596,8 @@
             </button>
           </div>
 
-          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28 space-y-3">
-            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-[#1a0e09]/95 backdrop-blur-xl">
+          <div class="flex-1 overflow-y-auto smooth-scroll no-scrollbar px-4 pb-28 space-y-3">
+            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-[#1a0e09]/95">
               <div class="flex gap-1.5">
                 <label class="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-2.5 h-9">
                   <i class="fa-solid fa-magnifying-glass text-white/50 text-[10px]"></i>
@@ -684,7 +684,7 @@
             </button>
           </div>
 
-          <div class="flex-1 overflow-y-auto no-scrollbar px-5 pb-28 space-y-4">
+          <div class="flex-1 overflow-y-auto smooth-scroll no-scrollbar px-5 pb-28 space-y-4">
             <div class="glass-orange rounded-3xl p-4 flex items-center gap-3.5">
               <div class="w-14 h-14 rounded-2xl bg-white/25 border border-white/40 flex items-center justify-center text-xl font-extrabold shadow shrink-0">
                 {{ userInitials }}
@@ -917,7 +917,7 @@
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto no-scrollbar pb-8" id="adsGalleryBody">
+        <div class="flex-1 overflow-y-auto smooth-scroll no-scrollbar pb-8" id="adsGalleryBody">
           <!-- SPONSOR PROFILE VIEW (exact match to next_highbrid/index.html #adsProfileView) -->
           <div v-if="galleryView === 'profile' && gallerySponsorProfile">
             <div class="p-4">
@@ -945,7 +945,7 @@
                   class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group"
                   @click="playGalleryAd(ad)"
                 >
-                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
+                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="none" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
                   <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" />
                   <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10"></div>
                   <div class="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/55 text-white">{{ ad.is_video ? 'Video' : 'Banner' }}</div>
@@ -1158,7 +1158,7 @@
                 class="ads-tile relative aspect-square overflow-hidden bg-[#111118] group text-left"
                 @click="playGalleryAd(ad)"
               >
-                <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
+                <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="none" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition"></video>
                 <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition" />
                 <div v-else class="w-full h-full bg-gradient-to-br from-[#F08A4B]/30 via-[#1a0d07] to-purple-900/40 flex items-center justify-center">
                   <i class="fa-solid fa-play text-xl text-white/80"></i>
@@ -1188,7 +1188,7 @@
                 @click="playGalleryAd(ad)"
               >
                 <div class="relative w-20 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-[#0d0d14]">
-                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="metadata" class="w-full h-full object-cover"></video>
+                  <video v-if="ad.is_video && ad.video_url" :src="resolveMediaUrl(ad.video_url)" muted preload="none" class="w-full h-full object-cover"></video>
                   <img v-else-if="ad.image_url" :src="resolveMediaUrl(ad.image_url)" :alt="ad.title" class="w-full h-full object-cover" />
                   <div v-else class="w-full h-full flex items-center justify-center"><i class="fa-solid fa-play text-xs text-white/60"></i></div>
                   <span class="absolute bottom-1 right-1 bg-black/70 text-white text-[9px] px-1 rounded">{{ formatDurationLabel(ad.duration) }}</span>
@@ -1405,6 +1405,8 @@ const commentInputEl = ref(null)
 const commentsListEl = ref(null)
 const floatingHearts = ref([])
 const searchInputEl = ref(null)
+const feedScrollerEl = ref(null)
+const activeFeedIndex = ref(0)
 const ctaBusyId = ref(null)
 const feedClaimBusyId = ref(null)
 const feedClaimedIds = ref({})
@@ -1495,6 +1497,12 @@ let liveUsageSyncTimer = null
 let countdownTimer = null
 let toastTimer = null
 let bumpTimer = null
+let feedScrollRaf = null
+let deferredInitTimer = null
+let lastDataFetchAt = 0
+let lastFeedFetchAt = 0
+let lastSokoFetchAt = 0
+let lastNotifFetchAt = 0
 let heartSeq = 0
 
 const navTabs = computed(() => [
@@ -1778,15 +1786,47 @@ function switchSubTab(sub) {
   showToast(sub === 'following' ? 'Matangazo Yanayopendwa Zaidi' : 'Matangazo Kwa Ajili Yako')
 }
 
+function pauseFeedVideos(exceptAdId = null) {
+  for (const [id, el] of feedVideoEls.entries()) {
+    if (exceptAdId !== null && id === exceptAdId) continue
+    try {
+      if (el && !el.paused) el.pause()
+    } catch {}
+  }
+}
+
+function onFeedScroll() {
+  if (feedScrollRaf) return
+  feedScrollRaf = requestAnimationFrame(() => {
+    feedScrollRaf = null
+    const scroller = feedScrollerEl.value
+    if (!scroller || !scroller.clientHeight) return
+    const nextIdx = Math.max(0, Math.round(scroller.scrollTop / scroller.clientHeight))
+    if (nextIdx !== activeFeedIndex.value) {
+      activeFeedIndex.value = nextIdx
+      const activeAd = filteredFeedAds.value[nextIdx]
+      pauseFeedVideos(activeAd ? activeAd.id : null)
+    }
+  })
+}
+
 function switchTab(tab) {
+  const prevTab = activeTab.value
   activeTab.value = tab
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
+  if (prevTab === 'home' && tab !== 'home' && !isDesktop) {
+    pauseFeedVideos()
+  }
+  const now = Date.now()
   if (tab === 'packages' && !packages.value.length) void loadPackages()
-  if (tab === 'soko') void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
+  if (tab === 'soko' && (!sokoProducts.value.length || now - lastSokoFetchAt > 30000)) {
+    void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
+  }
   if (tab === 'home') {
     if (!feedAds.value.length) void loadSocialFeed()
-    else void loadSocialFeed({ silent: true })
+    else if (now - lastFeedFetchAt > 15000) void loadSocialFeed({ silent: true })
   }
-  if (tab === 'setting') void loadData({ background: true })
+  if (tab === 'setting' && now - lastDataFetchAt > 10000) void loadData({ background: true })
 }
 
 function closeAllSheets() {
@@ -1871,6 +1911,7 @@ async function loadSocialFeed({ silent = false } = {}) {
   try {
     const res = await hotspotGet('/social-feed', { timeout: 6000 })
     feedAds.value = Array.isArray(res?.recommendedAds) ? res.recommendedAds : []
+    lastFeedFetchAt = Date.now()
     recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
     cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
   } catch {
@@ -1952,6 +1993,7 @@ function handleFeedMediaTap(ad, evt) {
 }
 
 function onFeedVideoPlay(ad) {
+  if (ad?.id) pauseFeedVideos(ad.id)
   void startFeedAdWatch(ad)
 }
 
@@ -2077,6 +2119,7 @@ function triggerSettingsInstallApp() {
 
 // Restored Available Ads Gallery (#adsGallerySheet)
 async function openAdsGallery() {
+  pauseFeedVideos()
   activeSheet.value = 'ads'
   galleryView.value = 'grid'
   galleryLoading.value = true
@@ -2482,10 +2525,11 @@ async function redeemVoucher() {
 }
 
 async function loadSokoProducts() {
-  sokoLoading.value = true
+  if (!sokoProducts.value.length) sokoLoading.value = true
   try {
     const res = await hotspotGet('/soko/products')
     sokoProducts.value = Array.isArray(res?.products) ? res.products : []
+    lastSokoFetchAt = Date.now()
   } catch {
     sokoProducts.value = []
   } finally {
@@ -2604,6 +2648,7 @@ async function loadNotifications() {
   try {
     const r = await hotspotGet('/notifications')
     notifications.value = Array.isArray(r.notifications) ? r.notifications : []
+    lastNotifFetchAt = Date.now()
   } catch {}
 }
 
@@ -2670,12 +2715,12 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
         connected.value = false
       }
       hasLoaded.value = true
+      lastDataFetchAt = Date.now()
       loadError.value = null
       loading.value = false
-      void Promise.allSettled([
-        refreshConnectionStatus({ background: true }),
-        loadNotifications()
-      ])
+      const bgTasks = [refreshConnectionStatus({ background: true })]
+      if (Date.now() - lastNotifFetchAt > 30000) bgTasks.push(loadNotifications())
+      void Promise.allSettled(bgTasks)
     } catch (e) {
       if (e.response?.status === 401) {
         loading.value = false
@@ -2725,8 +2770,13 @@ onMounted(async () => {
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
+  // Fetch core account state and social ad feed in parallel on open, then warm
+  // secondary tabs (packages, soko) smoothly right after initial paint.
+  void loadSocialFeed()
   await loadData()
-  void Promise.allSettled([loadSocialFeed(), loadPackages(), loadSokoProducts(), loadSokoOrders()])
+  deferredInitTimer = setTimeout(() => {
+    void Promise.allSettled([loadPackages(), loadSokoProducts(), loadSokoOrders()])
+  }, 250)
 
   countdownTimer = setInterval(() => {
     if (remainingSeconds.value > 0) {
@@ -2768,6 +2818,9 @@ onUnmounted(() => {
   if (singleTapTimer) clearTimeout(singleTapTimer)
   if (rippleTimer) clearTimeout(rippleTimer)
   if (galleryTimer) clearInterval(galleryTimer)
+  if (feedScrollRaf) cancelAnimationFrame(feedScrollRaf)
+  if (deferredInitTimer) clearTimeout(deferredInitTimer)
+  pauseFeedVideos()
   for (const timer of feedWatchIntervals.values()) clearInterval(timer)
   feedWatchIntervals.clear()
 })
@@ -2888,6 +2941,7 @@ async function logout() {
     right: 0;
     width: 58%;
     opacity: 1;
+    visibility: visible;
     transform: none;
     pointer-events: auto;
     z-index: 2;
@@ -2902,16 +2956,19 @@ async function logout() {
     right: auto;
     width: 42%;
     opacity: 0;
+    visibility: hidden;
     transform: none;
     z-index: 1;
   }
   #tab-packages {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     z-index: 2;
   }
   #tab-packages.active, #tab-soko.active, #tab-setting.active {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     z-index: 4;
   }
@@ -2946,45 +3003,47 @@ async function logout() {
 .glass-orange {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(240, 138, 75, 0.48) 0%, rgba(224, 107, 46, 0.32) 50%, rgba(201, 82, 27, 0.46) 100%);
-  backdrop-filter: blur(26px) saturate(180%);
+  background: linear-gradient(145deg, rgba(240, 138, 75, 0.88) 0%, rgba(224, 107, 46, 0.78) 55%, rgba(201, 82, 27, 0.88) 100%);
   border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: 0 12px 34px rgba(10, 4, 1, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 10px 26px rgba(10, 4, 1, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .glass-orange-soft {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(255, 168, 108, 0.34) 0%, rgba(201, 82, 27, 0.28) 55%, rgba(110, 38, 10, 0.38) 100%);
-  backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 20px 46px rgba(6, 2, 1, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: linear-gradient(145deg, rgba(96, 44, 18, 0.92) 0%, rgba(72, 28, 12, 0.94) 100%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 14px 32px rgba(6, 2, 1, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transform: translateZ(0);
 }
 
 .glass-dark {
   position: relative;
-  background: linear-gradient(160deg, rgba(36, 18, 10, 0.85) 0%, rgba(16, 8, 4, 0.94) 100%);
-  backdrop-filter: blur(30px) saturate(180%);
+  background: linear-gradient(160deg, rgba(32, 16, 9, 0.94) 0%, rgba(16, 8, 4, 0.97) 100%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .glass-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(240, 138, 75, 0.08) 55%, rgba(255, 255, 255, 0.04) 100%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(145deg, rgba(52, 28, 16, 0.82) 0%, rgba(30, 15, 8, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .glass-orb {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(240, 138, 75, 0.14) 60%, rgba(20, 8, 2, 0.28) 100%);
-  backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.36);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: linear-gradient(145deg, rgba(44, 22, 12, 0.72) 0%, rgba(20, 8, 2, 0.78) 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
 .app-shell.light-glass .page-bg {
@@ -2992,40 +3051,23 @@ async function logout() {
 }
 
 .app-shell.light-glass .glass-card {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(240, 138, 75, 0.14) 100%);
-  border-color: rgba(255, 255, 255, 0.34);
+  background: linear-gradient(145deg, rgba(78, 42, 24, 0.84) 0%, rgba(48, 24, 13, 0.9) 100%);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .tap-scale {
-  transition: transform 0.2s var(--spring), filter 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.14s ease, opacity 0.14s ease;
   cursor: pointer;
 }
-.tap-scale:active { transform: scale(0.95); }
+.tap-scale:active { transform: scale(0.96); }
 
 .cta-shimmer {
   position: relative;
   overflow: hidden;
-  animation: ctaPulse 3.2s ease-in-out infinite;
-}
-@keyframes ctaPulse {
-  0%, 100% { box-shadow: 0 10px 26px rgba(201, 82, 27, 0.44); }
-  50% { box-shadow: 0 14px 34px rgba(240, 138, 75, 0.72); }
+  box-shadow: 0 10px 24px rgba(201, 82, 27, 0.42);
 }
 
 .signal-ring { position: relative; }
-.signal-ring::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 198, 150, 0.55);
-  animation: signalPulse 2.6s ease-out infinite;
-  pointer-events: none;
-}
-@keyframes signalPulse {
-  0% { transform: scale(1); opacity: 0.75; }
-  100% { transform: scale(1.2); opacity: 0; }
-}
 
 .page-orbs { position: relative; }
 .page-orbs::before,
@@ -3033,25 +3075,29 @@ async function logout() {
   content: "";
   position: absolute;
   border-radius: 999px;
-  filter: blur(56px);
   pointer-events: none;
   z-index: 0;
 }
 .page-orbs::before {
-  width: 240px;
-  height: 240px;
-  top: -40px;
-  right: -60px;
-  background: radial-gradient(circle, rgba(240, 138, 75, 0.42) 0%, transparent 70%);
+  width: 280px;
+  height: 280px;
+  top: -60px;
+  right: -80px;
+  background: radial-gradient(circle, rgba(240, 138, 75, 0.26) 0%, rgba(240, 138, 75, 0.08) 42%, transparent 72%);
 }
 .page-orbs::after {
-  width: 220px;
-  height: 220px;
-  bottom: 80px;
-  left: -60px;
-  background: radial-gradient(circle, rgba(201, 82, 27, 0.34) 0%, transparent 70%);
+  width: 260px;
+  height: 260px;
+  bottom: 60px;
+  left: -80px;
+  background: radial-gradient(circle, rgba(201, 82, 27, 0.22) 0%, rgba(201, 82, 27, 0.06) 42%, transparent 72%);
 }
 .page-orbs > * { position: relative; z-index: 1; }
+
+.smooth-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
 
 .feed-scroller {
   height: 100%;
@@ -3059,6 +3105,7 @@ async function logout() {
   overflow-y: scroll;
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
+  will-change: scroll-position;
 }
 .feed-scroller::-webkit-scrollbar { display: none; }
 .feed-item {
@@ -3069,16 +3116,20 @@ async function logout() {
   scroll-snap-stop: always;
   overflow: hidden;
   background: #1a0d07;
+  contain: layout style paint;
 }
 .eq-bar {
   width: 3px;
+  height: 15px;
   border-radius: 99px;
   background: #fff;
-  animation: eqBounce 0.9s ease-in-out infinite alternate;
+  transform-origin: bottom;
+  will-change: transform;
+  animation: eqBounce 0.85s ease-in-out infinite alternate;
 }
 @keyframes eqBounce {
-  0% { height: 5px; }
-  100% { height: 18px; }
+  0% { transform: scaleY(0.32); }
+  100% { transform: scaleY(1); }
 }
 
 #navIndicator {
@@ -3089,8 +3140,9 @@ async function logout() {
   border-radius: 999px;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 210, 175, 0.14) 100%);
   border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-  transition: transform 0.4s var(--spring), width 0.2s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.12s ease;
+  will-change: transform;
   pointer-events: none;
   z-index: 0;
 }
@@ -3099,25 +3151,28 @@ async function logout() {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: translateY(14px) scale(0.985);
+  visibility: hidden;
+  transform: translate3d(0, 6px, 0);
   pointer-events: none;
-  transition: opacity 0.35s var(--spring), transform 0.35s var(--spring);
+  contain: layout style paint;
+  transition: opacity 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.16s;
   overflow: hidden;
 }
 .tab-page.active {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
   pointer-events: auto;
+  transition: opacity 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
 }
 
 .sheet-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(8, 4, 2, 0.58);
-  backdrop-filter: blur(6px);
+  background: rgba(8, 4, 2, 0.62);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.18s ease;
   z-index: 60;
 }
 .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -3126,22 +3181,24 @@ async function logout() {
   left: 0;
   right: 0;
   bottom: 0;
-  transform: translateY(105%);
-  transition: transform 0.38s var(--spring);
+  transform: translate3d(0, 105%, 0);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
   z-index: 65;
 }
-.sheet-panel.open { transform: translateY(0); }
+.sheet-panel.open { transform: translate3d(0, 0, 0); }
 
 .search-overlay {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  transform: translateY(-112%);
-  transition: transform 0.38s var(--spring);
+  transform: translate3d(0, -112%, 0);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
   z-index: 58;
 }
-.search-overlay.open { transform: translateY(0); }
+.search-overlay.open { transform: translate3d(0, 0, 0); }
 
 .toast {
   position: absolute;

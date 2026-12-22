@@ -441,4 +441,26 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
             else process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS = prevTimeout;
         }
     });
+
+    test('customer dashboard avoids heavy scroll blur passes, layout-thrashing animations, and sequential startup waterfalls', () => {
+        const dashSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const hotspotApiSrc = fs.readFileSync(path.join(__dirname, '..', 'routes/hotspotApi.js'), 'utf8');
+
+        // Lightweight compositor rules & fast tab transitions
+        expect(dashSrc).toContain('visibility: hidden;');
+        expect(dashSrc).toContain('contain: layout style paint;');
+        expect(dashSrc).toContain('.smooth-scroll');
+        expect(dashSrc).toContain('transform: scaleY(0.32);');
+        expect(dashSrc).not.toContain('filter: blur(56px);');
+        expect(dashSrc).not.toContain('animation: ctaPulse');
+
+        // Feed scrolling pauses offscreen videos and defers non-adjacent preloading
+        expect(dashSrc).toContain('onFeedScroll');
+        expect(dashSrc).toContain('pauseFeedVideos');
+        expect(dashSrc).toContain("adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'");
+
+        // Parallel dashboard API queries and non-waterfall mount
+        expect(hotspotApiSrc).toContain('balanceFreshness\n        ] = await Promise.all([');
+        expect(dashSrc).toContain('void loadSocialFeed()\n  await loadData()');
+    });
 });
