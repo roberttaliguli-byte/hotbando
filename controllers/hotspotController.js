@@ -1074,8 +1074,9 @@ const hotspotController = {
                 }
             }
 
-            // Push the new allowance to the router too. Without this the DB
-            // shows the extra MBs but RouterOS keeps the old byte cap.
+            // Push the new allowance to the router with a bounded inline wait
+            // so the customer's reward button responds promptly even if the
+            // router tunnel is momentarily slow or offline; sync continues in background.
             let routerConnected = false;
             try {
                 const target = portalTarget;
@@ -1084,9 +1085,19 @@ const hotspotController = {
                     const usageUntil = lockedUsageUntil ? new Date(lockedUsageUntil) : null;
                     const isPaid = usageUntil && usageUntil > new Date();
                     const uptime = isPaid ? Math.max(0, (usageUntil - new Date()) / 1000) : 0;
-                    routerConnected = await mikrotikService.addUserToRouter(
+                    const syncPromise = mikrotikService.addUserToRouter(
                         target.mac, routerID, uptime, isPaid ? 0 : newFreeBytes
-                    );
+                    ).catch((routerErr) => {
+                        console.warn('⚠️ Could not extend router data after ad:', routerErr.message);
+                        return false;
+                    });
+                    const inlineTimeoutMs = Math.max(250, parseInt(process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS || '2500', 10));
+                    let timer;
+                    const timeoutPromise = new Promise((resolve) => {
+                        timer = setTimeout(() => resolve(false), inlineTimeoutMs);
+                        if (timer.unref) timer.unref();
+                    });
+                    routerConnected = Boolean(await Promise.race([syncPromise, timeoutPromise]).finally(() => clearTimeout(timer)));
                 }
             } catch (routerErr) {
                 console.warn('⚠️ Could not extend router data after ad:', routerErr.message);

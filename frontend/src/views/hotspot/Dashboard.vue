@@ -284,6 +284,7 @@
                 playsinline
                 controls
                 preload="metadata"
+                @loadedmetadata="onFeedVideoMetadata(ad, $event)"
                 @play="onFeedVideoPlay(ad)"
                 @pause="onFeedVideoPause(ad)"
                 @timeupdate="onFeedVideoProgress(ad)"
@@ -305,6 +306,26 @@
                 <div class="w-16 h-16 rounded-full glass-dark flex items-center justify-center">
                   <i class="fa-solid text-white text-2xl" :class="playRipplePaused ? 'fa-pause' : 'fa-play ml-0.5'"></i>
                 </div>
+              </div>
+
+              <!-- Clear Video Time Tracker Ratio Pill + Live Progress Bar -->
+              <div
+                data-testid="feed-watch-ratio"
+                class="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums backdrop-blur-md border transition-colors duration-200"
+                :class="isFeedAdWatched(ad)
+                  ? 'bg-emerald-600/85 border-emerald-300/60 text-white shadow-lg shadow-emerald-900/40'
+                  : 'bg-black/65 border-white/20 text-white/95'"
+              >
+                <i class="fa-solid text-[10px]" :class="isFeedAdWatched(ad) ? 'fa-circle-check text-emerald-100' : 'fa-clock text-orange-300'"></i>
+                <span>{{ feedWatchedClamped(ad) }}s / {{ feedRequiredSeconds(ad) }}s · {{ feedWatchRatioPct(ad) }}%</span>
+              </div>
+              <div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-20 overflow-hidden">
+                <div
+                  data-testid="feed-watch-progress-bar"
+                  class="h-full transition-all duration-200 ease-out"
+                  :class="isFeedAdWatched(ad) ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#FF7A30] to-amber-300'"
+                  :style="{ width: feedWatchRatioPct(ad) + '%' }"
+                ></div>
               </div>
             </div>
 
@@ -344,14 +365,14 @@
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <div
                   v-if="!isFeedAdWatched(ad)"
-                  class="inline-flex items-center gap-1.5 bg-black/55 border border-white/15 text-white/85 text-[11px] font-semibold px-3 py-1.5 rounded-full"
+                  class="inline-flex items-center gap-1.5 bg-black/55 border border-white/15 text-white/90 text-[11px] font-semibold px-3 py-1.5 rounded-full tabular-nums"
                 >
                   <i class="fa-solid fa-clock text-orange-300 text-[10px]"></i>
                   <span>
                     {{
                       feedWatchStarted[ad.id]
-                        ? `Tazama mpaka mwisho (${Math.floor(feedWatchSeconds[ad.id] || 0)}/${ad.duration}s)`
-                        : `Gusa play kutazama tangazo (${ad.duration}s)`
+                        ? `${t('Tazama tangazo', 'Watching ad')} · ${feedWatchedClamped(ad)}s/${feedRequiredSeconds(ad)}s (${feedWatchRatioPct(ad)}%)`
+                        : `${t('Gusa play kupata zawadi', 'Tap play to earn')} · 0s/${feedRequiredSeconds(ad)}s (0%)`
                     }}
                   </span>
                 </div>
@@ -362,13 +383,24 @@
                   type="button"
                   data-testid="standard-green-cta-btn"
                   :disabled="ctaBusyId === ad.id || feedClaimBusyId === ad.id"
-                  class="tap-scale hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg"
+                  class="tap-scale border text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-2 shadow-lg transition-all duration-150 disabled:opacity-75"
+                  :class="feedClaimedIds[ad.id]
+                    ? 'bg-emerald-700 border-emerald-300/60'
+                    : 'hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border-emerald-300/70 ring-4 ring-emerald-400/50'"
                   @click="handleGreenClaimAndAction(ad)"
                 >
-                  <i :class="ctaIconClass(ad.cta_type)"></i>
-                  <span>{{ ad.cta_label || 'Tembelea Sasa' }} · Pata +{{ ad.reward_mb }} MB</span>
+                  <i :class="(ctaBusyId === ad.id || feedClaimBusyId === ad.id) ? 'fa-solid fa-circle-notch fa-spin' : (feedClaimedIds[ad.id] ? 'fa-solid fa-circle-check' : ctaIconClass(ad.cta_type))"></i>
+                  <span>
+                    {{
+                      (ctaBusyId === ad.id || feedClaimBusyId === ad.id)
+                        ? t('Inapokea zawadi...', 'Claiming reward...')
+                        : feedClaimedIds[ad.id]
+                          ? `${ad.cta_label || t('Tembelea Sasa', 'Visit Now')} · ✓`
+                          : `${ad.cta_label || t('Tembelea Sasa', 'Visit Now')} · +${ad.reward_mb} MB`
+                    }}
+                  </span>
                   <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
-                    +{{ ad.reward_mb }} MB
+                    {{ feedClaimedIds[ad.id] ? t('Imepokelewa', 'Claimed') : `+${ad.reward_mb} MB` }}
                   </span>
                 </button>
 
@@ -377,12 +409,23 @@
                   v-else-if="isFeedAdWatched(ad)"
                   type="button"
                   data-testid="feed-green-claim-btn"
-                  class="tap-scale hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5 shadow-lg"
-                  :disabled="feedClaimBusyId === ad.id"
+                  class="tap-scale border text-white font-extrabold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5 shadow-lg transition-all duration-150 disabled:opacity-75"
+                  :class="feedClaimedIds[ad.id]
+                    ? 'bg-emerald-700 border-emerald-300/60'
+                    : 'hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border-emerald-300/70 ring-4 ring-emerald-400/50'"
+                  :disabled="feedClaimBusyId === ad.id || feedClaimedIds[ad.id]"
                   @click="claimFeedWatchReward(ad)"
                 >
-                  <i class="fa-solid fa-circle-check"></i>
-                  <span>{{ feedClaimBusyId === ad.id ? 'Inakamilisha...' : `Bonyeza Upate +${ad.reward_mb} MB` }}</span>
+                  <i class="fa-solid" :class="feedClaimBusyId === ad.id ? 'fa-circle-notch fa-spin' : 'fa-circle-check'"></i>
+                  <span>
+                    {{
+                      feedClaimBusyId === ad.id
+                        ? t('Inapokea...', 'Claiming...')
+                        : feedClaimedIds[ad.id]
+                          ? t(`+${ad.reward_mb} MB Imepokelewa ✓`, `+${ad.reward_mb} MB Claimed ✓`)
+                          : t(`Bonyeza Upate +${ad.reward_mb} MB`, `Tap to Claim +${ad.reward_mb} MB`)
+                    }}
+                  </span>
                 </button>
 
                 <!-- ORANGE GOLDEN BUTTON: Buy / Order / Apply / Install App -> Golden MB + Internet Time -->
@@ -931,6 +974,7 @@
                 autoplay
                 playsinline
                 controls
+                @loadedmetadata="onGalleryVideoMetadata"
                 @timeupdate="onGalleryVideoProgress"
                 @ended="onGalleryMediaEnded"
               ></video>
@@ -943,6 +987,15 @@
               <div v-else class="p-6 text-center text-white/75 text-sm">
                 <i class="fa-solid fa-bullhorn text-3xl text-orange-300 mb-3 block"></i>
                 <p>{{ galleryAd.title }}</p>
+              </div>
+
+              <div
+                data-testid="gallery-watch-ratio"
+                class="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums backdrop-blur-md border"
+                :class="galleryReadyToClaim ? 'bg-emerald-600/85 border-emerald-300/60 text-white' : 'bg-black/70 border-white/20 text-white/95'"
+              >
+                <i class="fa-solid text-[10px]" :class="galleryReadyToClaim ? 'fa-circle-check text-emerald-100' : 'fa-clock text-orange-300'"></i>
+                <span>{{ galleryWatchedClamped }}s / {{ galleryTargetSeconds }}s · {{ galleryProgressPct }}%</span>
               </div>
 
               <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/85 to-transparent">
@@ -961,8 +1014,8 @@
               <div class="flex items-center justify-between gap-3">
                 <div>
                   <p class="text-sm font-semibold text-white">Earn free data</p>
-                  <p class="text-xs text-white/50">
-                    {{ galleryAd.is_video ? 'Video' : 'Banner' }} · {{ formatDurationLabel(galleryAd.duration) }} · {{ Math.floor(galleryWatchedSeconds) }}s / {{ galleryRequiredSeconds }}s
+                  <p class="text-xs text-white/60 tabular-nums">
+                    {{ galleryAd.is_video ? 'Video' : 'Banner' }} · {{ galleryWatchedClamped }}s / {{ galleryTargetSeconds }}s ({{ galleryProgressPct }}%)
                   </p>
                 </div>
                 <span class="bg-[#FF7A30]/10 text-[#FF7A30] text-xs font-bold px-2.5 py-1.5 rounded-full flex-shrink-0">
@@ -985,19 +1038,26 @@
                   {{ galleryWindow.preparingMessage || 'We are preparing some new ads for you on the way, wait for a few minutes.' }}
                 </p>
               </div>
-              <div v-else-if="!galleryReadyToClaim" class="text-center text-xs text-white/60 py-2">
-                Tazama tangazo mpaka mwisho ({{ Math.max(0, Math.ceil(galleryRequiredSeconds - galleryWatchedSeconds)) }}s zimebaki)...
+              <div v-else-if="!galleryReadyToClaim" class="text-center text-xs text-white/75 py-2 tabular-nums">
+                {{ t('Tazama tangazo', 'Keep watching') }} · {{ galleryWatchedClamped }}s / {{ galleryTargetSeconds }}s ({{ galleryProgressPct }}%)
               </div>
               <button
                 v-else
                 type="button"
                 data-testid="gallery-green-claim-btn"
-                class="w-full hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50 text-white font-extrabold py-3.5 rounded-xl tap-scale disabled:opacity-50"
-                :disabled="galleryCompleting"
+                class="w-full text-white font-extrabold py-3.5 rounded-xl tap-scale disabled:opacity-70 transition-all duration-150"
+                :class="galleryClaimed ? 'bg-emerald-700 border border-emerald-300/60' : 'hb-btn-shake bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 ring-4 ring-emerald-400/50'"
+                :disabled="galleryCompleting || galleryClaimed"
                 @click="claimGalleryReward"
               >
-                <i class="fa-solid fa-circle-check mr-2"></i>
-                {{ galleryCompleting ? 'Inathibitisha na kuunganisha...' : `Bonyeza Hapa Kupata +${galleryAd.reward_mb || 15} MB` }}
+                <i class="fa-solid mr-2" :class="galleryCompleting ? 'fa-circle-notch fa-spin' : 'fa-circle-check'"></i>
+                {{
+                  galleryCompleting
+                    ? t('Inapokea zawadi...', 'Claiming reward...')
+                    : galleryClaimed
+                      ? t(`+${galleryAd.reward_mb || 15} MB Imepokelewa ✓`, `+${galleryAd.reward_mb || 15} MB Claimed ✓`)
+                      : t(`Bonyeza Hapa Kupata +${galleryAd.reward_mb || 15} MB`, `Tap Here to Claim +${galleryAd.reward_mb || 15} MB`)
+                }}
               </button>
 
               <p v-if="galleryMsg" class="text-sm p-3 rounded-xl" :class="galleryErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
@@ -1347,8 +1407,11 @@ const floatingHearts = ref([])
 const searchInputEl = ref(null)
 const ctaBusyId = ref(null)
 const feedClaimBusyId = ref(null)
+const feedClaimedIds = ref({})
 const feedWatchStarted = ref({})
+const feedWatchStartedAt = ref({})
 const feedWatchSeconds = ref({})
+const feedMediaDurations = ref({})
 const expandedDescAds = ref({})
 const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
@@ -1375,7 +1438,9 @@ const gallerySponsorProfile = ref(null)
 const galleryAd = ref(null)
 const galleryWatchedSeconds = ref(0)
 const galleryRequiredSeconds = ref(15)
+const galleryStartedAt = ref(0)
 const galleryCompleting = ref(false)
+const galleryClaimed = ref(false)
 const galleryMsg = ref('')
 const galleryErr = ref(false)
 const galleryVideoEl = ref(null)
@@ -1552,12 +1617,17 @@ const galleryMoreAds = computed(() => {
   return list.slice(0, 12)
 })
 
+const galleryTargetSeconds = computed(() => {
+  return Math.max(1, Math.ceil(Number(galleryRequiredSeconds.value || 15) * 0.8))
+})
+const galleryWatchedClamped = computed(() => {
+  return Math.min(galleryTargetSeconds.value, Math.floor(Number(galleryWatchedSeconds.value || 0)))
+})
 const galleryReadyToClaim = computed(() => {
   if (!galleryAd.value) return false
-  const req = Math.max(1, Math.ceil(Number(galleryRequiredSeconds.value || 15) * 0.8))
-  return galleryWatchedSeconds.value >= req
+  return galleryWatchedSeconds.value >= galleryTargetSeconds.value
 })
-const galleryProgressPct = computed(() => Math.min(100, Math.round((galleryWatchedSeconds.value / Math.max(1, galleryRequiredSeconds.value)) * 100)))
+const galleryProgressPct = computed(() => Math.min(100, Math.round((galleryWatchedSeconds.value / Math.max(1, galleryTargetSeconds.value)) * 100)))
 
 const featuredPackage = computed(() => {
   if (!packages.value.length) return null
@@ -1740,10 +1810,39 @@ function setFeedVideoRef(adId, el) {
   else feedVideoEls.delete(adId)
 }
 
+function feedEffectiveDuration(ad) {
+  if (!ad) return 15
+  const declared = Math.max(1, Number(ad.duration || 15))
+  const measured = Number(feedMediaDurations.value[ad.id] || 0)
+  return measured > 0 ? Math.min(declared, measured) : declared
+}
+
+function feedRequiredSeconds(ad) {
+  return Math.max(1, Math.ceil(feedEffectiveDuration(ad) * 0.8))
+}
+
+function feedWatchedClamped(ad) {
+  if (!ad) return 0
+  return Math.min(feedRequiredSeconds(ad), Math.floor(Number(feedWatchSeconds.value[ad.id] || 0)))
+}
+
+function feedWatchRatioPct(ad) {
+  if (!ad) return 0
+  const req = feedRequiredSeconds(ad)
+  return Math.min(100, Math.round((Number(feedWatchSeconds.value[ad.id] || 0) / Math.max(1, req)) * 100))
+}
+
+function onFeedVideoMetadata(ad, evt) {
+  const dur = Number(evt?.target?.duration || 0)
+  if (ad?.id && Number.isFinite(dur) && dur > 0) {
+    feedMediaDurations.value = { ...feedMediaDurations.value, [ad.id]: Math.round(dur) }
+  }
+}
+
 function isFeedAdWatched(ad) {
   if (!ad) return false
-  const minRequired = Math.max(1, Math.ceil(Number(ad.duration || 15) * 0.8))
-  return Number(feedWatchSeconds.value[ad.id] || 0) >= minRequired
+  if (feedClaimedIds.value[ad.id]) return true
+  return Number(feedWatchSeconds.value[ad.id] || 0) >= feedRequiredSeconds(ad)
 }
 
 function isDescLong(text) {
@@ -1784,19 +1883,30 @@ async function loadSocialFeed({ silent = false } = {}) {
 async function startFeedAdWatch(ad) {
   if (feedWatchStarted.value[ad.id]) return
   feedWatchStarted.value = { ...feedWatchStarted.value, [ad.id]: true }
+  feedWatchStartedAt.value = { ...feedWatchStartedAt.value, [ad.id]: Date.now() }
   feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: 0 }
   try {
     await hotspotPost(`/social-feed/${ad.id}/start`, {})
   } catch {}
-  if (!ad.is_video && !feedWatchIntervals.has(ad.id)) {
+  if (!feedWatchIntervals.has(ad.id)) {
     const timer = setInterval(() => {
-      const next = (feedWatchSeconds.value[ad.id] || 0) + 1
-      feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: next }
-      if (next >= Number(ad.duration || 15)) {
+      const req = feedRequiredSeconds(ad)
+      const startedAt = Number(feedWatchStartedAt.value[ad.id] || Date.now())
+      const wallElapsed = Math.max(0, (Date.now() - startedAt) / 1000)
+      const el = feedVideoEls.get(ad.id)
+      const isPlayingVideo = !ad.is_video || (el && !el.paused && !el.ended)
+      const cur = Number(feedWatchSeconds.value[ad.id] || 0)
+      const next = isPlayingVideo
+        ? Math.min(req, Math.max(cur, Math.min(el ? Number(el.currentTime || wallElapsed) : wallElapsed, wallElapsed + 0.35)))
+        : cur
+      if (next > cur) {
+        feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: next }
+      }
+      if (next >= req) {
         clearInterval(timer)
         feedWatchIntervals.delete(ad.id)
       }
-    }, 1000)
+    }, 500)
     feedWatchIntervals.set(ad.id, timer)
   }
 }
@@ -1853,33 +1963,45 @@ function onFeedVideoProgress(ad) {
   const el = feedVideoEls.get(ad.id)
   if (!el) return
   const tSec = Number(el.currentTime || 0)
-  if (tSec > (feedWatchSeconds.value[ad.id] || 0)) {
-    feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: tSec }
+  const startedAt = Number(feedWatchStartedAt.value[ad.id] || Date.now())
+  const wallElapsed = Math.max(0, (Date.now() - startedAt) / 1000) + 0.35
+  const verifiedSec = Math.min(tSec, wallElapsed)
+  if (verifiedSec > (feedWatchSeconds.value[ad.id] || 0)) {
+    feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: verifiedSec }
   }
 }
 
 function onFeedVideoEnded(ad) {
-  feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: Math.max(feedWatchSeconds.value[ad.id] || 0, Number(ad.duration || 15)) }
+  const startedAt = Number(feedWatchStartedAt.value[ad.id] || Date.now())
+  const wallElapsed = Math.max(0, (Date.now() - startedAt) / 1000) + 0.5
+  const req = feedRequiredSeconds(ad)
+  const finalSec = Math.min(Math.max(feedWatchSeconds.value[ad.id] || 0, Number(ad.duration || 15)), Math.max(req, wallElapsed))
+  feedWatchSeconds.value = { ...feedWatchSeconds.value, [ad.id]: finalSec }
 }
 
-async function claimFeedWatchReward(ad) {
+async function claimFeedWatchReward(ad, { reloadInBackground = true } = {}) {
   if (!feedWatchStarted.value[ad.id]) {
     await startFeedAdWatch(ad)
     return false
   }
+  if (feedClaimedIds.value[ad.id]) return true
   if (feedClaimBusyId.value === ad.id) return false
   feedClaimBusyId.value = ad.id
   try {
     const r = await hotspotPost('/complete-ad', {
       ad_id: ad.id,
       watched_duration: Math.ceil(feedWatchSeconds.value[ad.id] || 0)
-    })
+    }, { timeout: 8000 })
     if (r?.success) {
+      feedClaimedIds.value = { ...feedClaimedIds.value, [ad.id]: true }
+      feedClaimBusyId.value = null
       fireConfetti()
       applyRewardSnapshot(r)
       bumpBalancePill()
       showToast(r.message || `Umepata +${r.addedMB}MB!`)
-      await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
+      if (reloadInBackground) {
+        void Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
+      }
       return true
     }
     showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
@@ -1888,7 +2010,7 @@ async function claimFeedWatchReward(ad) {
     showToast(e.response?.data?.message || 'Imeshindikana kudai zawadi.')
     return false
   } finally {
-    feedClaimBusyId.value = null
+    if (feedClaimBusyId.value === ad.id) feedClaimBusyId.value = null
   }
 }
 
@@ -1897,10 +2019,12 @@ async function handleGreenClaimAndAction(ad) {
     await startFeedAdWatch(ad)
     return
   }
-  if (isFeedAdWatched(ad)) {
-    await claimFeedWatchReward(ad)
+  const claimedNow = !feedClaimedIds.value[ad.id] && isFeedAdWatched(ad)
+    ? await claimFeedWatchReward(ad, { reloadInBackground: false })
+    : true
+  if (claimedNow) {
+    await handleAdCta(ad)
   }
-  await handleAdCta(ad)
 }
 
 function openExternalTarget(ctaType, ctaTarget) {
@@ -1924,23 +2048,24 @@ async function handleAdCta(ad) {
   if (ctaBusyId.value === ad.id) return
   ctaBusyId.value = ad.id
   try {
-    const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {})
+    const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {}, { timeout: 8000 })
     if (res?.success) {
+      ctaBusyId.value = null
       if (res.grantedMB > 0 || res.grantedMinutes > 0 || res.freeMB !== undefined) {
         fireConfetti()
         applyRewardSnapshot(res)
         bumpBalancePill()
-        await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
       }
       showToast(res.message || 'Hatua imekamilika!')
       openExternalTarget(ad.cta_type, ad.cta_target)
+      void Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
     } else {
       showToast(res?.message || 'Imeshindikana.')
     }
   } catch (e) {
     showToast(e.response?.data?.message || 'Hitilafu ya kurekodi hatua.')
   } finally {
-    ctaBusyId.value = null
+    if (ctaBusyId.value === ad.id) ctaBusyId.value = null
   }
 }
 
@@ -1995,7 +2120,9 @@ async function playGalleryAd(ad) {
   }
   galleryMsg.value = ''
   galleryErr.value = false
+  galleryClaimed.value = false
   galleryWatchedSeconds.value = 0
+  galleryStartedAt.value = Date.now()
   galleryAd.value = ad
   galleryRequiredSeconds.value = Number(ad.duration || 15)
   galleryView.value = 'player'
@@ -2005,30 +2132,45 @@ async function playGalleryAd(ad) {
     const fetched = r?.ad || ad
     galleryAd.value = fetched
     galleryRequiredSeconds.value = Number(fetched.duration || 15)
+    galleryStartedAt.value = Date.now()
     galleryTimer = setInterval(() => {
       if (galleryView.value !== 'player') return
-      if (!fetched.is_video || !galleryVideoEl.value || galleryVideoEl.value.paused) {
-        galleryWatchedSeconds.value = Math.min(galleryRequiredSeconds.value, galleryWatchedSeconds.value + 1)
+      const el = galleryVideoEl.value
+      const wallElapsed = Math.max(0, (Date.now() - galleryStartedAt.value) / 1000)
+      if (!fetched.is_video || !el || (!el.paused && !el.ended)) {
+        const cap = el && fetched.is_video ? Math.min(Number(el.currentTime || wallElapsed), wallElapsed + 0.35) : wallElapsed
+        galleryWatchedSeconds.value = Math.min(galleryTargetSeconds.value, Math.max(galleryWatchedSeconds.value, cap))
       }
-    }, 1000)
+    }, 500)
   } catch (e) {
     galleryMsg.value = e.response?.data?.message || 'Imeshindikana kuanzisha tangazo.'
     galleryErr.value = true
   }
 }
 
+function onGalleryVideoMetadata() {
+  const dur = Number(galleryVideoEl.value?.duration || 0)
+  if (Number.isFinite(dur) && dur > 0 && galleryAd.value) {
+    const declared = Number(galleryAd.value.duration || dur)
+    galleryRequiredSeconds.value = Math.min(declared, Math.round(dur))
+  }
+}
+
 function onGalleryVideoProgress() {
   if (!galleryVideoEl.value) return
   const tSec = Number(galleryVideoEl.value.currentTime || 0)
-  if (tSec > galleryWatchedSeconds.value) galleryWatchedSeconds.value = tSec
+  const wallElapsed = Math.max(0, (Date.now() - galleryStartedAt.value) / 1000) + 0.35
+  const verifiedSec = Math.min(tSec, wallElapsed)
+  if (verifiedSec > galleryWatchedSeconds.value) galleryWatchedSeconds.value = verifiedSec
 }
 
 function onGalleryMediaEnded() {
-  galleryWatchedSeconds.value = Math.max(galleryWatchedSeconds.value, galleryRequiredSeconds.value)
+  const wallElapsed = Math.max(0, (Date.now() - galleryStartedAt.value) / 1000) + 0.5
+  galleryWatchedSeconds.value = Math.max(galleryWatchedSeconds.value, Math.min(galleryTargetSeconds.value, wallElapsed))
 }
 
 async function claimGalleryReward() {
-  if (galleryCompleting.value || !galleryAd.value || !galleryReadyToClaim.value) return
+  if (galleryCompleting.value || galleryClaimed.value || !galleryAd.value || !galleryReadyToClaim.value) return
   galleryCompleting.value = true
   galleryMsg.value = ''
   galleryErr.value = false
@@ -2036,14 +2178,17 @@ async function claimGalleryReward() {
     const res = await hotspotPost('/complete-ad', {
       ad_id: galleryAd.value.id,
       watched_duration: Math.ceil(galleryWatchedSeconds.value)
-    })
+    }, { timeout: 8000 })
     if (res?.success) {
+      galleryClaimed.value = true
+      galleryCompleting.value = false
+      feedClaimedIds.value = { ...feedClaimedIds.value, [galleryAd.value.id]: true }
       fireConfetti()
       applyRewardSnapshot(res)
       bumpBalancePill()
       galleryMsg.value = res.message || `Umepata +${res.addedMB} MB bure!`
-      await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
-      setTimeout(() => { backToGalleryGrid() }, 1400)
+      void Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
+      setTimeout(() => { backToGalleryGrid() }, 900)
     } else {
       galleryMsg.value = res?.message || 'Imeshindikana kuthibitisha tangazo.'
       galleryErr.value = true

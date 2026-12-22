@@ -347,4 +347,98 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
             source: 'device_note'
         });
     });
+
+    test('ad video time tracker displays clear ratio and reward buttons clear spinners promptly', () => {
+        const dashSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const adsSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/views/hotspot/Ads.vue'), 'utf8');
+
+        expect(dashSrc).toContain('data-testid="feed-watch-ratio"');
+        expect(dashSrc).toContain('data-testid="feed-watch-progress-bar"');
+        expect(dashSrc).toContain('feedWatchRatioPct');
+        expect(dashSrc).toContain('feedRequiredSeconds');
+        expect(dashSrc).toContain('feedClaimedIds');
+        expect(dashSrc).toContain('data-testid="gallery-watch-ratio"');
+        expect(dashSrc).toContain('galleryTargetSeconds');
+
+        expect(adsSrc).toContain('data-testid="ads-watch-ratio"');
+        expect(adsSrc).toContain('data-testid="ads-watch-progress-bar"');
+        expect(adsSrc).toContain('requiredWatchSeconds');
+        expect(adsSrc).toContain('watchRatioPct');
+
+        // Confirm busy spinner clears immediately on complete-ad reply while reloads run in background
+        expect(dashSrc).toContain('void Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])');
+        expect(adsSrc).toContain('void Promise.allSettled([fetchList({ keepMessage: true }), store.refreshUser()])');
+    });
+
+    test('completeAd responds within bounded inline router sync timeout when router tunnel stalls', async () => {
+        const prevTimeout = process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS;
+        process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS = '250';
+        try {
+            const mikrotikService = require('../utils/mikrotik');
+            const hotspotController = require('../controllers/hotspotController');
+
+            const neverSettlingSync = new Promise(() => {});
+            const addSpy = jest.spyOn(mikrotikService, 'addUserToRouter').mockReturnValueOnce(neverSettlingSync);
+
+            const mockConn = {
+                beginTransaction: jest.fn(async () => {}),
+                commit: jest.fn(async () => {}),
+                rollback: jest.fn(async () => {}),
+                release: jest.fn(),
+                execute: jest.fn(async (sql) => {
+                    if (/FROM users WHERE id = \? FOR UPDATE/i.test(sql)) {
+                        return [[{ id: 12, free_bytes: 0, usage_until: null }]];
+                    }
+                    if (/COALESCE\(SUM\(data_earned\)/i.test(sql)) return [[{ total: 0 }]];
+                    if (/COUNT\(\*\)/i.test(sql)) return [[{ count: 0 }]];
+                    if (/FROM ad_views WHERE user_id/i.test(sql)) return [[]];
+                    return [{ affectedRows: 1 }];
+                })
+            };
+            db.getConnection.mockResolvedValueOnce(mockConn);
+            db.execute.mockImplementation(async (sql) => {
+                if (/daily_ad_limit/i.test(sql)) return [[{ setting_value: '8' }]];
+                if (/min_ad_watch_percentage/i.test(sql)) return [[{ setting_value: '80' }]];
+                if (/FROM ads WHERE id/i.test(sql)) {
+                    return [[{ id: 9, title: 'Promo Ad', duration: 15, reward_bytes: 15 * 1024 * 1024 }]];
+                }
+                if (/FROM mikrotiks/i.test(sql)) return [[{ router_id: 'HB-TEST' }]];
+                if (/COALESCE\(SUM\(data_earned\)/i.test(sql)) return [[{ total: 0 }]];
+                if (/COUNT\(\*\)/i.test(sql)) return [[{ count: 0 }]];
+                return [[]];
+            });
+
+            const req = {
+                session: {
+                    hotbando_user: { id: 12, name: 'Test', free_bytes: 0, mac_address: 'AA:BB:CC:DD:EE:FF', last_router_id: 'HB-TEST' },
+                    ad_start: { ad_id: 9, started_at: Date.now() - 20000, token: 'tok-9' },
+                    mikrotik: { mac: 'AA:BB:CC:DD:EE:FF', routerID: 'HB-TEST' }
+                },
+                body: { ad_id: 9, watched_duration: 15 },
+                ip: '10.5.50.25',
+                headers: { 'user-agent': 'jest' }
+            };
+            let reply = null;
+            const res = {
+                json(payload) { reply = payload; return this; },
+                status() { return this; }
+            };
+
+            const t0 = Date.now();
+            await hotspotController.completeAd(req, res);
+            const elapsedMs = Date.now() - t0;
+            addSpy.mockRestore();
+
+            expect(reply).toMatchObject({
+                success: true,
+                addedMB: 15,
+                routerConnected: false,
+                pendingRouter: true
+            });
+            expect(elapsedMs).toBeLessThan(1200);
+        } finally {
+            if (prevTimeout === undefined) delete process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS;
+            else process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS = prevTimeout;
+        }
+    });
 });

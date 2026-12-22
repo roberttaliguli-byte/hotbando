@@ -56,12 +56,21 @@ async function syncPortalEntitlement(req, userId, { freeBytes, usageUntil }) {
     const uptime = hasPaidTime ? Math.max(0, Math.round((untilDate.getTime() - now.getTime()) / 1000)) : 0;
 
     try {
-        return await mikrotikService.addUserToRouter(
-            identity.mac,
-            routerID,
-            uptime,
-            hasPaidTime ? 0 : Math.max(0, Number(freeBytes || 0))
-        );
+        const syncPromise = Promise.resolve(
+            mikrotikService.addUserToRouter(
+                identity.mac,
+                routerID,
+                uptime,
+                hasPaidTime ? 0 : Math.max(0, Number(freeBytes || 0))
+            )
+        ).catch(() => false);
+        const inlineTimeoutMs = Math.max(250, parseInt(process.env.ROUTER_INLINE_SYNC_TIMEOUT_MS || '2500', 10));
+        let timer;
+        const timeoutPromise = new Promise((resolve) => {
+            timer = setTimeout(() => resolve(false), inlineTimeoutMs);
+            if (timer.unref) timer.unref();
+        });
+        return Boolean(await Promise.race([syncPromise, timeoutPromise]).finally(() => clearTimeout(timer)));
     } catch (_) {
         return false;
     }

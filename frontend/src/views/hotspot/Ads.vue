@@ -64,8 +64,13 @@
             >
               <i class="fa-solid" :class="isMuted ? 'fa-volume-xmark' : 'fa-volume-high'"></i>
             </button>
-            <span v-if="effectiveDisplayDuration > 0" class="bg-black/65 backdrop-blur-sm border border-white/15 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full tabular-nums">
-              {{ watchedDisplaySeconds }}s / {{ effectiveDisplayDuration }}s
+            <span
+              v-if="requiredWatchSeconds > 0"
+              data-testid="ads-watch-ratio"
+              class="backdrop-blur-sm border text-white text-[11px] font-semibold px-2.5 py-1 rounded-full tabular-nums"
+              :class="readyToClaim ? 'bg-emerald-600/85 border-emerald-300/60' : 'bg-black/65 border-white/15'"
+            >
+              {{ watchedDisplaySeconds }}s / {{ requiredWatchSeconds }}s · {{ watchRatioPct }}%
             </span>
             <span class="bg-[#FF7A30]/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">
               +{{ rewardMB }} MB
@@ -81,9 +86,17 @@
           <p class="text-base font-bold text-white leading-snug drop-shadow">{{ selectedAd.title }}</p>
           <p v-if="selectedAd.description" class="text-xs text-white/80 mt-1 line-clamp-2 drop-shadow">{{ selectedAd.description }}</p>
           <div class="flex items-center justify-between gap-2 mt-2 text-[11px] text-white/70">
-            <span>Reward: <b class="text-white">+{{ rewardMB }} MB</b> · {{ effectiveDisplayDuration }}s</span>
+            <span>Reward: <b class="text-white">+{{ rewardMB }} MB</b> · {{ watchedDisplaySeconds }}s / {{ requiredWatchSeconds }}s ({{ watchRatioPct }}%)</span>
             <span>{{ selectedAd.views_count || 0 }} views · {{ adsRemaining }} left</span>
           </div>
+        </div>
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-10 overflow-hidden">
+          <div
+            data-testid="ads-watch-progress-bar"
+            class="h-full transition-all duration-200 ease-out"
+            :class="readyToClaim ? 'bg-emerald-400' : 'bg-[#FF7A30]'"
+            :style="{ width: watchRatioPct + '%' }"
+          ></div>
         </div>
       </div>
 
@@ -94,8 +107,11 @@
         <button v-if="pendingRouter" class="ig-btn ig-btn-primary flex-1 text-sm py-2.5" :disabled="connectingNow" @click="connectAfterAd">{{ connectingNow ? 'Inaunganisha…' : 'Unganisha Mtandao Sasa' }}</button>
         <button class="ig-btn flex-1 text-sm py-2.5" :class="pendingRouter ? 'ig-btn-outline' : 'ig-btn-primary'" @click="router.push('/hotspot/dashboard')">Rudi Dashboard</button>
       </div>
-      <div v-else-if="readyToClaim && !completing" class="mx-auto max-w-md mt-2">
-        <button class="ig-btn ig-btn-primary w-full text-sm py-2.5" @click="completeAd">Pokea +{{ rewardMB }} MB Sasa</button>
+      <div v-else-if="readyToClaim" class="mx-auto max-w-md mt-2">
+        <button class="ig-btn ig-btn-primary w-full text-sm py-2.5 flex items-center justify-center gap-2 disabled:opacity-75" :disabled="completing" @click="completeAd">
+          <i class="fa-solid" :class="completing ? 'fa-circle-notch fa-spin' : 'fa-circle-check'"></i>
+          <span>{{ completing ? 'Inapokea zawadi...' : `Pokea +${rewardMB} MB Sasa` }}</span>
+        </button>
       </div>
 
       <!-- Recommended videos -->
@@ -205,10 +221,21 @@ const effectiveDisplayDuration = computed(() => {
   if (metadataDuration.value > 0 && declared > 0) return Math.min(declared, metadataDuration.value)
   return metadataDuration.value || declared || 0
 })
-const watchedDisplaySeconds = computed(() => Math.min(effectiveDisplayDuration.value || maxWatchedSeconds.value, Math.floor(maxWatchedSeconds.value)))
+const requiredWatchSeconds = computed(() => {
+  if (effectiveDisplayDuration.value <= 0) return 0
+  return Math.max(1, Math.ceil(effectiveDisplayDuration.value * 0.8))
+})
+const watchedDisplaySeconds = computed(() => {
+  if (requiredWatchSeconds.value <= 0) return Math.floor(maxWatchedSeconds.value)
+  return Math.min(requiredWatchSeconds.value, Math.floor(maxWatchedSeconds.value))
+})
+const watchRatioPct = computed(() => {
+  if (requiredWatchSeconds.value <= 0) return 0
+  return Math.min(100, Math.round((maxWatchedSeconds.value / requiredWatchSeconds.value) * 100))
+})
 const readyToClaim = computed(() => {
-  if (!selectedAd.value || !selectedAd.value.video_url || effectiveDisplayDuration.value <= 0) return false
-  return maxWatchedSeconds.value >= effectiveDisplayDuration.value && !message.value
+  if (!selectedAd.value || !selectedAd.value.video_url || requiredWatchSeconds.value <= 0) return false
+  return maxWatchedSeconds.value >= requiredWatchSeconds.value && !message.value
 })
 
 const recommendedAds = computed(() =>
@@ -256,7 +283,7 @@ watch(selectedAd, (ad) => {
   }
 })
 
-async function fetchList() {
+async function fetchList({ keepMessage = false } = {}) {
   try {
     const r = await hotspotGet('/ads-list', { timeout: 8000 })
     if (r.success) {
@@ -265,17 +292,21 @@ async function fetchList() {
       adsRemaining.value = r.adsRemaining || 0
       if (adsRemaining.value <= 0) startCountdown(r.resetIn || 0)
       else if (tickTimer) { clearInterval(tickTimer); tickTimer = null }
-      message.value = ''
-      messageError.value = false
-    } else {
+      if (!keepMessage) {
+        message.value = ''
+        messageError.value = false
+      }
+    } else if (!keepMessage) {
       adsList.value = []
       message.value = r.message || 'No ads available right now'
       messageError.value = true
     }
   } catch {
-    adsList.value = []
-    message.value = 'Imeshindikana kupata matangazo.'
-    messageError.value = true
+    if (!keepMessage) {
+      adsList.value = []
+      message.value = 'Imeshindikana kupata matangazo.'
+      messageError.value = true
+    }
   }
 }
 
@@ -361,8 +392,10 @@ function toggleMute() {
 
 function onTimeUpdate() {
   const cur = Number(videoRef.value?.currentTime)
-  if (Number.isFinite(cur) && cur > maxWatchedSeconds.value) {
-    maxWatchedSeconds.value = cur
+  const wallElapsed = Math.max(0, (Date.now() - adStartedAtMs.value) / 1000) + 0.35
+  const verified = Math.min(cur, wallElapsed)
+  if (Number.isFinite(verified) && verified > maxWatchedSeconds.value) {
+    maxWatchedSeconds.value = verified
   }
 }
 
@@ -416,20 +449,19 @@ async function completeAd() {
       ad_id: adId,
       watched_duration: Math.round(watched),
       completion_token: token
-    })
+    }, { timeout: 8000 })
     if (r.success) {
       adsWatchedToday.value = r.adsWatchedToday || 0
       adsRemaining.value = r.adsRemaining || 0
       const routerPending = !!r.pendingRouter
-      // fetchList() clears the message, so set the reward text and pendingRouter after it.
-      await fetchList()
       pendingRouter.value = routerPending
-      await store.refreshUser().catch(() => null)
       message.value = r.message || `Umepata ${r.addedMB || 0} MB!`
       messageError.value = false
+      completing.value = false
       if (imageTimer) clearTimeout(imageTimer)
+      void Promise.allSettled([fetchList({ keepMessage: true }), store.refreshUser()])
       if (!routerPending) {
-        setTimeout(() => backToList(false), 2600)
+        setTimeout(() => backToList(false), 1800)
       }
     } else {
       pendingRouter.value = false
