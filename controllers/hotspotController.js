@@ -2063,10 +2063,12 @@ const hotspotController = {
                     }
                 } catch (_) { /* keep conservative candidateIps match */ }
             }
+            if (typeof res.set === 'function') res.set('Cache-Control', 'no-store, private');
             return res.json({
                 success: true,
                 connectionStatus: isConnectedToRouter ? 'active_session' : 'disconnected',
-                isConnectedToRouter
+                isConnectedToRouter,
+                connected: isConnectedToRouter
             });
         } catch (error) {
             console.error('❌ Device status error:', error);

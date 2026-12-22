@@ -1,0 +1,204 @@
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const request = require('supertest');
+
+jest.mock('../config/database', () => ({
+    execute: jest.fn(),
+    getConnection: jest.fn()
+}));
+
+const db = require('../config/database');
+const hotspotApi = require('../routes/hotspotApi');
+
+function makeHotspotApp(sessionOverrides = {}) {
+    const app = express();
+    app.set('trust proxy', 1);
+    app.use(express.json());
+    app.use((req, _res, next) => {
+        req.session = {
+            portalIdentityVerified: true,
+            portalClientIP: '41.59.10.20',
+            onWifi: true,
+            routerID: 'HB-RB3011',
+            mac: '4E:7E:8C:EA:3C:FB',
+            hotbando_user: { id: 99, name: 'Mteja Halisi', phone_number: '0712000099' },
+            ...sessionOverrides
+        };
+        next();
+    });
+    app.use('/api/hotspot', hotspotApi);
+    return app;
+}
+
+describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seamless Portal Flow', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    test('/dashboard and /usage report paidMB 0.00 and remainingSeconds 0 when capped paid bundle is exhausted on backend', async () => {
+        const futureUntil = new Date(Date.now() + 3600 * 1000).toISOString();
+        const exhaustedPaidRow = {
+            id: 99,
+            name: 'Mteja Halisi',
+            phone_number: '0712000099',
+            package: '1GB Kila Siku',
+            moneyspent: 1000,
+            free_bytes: 0,
+            paid_bytes_remaining: 0,
+            paid_data_limit_bytes: 1073741824, // 1 GB cap now exhausted
+            usage_start: new Date(Date.now() - 1800 * 1000).toISOString(),
+            usage_until: futureUntil,
+            is_active: 1
+        };
+
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) return [[exhaustedPaidRow]];
+            if (/SELECT free_bytes, paid_bytes_remaining/i.test(sql)) return [[exhaustedPaidRow]];
+            if (/FROM ad_views/i.test(sql)) return [[{ count: 1 }]];
+            if (/FROM system_settings/i.test(sql)) return [[{ setting_value: '8' }]];
+            if (/FROM radius_usage_sessions/i.test(sql)) return [[{ last_accounting_at: new Date().toISOString() }]];
+            return [[]];
+        });
+
+        const app = makeHotspotApp();
+        const dash = await request(app).get('/api/hotspot/dashboard').set('x-forwarded-for', '41.59.10.20');
+        expect(dash.status).toBe(200);
+        expect(dash.headers['cache-control']).toContain('no-store');
+        expect(dash.body.isActive).toBe(false);
+        expect(dash.body.paidActive).toBe(false);
+        expect(dash.body.freeActive).toBe(false);
+        expect(dash.body.hasActiveBalance).toBe(false);
+        expect(dash.body.paidMB).toBe('0.00');
+        expect(dash.body.remainingSeconds).toBe(0);
+        expect(dash.body.remainingTime).toBe('Hakuna muda uliobaki');
+
+        const usage = await request(app).get('/api/hotspot/usage').set('x-forwarded-for', '41.59.10.20');
+        expect(usage.status).toBe(200);
+        expect(usage.headers['cache-control']).toContain('no-store');
+        expect(usage.body.isActive).toBe(false);
+        expect(usage.body.paidActive).toBe(false);
+        expect(usage.body.hasActiveBalance).toBe(false);
+        expect(usage.body.paidMB).toBe('0.00');
+        expect(usage.body.remainingSeconds).toBe(0);
+        expect(usage.body.remainingTime).toBe('Hakuna muda uliobaki');
+    });
+
+    test('/dashboard exposes freeActive while hiding zeroed paid quota and inactive accounts return zero balance', async () => {
+        const futureUntil = new Date(Date.now() + 3600 * 1000).toISOString();
+        const freeOnlyRow = {
+            id: 100,
+            name: 'Free Only',
+            phone_number: '0712000100',
+            package: '1GB Kila Siku',
+            moneyspent: 1000,
+            free_bytes: 20 * 1024 * 1024,
+            paid_bytes_remaining: 0,
+            paid_data_limit_bytes: 1073741824,
+            usage_until: futureUntil,
+            is_active: 1
+        };
+        const suspendedRow = { ...freeOnlyRow, id: 101, is_active: 0 };
+
+        db.execute.mockImplementation(async (sql, params) => {
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+                return [[params?.[0] === 101 ? suspendedRow : freeOnlyRow]];
+            }
+            if (/FROM ad_views/i.test(sql)) return [[{ count: 2 }]];
+            if (/FROM system_settings/i.test(sql)) return [[{ setting_value: '8' }]];
+            return [[]];
+        });
+
+        const freeDash = await request(makeHotspotApp({ hotbando_user: { id: 100, name: 'Free Only' } }))
+            .get('/api/hotspot/dashboard')
+            .set('x-forwarded-for', '41.59.10.20');
+        expect(freeDash.status).toBe(200);
+        expect(freeDash.body.paidActive).toBe(false);
+        expect(freeDash.body.freeActive).toBe(true);
+        expect(freeDash.body.hasActiveBalance).toBe(true);
+        expect(freeDash.body.paidMB).toBe('0.00');
+        expect(freeDash.body.freeMB).toBe('20.00');
+        expect(freeDash.body.remainingSeconds).toBe(0);
+
+        const suspDash = await request(makeHotspotApp({ hotbando_user: { id: 101, name: 'Suspended' } }))
+            .get('/api/hotspot/dashboard')
+            .set('x-forwarded-for', '41.59.10.20');
+        expect(suspDash.status).toBe(200);
+        expect(suspDash.body.accountActive).toBe(false);
+        expect(suspDash.body.hasActiveBalance).toBe(false);
+        expect(suspDash.body.paidMB).toBe('0.00');
+        expect(suspDash.body.freeMB).toBe('0.00');
+        expect(suspDash.body.remainingSeconds).toBe(0);
+    });
+
+    test('POST /social-feed/:adId/share increments real shares_count and tolerates missing column', async () => {
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM ads WHERE id = \?/i.test(sql)) return [[{ id: 14, title: 'Azam TV', shares_count: 4 }]];
+            if (/UPDATE ads SET shares_count/i.test(sql)) return [{ affectedRows: 1 }];
+            if (/SELECT shares_count FROM ads WHERE id = \?/i.test(sql)) return [[{ shares_count: 5 }]];
+            return [[]];
+        });
+
+        const res = await request(makeHotspotApp())
+            .post('/api/hotspot/social-feed/14/share')
+            .set('x-forwarded-for', '41.59.10.20');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ success: true, adId: 14, sharesCount: 5 });
+
+        // Graceful fallback when shares_count column hasn't migrated yet
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM ads WHERE id = \?/i.test(sql)) return [[{ id: 14, title: 'Azam TV' }]];
+            if (/UPDATE ads SET shares_count/i.test(sql)) {
+                const err = new Error('Unknown column shares_count');
+                err.code = 'ER_BAD_FIELD_ERROR';
+                throw err;
+            }
+            return [[]];
+        });
+        const fallbackRes = await request(makeHotspotApp())
+            .post('/api/hotspot/social-feed/14/share')
+            .set('x-forwarded-for', '41.59.10.20');
+        expect(fallbackRes.status).toBe(200);
+        expect(fallbackRes.body).toEqual({ success: true, adId: 14, sharesCount: 1 });
+    });
+
+    test('Social feed parity, seamless WebView-to-browser handoff, and customer Swahili copy', () => {
+        const repoRoot = path.join(__dirname, '..');
+        const dashSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const gateSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/components/MandatoryInstallGate.vue'), 'utf8');
+        const loginSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/views/hotspot/Login.vue'), 'utf8');
+        const signupSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/views/hotspot/Signup.vue'), 'utf8');
+        const layoutSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/layouts/HotspotLayout.vue'), 'utf8');
+
+        // Dashboard backend truthfulness & fast connected sync
+        expect(dashSrc).toContain('paidActive');
+        expect(dashSrc).toContain('hasActiveBalance');
+        expect(dashSrc).toContain('liveUsageSyncTimer');
+        expect(dashSrc).toContain("paidMB.value = '0.00'");
+
+        // Social feed Search / Like / Comment / Share parity
+        expect(dashSrc).toContain('searchSuggestions');
+        expect(dashSrc).toContain('applySearchChip');
+        expect(dashSrc).toContain('handleFeedMediaTap');
+        expect(dashSrc).toContain('floating-heart');
+        expect(dashSrc).toContain('play-ripple');
+        expect(dashSrc).toContain('replyToAdComment');
+        expect(dashSrc).toContain('toggleCommentLocalLike');
+        expect(dashSrc).toContain('/social-feed/${ad.id}/share');
+        expect(dashSrc).toContain('bumpBalancePill');
+
+        // Non-blocking seamless captive-portal handoff & clean Swahili UX
+        expect(gateSrc).toContain('isEmbeddedWebView.value) return false');
+        expect(gateSrc).toContain('hb_auto_browser_handoff');
+        expect(gateSrc).toContain('Endelea Kwenye Huduma');
+        expect(gateSrc).not.toContain('Dirisha hili la WiFi haliruhusu');
+        expect(gateSrc).not.toContain('Hatua ya Lazima');
+
+        expect(loginSrc).toContain('Ingia Kwenye Akaunti');
+        expect(loginSrc).not.toContain('Connect to HotBando WiFi');
+        expect(signupSrc).toContain('Fungua Akaunti');
+        expect(signupSrc).not.toContain('Already have account?');
+        expect(layoutSrc).toContain('Nyumbani');
+        expect(layoutSrc).toContain('Vifurushi');
+    });
+});

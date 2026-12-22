@@ -105,6 +105,7 @@ function formatAdForSocialFeed(ad, { likedSet, claimedCtaSet, commentsByAd }) {
         sponsor_name: ad.company_name || ad.sponsor_name || 'HotBando Sponsor',
         likes_count: Number(ad.likes_count || 0),
         comments_count: Number(ad.comments_count || 0),
+        shares_count: Number(ad.shares_count || 0),
         cta_clicks_count: Number(ad.cta_clicks_count || 0),
         views_count: Number(ad.views_count || 0),
         liked_by_me: likedSet.has(Number(ad.id)),
@@ -311,6 +312,36 @@ exports.postAdComment = async (req, res) => {
     } catch (error) {
         console.error('❌ Post ad comment error:', error);
         res.status(500).json({ success: false, message: 'Imeshindikana kutuma maoni.' });
+    }
+};
+
+exports.trackAdShare = async (req, res) => {
+    try {
+        const user = req.session.hotbando_user;
+        if (!user?.id) {
+            return res.status(401).json({ success: false, message: 'Umelazimika kuingia kwenye akaunti yako.' });
+        }
+        const adId = parseInt(req.params.adId, 10);
+        if (!adId) return res.status(400).json({ success: false, message: 'Tangazo si sahihi.' });
+
+        const [adRows] = await db.execute(`SELECT * FROM ads WHERE id = ? AND ${LIVE_AD_SQL} LIMIT 1`, [adId]);
+        if (!adRows.length) return res.status(404).json({ success: false, message: 'Tangazo halipatikani.' });
+
+        let sharesCount = Number(adRows[0]?.shares_count || 0) + 1;
+        try {
+            await db.execute('UPDATE ads SET shares_count = COALESCE(shares_count, 0) + 1 WHERE id = ?', [adId]);
+            const [updated] = await db.execute('SELECT shares_count FROM ads WHERE id = ? LIMIT 1', [adId]);
+            if (updated.length && updated[0].shares_count !== undefined && updated[0].shares_count !== null) {
+                sharesCount = Number(updated[0].shares_count || 0);
+            }
+        } catch (colErr) {
+            if (colErr?.code !== 'ER_BAD_FIELD_ERROR') throw colErr;
+        }
+
+        res.json({ success: true, adId, sharesCount });
+    } catch (error) {
+        console.error('❌ Track ad share error:', error);
+        res.status(500).json({ success: false, message: 'Imeshindikana kurekodi ushiriki wa tangazo.' });
     }
 };
 

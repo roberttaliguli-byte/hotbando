@@ -19,55 +19,55 @@
         </div>
         <h2 class="text-lg font-bold text-white mb-2">Tunahakiki Muunganisho wa WiFi</h2>
         <p class="text-sm text-white/60 mb-6">
-          Router bado inathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena.
+          Mtandao bado unathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena.
         </p>
         <button type="button" @click="retryRouterCheck" :disabled="retrying" class="ig-btn ig-btn-primary w-full py-2.5 disabled:opacity-60">
-          {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena / Retry' }}
+          {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena' }}
         </button>
-        <a href="http://10.5.50.1/status" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Fungua Portal (10.5.50.1)</a>
+        <a href="http://10.5.50.1/status" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Fungua Ukurasa wa WiFi</a>
       </template>
       <template v-else>
         <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
           <i class="fas fa-wifi text-2xl text-[#FF7A30]"></i>
         </div>
-        <h2 class="text-lg font-bold text-white mb-2">Connect to HotBando WiFi</h2>
+        <h2 class="text-lg font-bold text-white mb-2">Unganisha kwenye HotBando WiFi</h2>
         <p class="text-sm text-white/60 mb-6">
-          To register and get free internet, you must be connected to a HotBando WiFi network.
+          Ili kujisajili na kupata intaneti ya bure au vifurushi, unganisha kwanza kwenye WiFi ya HotBando.
         </p>
         <div class="bg-[#0a0a0f] rounded-xl p-4 text-left space-y-3">
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">1.</span>
-            <p class="text-sm text-white/70">Go to WiFi settings and connect to <b class="text-white">HotBando WiFi</b></p>
+            <p class="text-sm text-white/70">Nenda kwenye mipangilio ya WiFi kisha chagua <b class="text-white">HotBando WiFi</b></p>
           </div>
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">2.</span>
-            <p class="text-sm text-white/70">Tap the button below or visit <b class="text-white">http://10.5.50.1</b> to load your router portal</p>
+            <p class="text-sm text-white/70">Gusa kitufe hapa chini kukamilisha uthibitisho wa kifaa chako</p>
           </div>
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">3.</span>
-            <p class="text-sm text-white/70">Register and buy a package to get internet access</p>
+            <p class="text-sm text-white/70">Jisajili kisha uchague kifurushi au tangazo la bure</p>
           </div>
         </div>
-        <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
-        <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
+        <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Tayari Niko Kwenye WiFi</a>
+        <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Rudi Nyuma</router-link>
       </template>
     </div>
 
     <!-- ON WiFi — show signup form -->
     <div v-else class="bg-[#111118] rounded-2xl shadow-2xl p-8 w-full max-w-md relative">
       <img src="/logo.png" class="h-12 mx-auto mb-6" alt="HotBando">
-      <h2 class="text-xl font-bold text-white mb-4 text-center">Register</h2>
+      <h2 class="text-xl font-bold text-white mb-4 text-center">Fungua Akaunti</h2>
       <form @submit.prevent="handleRegister" class="space-y-3">
-        <div><label class="input-label">Full Name</label><input v-model="name" type="text" required class="input" placeholder="John Doe"></div>
+        <div><label class="input-label">Jina Kamili</label><input v-model="name" type="text" required class="input" placeholder="Jina lako kamili"></div>
         <div><label class="input-label">Namba ya Simu</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
-        <div><label class="input-label">Email (optional)</label><input v-model="email" type="email" class="input" placeholder="you@email.com"></div>
-        <div><label class="input-label">Password</label><input v-model="password" type="password" required minlength="6" class="input" placeholder="Min 6 characters"></div>
-        <div><label class="input-label">Confirm Password</label><input v-model="passwordConfirm" type="password" required minlength="6" class="input" placeholder="Re-enter password"></div>
-        <div><label class="input-label">Referral Code</label><input v-model="referralCode" type="text" class="input" placeholder="Optional"></div>
+        <div><label class="input-label">Barua Pepe (hiari)</label><input v-model="email" type="email" class="input" placeholder="jina@mfano.com"></div>
+        <div><label class="input-label">Neno la Siri</label><input v-model="password" type="password" required minlength="6" class="input" placeholder="Angalau herufi 6"></div>
+        <div><label class="input-label">Rudia Neno la Siri</label><input v-model="passwordConfirm" type="password" required minlength="6" class="input" placeholder="Andika tena neno la siri"></div>
+        <div><label class="input-label">Kodi ya Mwaliko (hiari)</label><input v-model="referralCode" type="text" class="input" placeholder="Kama unayo"></div>
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? '...' : 'Register' }}</button>
+        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? 'Inasajili...' : 'Jisajili Sasa' }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">Already have account? <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">Login</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">Tayari una akaunti? <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">Ingia Hapa</router-link></p>
     </div>
   </div>
 </template>
@@ -117,7 +117,7 @@ function normalizePhone(p) {
 
 async function handleRegister() {
   if (password.value !== passwordConfirm.value) {
-    error.value = 'Passwords do not match'
+    error.value = 'Maneno ya siri hayafanani.'
     return
   }
   loading.value = true; error.value = ''
@@ -136,7 +136,7 @@ async function handleRegister() {
     await store.refreshUser()
     router.replace('/hotspot/dashboard')
   } catch (e) {
-    error.value = e.response?.data?.error || 'Registration failed'
+    error.value = e.response?.data?.error || 'Imeshindikana kukamilisha usajili.'
   } finally { loading.value = false }
 }
 </script>

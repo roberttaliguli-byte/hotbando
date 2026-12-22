@@ -261,6 +261,7 @@ router.post('/social-feed/:adId/start', requireWifi, (req, res, next) => socialA
 router.post('/social-feed/:adId/like', requireWifi, (req, res, next) => socialAdsController.toggleAdLike(req, res, next));
 router.get('/social-feed/:adId/comments', requireWifi, (req, res, next) => socialAdsController.getAdComments(req, res, next));
 router.post('/social-feed/:adId/comments', requireWifi, (req, res, next) => socialAdsController.postAdComment(req, res, next));
+router.post('/social-feed/:adId/share', requireWifi, (req, res, next) => socialAdsController.trackAdShare(req, res, next));
 router.post('/social-feed/:adId/cta', requireWifi, (req, res, next) => socialAdsController.triggerAdCta(req, res, next));
 router.get('/soko/products', requireWifi, (req, res, next) => socialAdsController.getSokoProducts(req, res, next));
 router.post('/soko/order', requireWifi, (req, res, next) => socialAdsController.createSokoOrder(req, res, next));
@@ -311,6 +312,55 @@ async function requireWifi(req, res, next) {
     next();
 }
 
+// Authoritative balance helper matching FreeRADIUS (freeradius/perl/hotbando_auth.pl):
+// A capped paid package whose paid_bytes_remaining <= 0 or whose account is inactive
+// is NOT active even when usage_until is still in the future. Never fall back to paid_data_limit_bytes.
+function buildAuthoritativeBalance(user, formatRemaining) {
+    const now = new Date();
+    let usageUntil = user?.usage_until ? new Date(user.usage_until) : null;
+    if (usageUntil && isNaN(usageUntil.getTime())) usageUntil = null;
+
+    const accountActive = user?.is_active === undefined || user?.is_active === null
+        ? true
+        : Number(user.is_active) === 1;
+    const hasPaidTime = Boolean(usageUntil && now < usageUntil);
+    const paidDataLimitBytes = Math.max(0, Number(user?.paid_data_limit_bytes || 0));
+    const paidBytesRemaining = Math.max(0, Number(user?.paid_bytes_remaining || 0));
+    const hasPaidQuota = paidDataLimitBytes === 0 || paidBytesRemaining > 0;
+    const paidActive = Boolean(accountActive && hasPaidTime && hasPaidQuota);
+
+    const freeBytesRemaining = accountActive ? Math.max(0, Number(user?.free_bytes || 0)) : 0;
+    const freeActive = Boolean(accountActive && freeBytesRemaining > 0);
+    const hasActiveBalance = paidActive || freeActive;
+    const isActive = paidActive;
+
+    const remainingSeconds = paidActive && usageUntil
+        ? Math.max(0, (usageUntil - now) / 1000)
+        : 0;
+    const roundedRemainingSeconds = Math.round(remainingSeconds);
+    const freeMB = (freeBytesRemaining / (1024 * 1024)).toFixed(2);
+    const paidMB = paidActive
+        ? (paidBytesRemaining > 0
+            ? (paidBytesRemaining / (1024 * 1024)).toFixed(2)
+            : 'Unlimited')
+        : '0.00';
+
+    return {
+        accountActive,
+        isActive,
+        paidActive,
+        freeActive,
+        hasActiveBalance,
+        remainingSeconds: roundedRemainingSeconds,
+        remainingTime: paidActive ? formatRemaining(remainingSeconds) : 'Hakuna muda uliobaki',
+        freeBytesRemaining,
+        freeMB,
+        paidBytesRemaining,
+        paidDataLimitBytes,
+        paidMB
+    };
+}
+
 // JSON dashboard data. Read-only by design: page loads, refreshes and
 // background polls must never grant connectivity. Fulfillment happens only
 // through the webhook, payment status checks, reconciler or an explicit user
@@ -330,12 +380,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         }
         req.session.hotbando_user = publicSessionUser(freshUsers[0]);
         const user = req.session.hotbando_user;
-        const now = new Date();
-        let usageUntil = user.usage_until ? new Date(user.usage_until) : null;
-        if (usageUntil && isNaN(usageUntil.getTime())) usageUntil = null;
-        const isActive = usageUntil ? now < usageUntil : false;
-        const remainingSeconds = isActive && usageUntil ? Math.max(0, (usageUntil - now) / 1000) : 0;
-        const freeMB = Number(user.free_bytes || 0) / (1024 * 1024);
+        const balance = buildAuthoritativeBalance(user, formatRemainingTime);
 
         const [todayViews] = await db.execute(
             'SELECT COUNT(*) as count FROM ad_views WHERE user_id = ? AND DATE(created_at) = CURDATE()',
@@ -353,13 +398,7 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
         const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
         const balanceFreshness = await readBalanceFreshness(user.id, macAddr);
-        const paidBytesRemaining = Number(user.paid_bytes_remaining || 0);
-        const paidDataLimitBytes = Number(user.paid_data_limit_bytes || 0);
-        const paidMB = isActive
-            ? (paidBytesRemaining > 0
-                ? (paidBytesRemaining / (1024 * 1024)).toFixed(2)
-                : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited'))
-            : '0.00';
+        res.set('Cache-Control', 'no-store, private');
         res.json({
             user: {
                 id: user.id,
@@ -367,9 +406,9 @@ router.get('/dashboard', requireWifi, async (req, res) => {
                 phone_number: user.phone_number,
                 package: user.package,
                 moneyspent: user.moneyspent,
-                free_bytes: user.free_bytes,
-                paid_bytes_remaining: paidBytesRemaining,
-                paid_data_limit_bytes: paidDataLimitBytes,
+                free_bytes: balance.freeBytesRemaining,
+                paid_bytes_remaining: balance.paidBytesRemaining,
+                paid_data_limit_bytes: balance.paidDataLimitBytes,
                 usage_start: user.usage_start,
                 usage_until: user.usage_until,
                 mac_address: macAddr,
@@ -382,13 +421,17 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             mac_address: macAddr,
             last_router_id: routerId,
             clientIP: req.session.clientIP || req.ip,
-            isActive,
-            remainingSeconds: Math.round(remainingSeconds),
-            remainingTime: formatRemainingTime(remainingSeconds),
-            freeMB: freeMB.toFixed(2),
-            paidMB: paidMB,
-            paidBytesRemaining: paidBytesRemaining,
-            paidDataLimitBytes: paidDataLimitBytes,
+            accountActive: balance.accountActive,
+            isActive: balance.isActive,
+            paidActive: balance.paidActive,
+            freeActive: balance.freeActive,
+            hasActiveBalance: balance.hasActiveBalance,
+            remainingSeconds: balance.remainingSeconds,
+            remainingTime: balance.remainingTime,
+            freeMB: balance.freeMB,
+            paidMB: balance.paidMB,
+            paidBytesRemaining: balance.paidBytesRemaining,
+            paidDataLimitBytes: balance.paidDataLimitBytes,
             adsWatchedToday,
             adsRemaining,
             dailyAdLimit,
@@ -409,7 +452,7 @@ router.get('/usage', requireWifi, async (req, res) => {
     }
     try {
         const [users] = await db.execute(
-            'SELECT free_bytes, paid_bytes_remaining, paid_data_limit_bytes, usage_until, moneyspent, package FROM users WHERE id = ?',
+            'SELECT free_bytes, paid_bytes_remaining, paid_data_limit_bytes, usage_until, moneyspent, package, is_active FROM users WHERE id = ?',
             [user.id]
         );
         if (users.length === 0) {
@@ -418,26 +461,21 @@ router.get('/usage', requireWifi, async (req, res) => {
         const fresh = users[0];
         req.session.hotbando_user = { ...req.session.hotbando_user, ...fresh };
         const balanceFreshness = await readBalanceFreshness(user.id, req.session.mac);
-        const now = new Date();
-        let usageUntil = fresh.usage_until ? new Date(fresh.usage_until) : null;
-        if (usageUntil && isNaN(usageUntil.getTime())) usageUntil = null;
-        const isActive = usageUntil ? now < usageUntil : false;
-        const remainingSeconds = isActive && usageUntil ? Math.max(0, (usageUntil - now) / 1000) : 0;
-        const paidBytesRemaining = Number(fresh.paid_bytes_remaining || 0);
-        const paidDataLimitBytes = Number(fresh.paid_data_limit_bytes || 0);
+        const balance = buildAuthoritativeBalance(fresh, formatRemainingTime);
+        res.set('Cache-Control', 'no-store, private');
         res.json({
-            freeMB: (Number(fresh.free_bytes || 0) / (1024 * 1024)).toFixed(2),
-            free_bytes: fresh.free_bytes || 0,
-            paidMB: isActive
-                ? (paidBytesRemaining > 0
-                    ? (paidBytesRemaining / (1024 * 1024)).toFixed(2)
-                    : (paidDataLimitBytes > 0 ? (paidDataLimitBytes / (1024 * 1024)).toFixed(2) : 'Unlimited'))
-                : '0.00',
-            paidBytesRemaining: paidBytesRemaining,
-            paidDataLimitBytes: paidDataLimitBytes,
-            isActive,
-            remainingSeconds: Math.round(remainingSeconds),
-            remainingTime: formatRemainingTime(remainingSeconds),
+            freeMB: balance.freeMB,
+            free_bytes: balance.freeBytesRemaining,
+            paidMB: balance.paidMB,
+            paidBytesRemaining: balance.paidBytesRemaining,
+            paidDataLimitBytes: balance.paidDataLimitBytes,
+            accountActive: balance.accountActive,
+            isActive: balance.isActive,
+            paidActive: balance.paidActive,
+            freeActive: balance.freeActive,
+            hasActiveBalance: balance.hasActiveBalance,
+            remainingSeconds: balance.remainingSeconds,
+            remainingTime: balance.remainingTime,
             package: fresh.package,
             moneyspent: fresh.moneyspent,
             ...balanceFreshness

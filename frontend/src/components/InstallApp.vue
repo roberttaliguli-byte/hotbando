@@ -16,11 +16,11 @@
 
       <div v-else class="text-xs text-white/60 mt-3 leading-relaxed space-y-2">
         <div v-if="isEmbeddedWebView && isAndroid" class="p-3 rounded-xl bg-black/30 border border-[#1e1e2a] text-white/75 space-y-2 text-left">
-          <p class="font-semibold text-white">Fungua kwenye Chrome kusakinisha App:</p>
-          <p>Dirisha hili la WiFi haliwezi kusakinisha shortcut moja kwa moja. Fungua Dashboard katika <b class="text-white">Chrome</b> ukiwa na data, kisha ubonyeze <b class="text-white">Install app</b> / <b class="text-white">Add to Home screen</b>:</p>
+          <p class="font-semibold text-white">Fungua ukurasa kamili wa HotBando:</p>
+          <p>Gusa hapa chini kufungua Dashboard yako moja kwa moja kwenye simu yako uweke njia ya mkato:</p>
           <div class="flex flex-wrap gap-2 pt-1">
             <a :href="chromeIntentUrl" class="ig-btn ig-btn-primary text-xs px-3 py-2 inline-flex items-center gap-1.5">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> Fungua kwa Chrome
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Fungua Ukurasa Kamili
             </a>
             <button type="button" @click="copyDashboardUrl" class="ig-btn ig-btn-outline text-xs px-3 py-2 inline-flex items-center gap-1.5">
               <i class="fa-solid fa-copy"></i> {{ copied ? 'Imenakiliwa!' : 'Nakili Link' }}

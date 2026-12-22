@@ -18,16 +18,16 @@
 
       <nav class="ig-nav">
         <router-link to="/hotspot/dashboard" class="ig-nav-item" :class="{ active: route.name === 'hotspot-dashboard' }">
-          <i class="fa-solid fa-house"></i><span>Home</span>
+          <i class="fa-solid fa-house"></i><span>Nyumbani</span>
         </router-link>
         <router-link to="/hotspot/subscribe" class="ig-nav-item" :class="{ active: route.name === 'hotspot-subscribe' }">
-          <i class="fa-solid fa-store"></i><span>Package</span>
+          <i class="fa-solid fa-store"></i><span>Vifurushi</span>
         </router-link>
         <router-link to="/hotspot/ads" class="ig-nav-item" :class="{ active: route.name === 'hotspot-ads' }">
-          <i class="fa-solid fa-circle-play"></i><span>Ads</span>
+          <i class="fa-solid fa-circle-play"></i><span>Matangazo</span>
         </router-link>
         <button class="ig-nav-item" :disabled="logoutBusy" @click="logout">
-          <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i><span>{{ logoutBusy ? 'Subiri...' : 'Logout' }}</span>
+          <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i><span>{{ logoutBusy ? 'Subiri...' : 'Toka' }}</span>
         </button>
       </nav>
       <div

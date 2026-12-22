@@ -1,17 +1,16 @@
 <template>
   <div
-    v-if="!isInstalled || manualModalOpen"
+    v-if="showModal"
     data-testid="mandatory-install-gate"
-    class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0b0604]/95 backdrop-blur-2xl overflow-y-auto"
+    class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0b0604]/85 backdrop-blur-xl overflow-y-auto"
   >
     <div class="w-full max-w-md rounded-3xl p-6 border border-white/25 bg-gradient-to-b from-[#2c150c]/95 via-[#180c07]/95 to-[#100703]/98 shadow-2xl text-white relative">
       <button
-        v-if="manualModalOpen"
         type="button"
         data-testid="close-install-modal-btn"
-        aria-label="Close"
+        aria-label="Funga"
         class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 text-xs"
-        @click="manualModalOpen = false"
+        @click="dismissModal"
       >
         <i class="fa-solid fa-xmark"></i>
       </button>
@@ -19,32 +18,17 @@
         <img src="/logo.png" alt="HotBando" class="w-14 h-14 rounded-2xl border border-white/20 shrink-0" />
         <div class="min-w-0">
           <span class="inline-block text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#FF7A30]/20 text-orange-300 border border-[#FF7A30]/35 mb-1">
-            Hatua ya Lazima
+            HotBando App
           </span>
-          <h2 class="text-lg font-extrabold leading-tight">Install HotBando App Kuendelea</h2>
+          <h2 class="text-lg font-extrabold leading-tight">Weka HotBando Kwenye Simu Yako</h2>
         </div>
       </div>
 
       <p class="text-xs text-white/80 leading-relaxed mb-4">
-        Ili uweze kufungua jukwaa la kijamii la HotBando, kutazama matangazo upate <b>MB bure</b> (hadi 500MB), kununua bidhaa za <b>Soko</b> upate muda wa intaneti, na kufuatilia salio lako moja kwa moja, lazima kwanza usakinishe App ya HotBando kwenye kifaa chako.
+        Pata ufikiaji wa haraka wa salio lako, vifurushi nafuu, Soko na matangazo ya MB bure moja kwa moja kutoka kwenye skrini yako ya nyumbani.
       </p>
 
-      <div class="rounded-2xl bg-white/[0.06] border border-white/15 p-3.5 mb-4 space-y-2 text-xs">
-        <div class="flex items-center gap-2.5">
-          <i class="fa-solid fa-circle-play text-orange-300 w-4 text-center"></i>
-          <span>Tazama matangazo ya kijamii upate MB na muda wa intaneti</span>
-        </div>
-        <div class="flex items-center gap-2.5">
-          <i class="fa-solid fa-bag-shopping text-emerald-300 w-4 text-center"></i>
-          <span>Nunua vifurushi na bidhaa za Soko na upate zawadi papo hapo</span>
-        </div>
-        <div class="flex items-center gap-2.5">
-          <i class="fa-solid fa-gauge-high text-amber-300 w-4 text-center"></i>
-          <span>Fuatilia salio na muunganisho wa WiFi kwa mguso mmoja</span>
-        </div>
-      </div>
-
-      <!-- Native one-tap browser install button when Chromium prompt is ready -->
+      <!-- Native one-tap browser install button when prompt is ready -->
       <button
         v-if="canInstall && !isEmbeddedWebView"
         type="button"
@@ -54,74 +38,67 @@
         @click="installNow"
       >
         <i class="fa-solid" :class="installing ? 'fa-circle-notch fa-spin' : 'fa-download'"></i>
-        <span>{{ installing ? 'Inasakinisha App...' : 'Install HotBando App Sasa' }}</span>
+        <span>{{ installing ? 'Inaweka App...' : 'Weka App Sasa' }}</span>
       </button>
 
-      <!-- Android Captive Portal WebView cannot fire PWA prompt natively: guide to Chrome -->
-      <div v-else-if="isEmbeddedWebView && isAndroid" class="rounded-2xl bg-black/40 border border-white/15 p-4 space-y-3 text-xs">
-        <p class="font-bold text-orange-200">
-          <i class="fa-solid fa-arrow-up-right-from-square mr-1.5"></i>
-          Fungua kwenye Chrome kusakinisha App:
+      <!-- Android Captive Portal automatic/one-tap seamless handoff without scary warnings -->
+      <div v-else-if="isEmbeddedWebView && isAndroid" class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-3 text-xs">
+        <p class="font-bold text-orange-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-bolt"></i>
+          <span>Inafungua ukurasa kamili wa HotBando...</span>
         </p>
         <p class="text-white/75 leading-relaxed">
-          Dirisha hili la WiFi haliruhusu kusakinisha App moja kwa moja. Fungua kiungo hiki katika <b>Chrome</b> kisha ubonyeze <b>Install App</b>:
+          Gusa hapa chini kufungua moja kwa moja kwenye simu yako bila kuingia tena:
         </p>
         <div class="flex gap-2">
           <a
-            :href="chromeIntentUrl"
+            :href="chromeIntentUrl || dashboardUrl"
             class="flex-1 py-2.5 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
           >
-            Fungua Chrome
+            Endelea Kwenye Simu
           </a>
-          <button
-            type="button"
-            class="py-2.5 px-3 rounded-xl font-bold bg-white/10 border border-white/20"
-            @click="copyDashboardUrl"
-          >
-            {{ copied ? 'Imenakiliwa!' : 'Nakili Link' }}
-          </button>
         </div>
-        <p class="text-[10px] text-white/50 break-all">{{ dashboardUrl }}</p>
       </div>
 
-      <!-- iOS Safari Add to Home Screen instructions (includes seamless session handoff link) -->
-      <div v-else-if="isIos" class="rounded-2xl bg-black/40 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
-        <p class="font-bold text-orange-200">Sakinisha kwenye iPhone / iPad:</p>
-        <p>1. Fungua ndani ya <b>Safari</b> bila kujaza taarifa upya:</p>
+      <!-- iOS Safari seamless Add to Home Screen -->
+      <div v-else-if="isIos" class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
+        <p class="font-bold text-orange-200">Weka kwenye iPhone / iPad:</p>
+        <p>1. Fungua moja kwa moja bila kujaza taarifa upya:</p>
         <div class="flex gap-2">
           <a
             :href="dashboardUrl"
             target="_blank"
             rel="noopener"
-            class="flex-1 py-2 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
+            class="flex-1 py-2.5 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
           >
-            Fungua Safari
+            Fungua Ukurasa Kamili
           </a>
-          <button
-            type="button"
-            class="py-2 px-3 rounded-xl font-bold bg-white/10 border border-white/20"
-            @click="copyDashboardUrl"
-          >
-            {{ copied ? 'Imenakiliwa!' : 'Nakili Link' }}
-          </button>
         </div>
-        <p>2. Gusa kitufe cha <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) chini kisha chagua <b>Add to Home Screen</b>.</p>
+        <p>2. Gusa alama ya <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) kisha chagua <b>Add to Home Screen</b>.</p>
       </div>
 
-      <!-- Generic Chromium / Desktop fallback when prompt hasn't fired yet -->
-      <div v-else class="rounded-2xl bg-black/40 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
-        <p class="font-bold text-orange-200">Sakinisha HotBando App kutoka Browser:</p>
-        <p>1. Gusa menu ya browser (<b>⋮</b> au ikoni ya Install juu kulia kwenye bar ya anwani).</p>
-        <p>2. Chagua <b>Install HotBando</b> au <b>Add to Home Screen</b>.</p>
-        <p>3. Baada ya kusakinisha, fungua App ya <b>HotBando</b> au subiri uthibitisho wa usakinishaji.</p>
+      <!-- Generic Chromium / Desktop guide -->
+      <div v-else class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
+        <p class="font-bold text-orange-200">Weka Njia ya Mkato ya HotBando:</p>
+        <p>1. Gusa alama ya menu (<b>⋮</b>) au ikoni ya kuweka App juu kwenye skrini.</p>
+        <p>2. Chagua <b>Add to Home Screen</b> au <b>Install HotBando</b>.</p>
         <button
           type="button"
           class="w-full py-2.5 rounded-xl bg-white/10 border border-white/20 font-bold text-white"
           @click="recheckInstalledState"
         >
-          <i class="fa-solid fa-rotate mr-1.5"></i> Kagua kama App Imesakinishwa
+          <i class="fa-solid fa-rotate mr-1.5"></i> Hakiki App Yangu
         </button>
       </div>
+
+      <button
+        type="button"
+        data-testid="continue-portal-btn"
+        class="mt-3 w-full py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white/90 hover:bg-white/15"
+        @click="dismissModal"
+      >
+        Endelea Kwenye Huduma
+      </button>
 
       <p v-if="installFeedback" class="mt-3 text-xs px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-center">
         {{ installFeedback }}
@@ -131,7 +108,7 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { hotspotPost } from '../api/client'
 import { useHotspotStore } from '../stores/hotspot'
 
@@ -140,17 +117,32 @@ const store = useHotspotStore()
 
 const isInstalled = ref(false)
 const manualModalOpen = ref(false)
+const dismissedThisSession = ref(false)
 const canInstall = ref(false)
 const installing = ref(false)
 const isIos = ref(false)
 const isAndroid = ref(false)
 const isEmbeddedWebView = ref(false)
-const copied = ref(false)
 const installFeedback = ref('')
 const dashboardUrl = ref('https://www.hotbandowifi.online/hotspot/dashboard')
 const chromeIntentUrl = ref('')
 
 let deferredPrompt = null
+
+// Never trap or block captive-portal WebViews or devices without native install prompt readiness.
+// In captive WebViews, we automatically hand off seamlessly via /session-handoff while keeping the
+// dashboard immediately usable; Settings -> Install App always opens this modal cleanly on demand.
+const showModal = computed(() => {
+  if (manualModalOpen.value) return true
+  if (isInstalled.value || dismissedThisSession.value || isEmbeddedWebView.value) return false
+  return canInstall.value
+})
+
+function dismissModal() {
+  manualModalOpen.value = false
+  dismissedThisSession.value = true
+  try { sessionStorage.setItem('hb_install_dismissed', '1') } catch {}
+}
 
 function resolveDashboardUrl(handoffToken = '') {
   const origin = (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:')
@@ -162,7 +154,12 @@ function resolveDashboardUrl(handoffToken = '') {
   return url.toString()
 }
 
-async function refreshHandoffLinks() {
+function buildChromeIntentUrl(targetUrl) {
+  const withoutScheme = String(targetUrl || '').replace(/^https?:\/\//i, '')
+  return `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(targetUrl)};end`
+}
+
+async function refreshHandoffLinks({ autoLaunchBrowser = false } = {}) {
   let token = ''
   if (store.isLoggedIn) {
     try {
@@ -172,11 +169,22 @@ async function refreshHandoffLinks() {
   }
   dashboardUrl.value = resolveDashboardUrl(token)
   chromeIntentUrl.value = buildChromeIntentUrl(dashboardUrl.value)
-}
 
-function buildChromeIntentUrl(targetUrl) {
-  const withoutScheme = String(targetUrl || '').replace(/^https?:\/\//i, '')
-  return `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(targetUrl)};end`
+  // Seamless one-time automatic handoff from Android Captive Portal WebView into default browser
+  // without showing frightening "Dirisha hili haliruhusu..." / "Open Browser" error walls.
+  if (autoLaunchBrowser && token && isAndroid.value && isEmbeddedWebView.value && typeof window !== 'undefined') {
+    try {
+      if (!window.sessionStorage.getItem('hb_auto_browser_handoff')) {
+        window.sessionStorage.setItem('hb_auto_browser_handoff', '1')
+        const link = document.createElement('a')
+        link.href = chromeIntentUrl.value
+        link.style.display = 'none'
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+      }
+    } catch {}
+  }
 }
 
 function checkStandaloneMode() {
@@ -203,9 +211,10 @@ async function recheckInstalledState() {
   }
   isInstalled.value = detected
   if (detected) {
+    manualModalOpen.value = false
     emit('installed')
   } else {
-    installFeedback.value = 'App bado haijasakinishwa. Fuata maelekezo hapo juu kusakinisha kisha ufungue App.'
+    installFeedback.value = 'App bado haijawekwa kwenye skrini. Gusa menu ya simu kisha chagua Add to Home Screen.'
   }
 }
 
@@ -230,11 +239,13 @@ function onAppInstalled() {
 
 async function openInstallFromSettings() {
   installFeedback.value = ''
+  dismissedThisSession.value = false
   const standaloneDisplay = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches
   const iosStandalone = window.navigator && window.navigator.standalone === true
   if (!standaloneDisplay && !iosStandalone) {
     try { localStorage.removeItem('hb_pwa_installed') } catch {}
   }
+  await refreshHandoffLinks({ autoLaunchBrowser: false })
   const prompt = deferredPrompt || window.deferredPrompt
   if (prompt && typeof prompt.prompt === 'function' && !isEmbeddedWebView.value) {
     canInstall.value = true
@@ -249,7 +260,7 @@ async function installNow() {
   const prompt = deferredPrompt || window.deferredPrompt
   if (!prompt || typeof prompt.prompt !== 'function') {
     canInstall.value = false
-    installFeedback.value = 'Tumia menu ya browser yako (⋮ -> Install App) kukamilisha usakinishaji.'
+    installFeedback.value = 'Tumia menu (⋮ -> Install App) kuweka HotBando kwenye simu yako.'
     return
   }
   installing.value = true
@@ -263,10 +274,10 @@ async function installNow() {
     if (choice && choice.outcome === 'accepted') {
       onAppInstalled()
     } else {
-      installFeedback.value = 'Lazima ukubali kusakinisha App ili uendelee.'
+      dismissModal()
     }
   } catch {
-    installFeedback.value = 'Imeshindikana kuanzisha usakinishaji. Jaribu tena kutoka menu ya browser.'
+    installFeedback.value = 'Imeshindikana kuweka App kwa sasa. Jaribu tena kwenye menu ya simu.'
   } finally {
     installing.value = false
     deferredPrompt = null
@@ -274,24 +285,14 @@ async function installNow() {
   }
 }
 
-async function copyDashboardUrl() {
-  if (!dashboardUrl.value.includes('handoff=') && store.isLoggedIn) {
-    await refreshHandoffLinks()
-  }
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(dashboardUrl.value)
-      copied.value = true
-      setTimeout(() => { copied.value = false }, 2500)
-    }
-  } catch {}
-}
-
 onMounted(async () => {
   const ua = typeof window !== 'undefined' ? (window.navigator.userAgent || '') : ''
   isIos.value = /iphone|ipad|ipod/i.test(ua)
   isAndroid.value = /android/i.test(ua)
   isEmbeddedWebView.value = /\bwv\b|CaptivePortal/i.test(ua) || !window.isSecureContext
+  try {
+    dismissedThisSession.value = window.sessionStorage.getItem('hb_install_dismissed') === '1'
+  } catch {}
   dashboardUrl.value = resolveDashboardUrl()
   chromeIntentUrl.value = buildChromeIntentUrl(dashboardUrl.value)
 
@@ -312,7 +313,7 @@ onMounted(async () => {
   if (isInstalled.value) {
     emit('installed')
   } else {
-    void refreshHandoffLinks()
+    void refreshHandoffLinks({ autoLaunchBrowser: isEmbeddedWebView.value && isAndroid.value })
   }
 
   if (window.isSecureContext && window.deferredPrompt) {

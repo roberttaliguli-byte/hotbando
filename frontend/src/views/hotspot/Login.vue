@@ -19,51 +19,51 @@
         </div>
         <h2 class="text-lg font-bold text-white mb-2">Tunahakiki Muunganisho wa WiFi</h2>
         <p class="text-sm text-white/60 mb-6">
-          Router bado inathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena.
+          Mtandao bado unathibitisha kifaa chako. Gusa kitufe hapa chini kujaribu tena.
         </p>
         <button type="button" @click="retryRouterCheck" :disabled="retrying" class="ig-btn ig-btn-primary w-full py-2.5 disabled:opacity-60">
-          {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena / Retry' }}
+          {{ retrying ? 'Inathibitisha...' : 'Jaribu Tena' }}
         </button>
-        <a href="http://10.5.50.1/status" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Fungua Portal (10.5.50.1)</a>
+        <a href="http://10.5.50.1/status" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Fungua Ukurasa wa WiFi</a>
       </template>
       <template v-else>
         <div class="w-16 h-16 rounded-full bg-[#FF7A30]/10 flex items-center justify-center mx-auto mb-4">
           <i class="fas fa-wifi text-2xl text-[#FF7A30]"></i>
         </div>
-        <h2 class="text-lg font-bold text-white mb-2">Connect to HotBando WiFi</h2>
+        <h2 class="text-lg font-bold text-white mb-2">Unganisha kwenye HotBando WiFi</h2>
         <p class="text-sm text-white/60 mb-6">
-          To log in and access free internet, you must be connected to a HotBando WiFi network.
+          Ili kuingia na kupata intaneti ya bure au vifurushi, unganisha kwanza kwenye WiFi ya HotBando.
         </p>
         <div class="bg-[#0a0a0f] rounded-xl p-4 text-left space-y-3">
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">1.</span>
-            <p class="text-sm text-white/70">Go to WiFi settings and connect to <b class="text-white">HotBando WiFi</b></p>
+            <p class="text-sm text-white/70">Nenda kwenye mipangilio ya WiFi kisha chagua <b class="text-white">HotBando WiFi</b></p>
           </div>
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">2.</span>
-            <p class="text-sm text-white/70">Tap the button below or visit <b class="text-white">http://10.5.50.1</b> to load your router portal</p>
+            <p class="text-sm text-white/70">Gusa kitufe hapa chini ili kukamilisha uthibitisho wa kifaa chako</p>
           </div>
           <div class="flex items-start gap-3">
             <span class="text-[#FF7A30] font-bold text-sm">3.</span>
-            <p class="text-sm text-white/70">Log in below to monitor usage & connect</p>
+            <p class="text-sm text-white/70">Ingia kwenye akaunti yako kuanza kutumia intaneti</p>
           </div>
         </div>
-        <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Already on WiFi? Open Portal</a>
-        <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Back</router-link>
+        <a :href="store.portalRedirectHint || 'http://10.5.50.1/status'" class="ig-btn ig-btn-primary w-full py-2.5 mt-5 inline-flex items-center justify-center gap-2">Tayari Niko Kwenye WiFi</a>
+        <router-link to="/hotspot" class="ig-btn ig-btn-outline w-full py-2.5 mt-2 inline-block">Rudi Nyuma</router-link>
       </template>
     </div>
 
     <!-- ON WiFi — show login form -->
     <div v-else class="bg-[#111118] rounded-2xl shadow-2xl p-8 w-full max-w-md relative">
       <img src="/logo.png" class="h-12 mx-auto mb-6" alt="HotBando">
-      <h2 class="text-xl font-bold text-white mb-4 text-center">Login</h2>
+      <h2 class="text-xl font-bold text-white mb-4 text-center">Ingia Kwenye Akaunti</h2>
       <form @submit.prevent="handleLogin" class="space-y-4">
         <div><label class="input-label">Namba ya Simu</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
-        <div><label class="input-label">Password</label><input v-model="password" type="password" required class="input" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
+        <div><label class="input-label">Neno la Siri</label><input v-model="password" type="password" required class="input" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? '...' : 'Login' }}</button>
+        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? 'Subiri...' : 'Ingia Sasa' }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">No account? <router-link to="/hotspot/signup" class="text-[#FF7A30] hover:underline">Register</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">Huna akaunti? <router-link to="/hotspot/signup" class="text-[#FF7A30] hover:underline">Jisajili Hapa</router-link></p>
     </div>
   </div>
 </template>
@@ -120,7 +120,7 @@ async function handleLogin() {
     await store.refreshUser()
     router.replace('/hotspot/dashboard')
   } catch (e) {
-    error.value = e.response?.data?.error || 'Invalid phone or password'
+    error.value = e.response?.data?.error || 'Namba ya simu au neno la siri si sahihi.'
   } finally { loading.value = false }
 }
 </script>

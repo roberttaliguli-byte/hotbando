@@ -48,22 +48,68 @@
         </div>
       </div>
 
-      <!-- Slide-Down Search Overlay -->
+      <!-- Floating Likes Heart Layer -->
+      <div class="pointer-events-none fixed inset-0 z-[115] overflow-hidden">
+        <div
+          v-for="h in floatingHearts"
+          :key="h.id"
+          class="floating-heart"
+          :style="{ left: `${h.x}px`, top: `${h.y}px`, color: h.color, '--dx': `${h.dx}px` }"
+        >
+          <i class="fa-solid fa-heart"></i>
+        </div>
+      </div>
+
+      <!-- Slide-Down Search Overlay (matched to reference next_highbrid/index.html) -->
       <div id="searchOverlay" class="search-overlay glass-dark rounded-b-[28px] px-5 pt-10 pb-5" :class="{ open: searchOpen }">
         <div class="flex items-center gap-3">
           <div class="flex-1 flex items-center gap-2.5 bg-white/10 border border-white/20 rounded-2xl px-3.5 py-2.5">
             <i class="fa-solid fa-magnifying-glass text-white/70 text-xs"></i>
             <input
+              ref="searchInputEl"
               v-model="searchQuery"
               type="text"
-              :placeholder="t('Tafuta matangazo au wadhamini...', 'Search recommended ads or sponsors...')"
+              placeholder="Tafuta matangazo au wadhamini..."
               class="bg-transparent w-full text-sm text-white placeholder-white/55 outline-none"
+              @keyup.esc="closeSearch"
             />
+            <button
+              v-if="searchQuery"
+              type="button"
+              aria-label="Futa utafutaji"
+              class="text-white/60 hover:text-white text-xs px-1"
+              @click="searchQuery = ''"
+            >
+              <i class="fa-solid fa-circle-xmark"></i>
+            </button>
           </div>
-          <button type="button" class="tap-scale text-xs font-semibold text-orange-300 px-2 py-2" @click="searchOpen = false">
-            {{ t('Funga', 'Close') }}
+          <button type="button" class="tap-scale text-xs font-semibold text-orange-300 px-2 py-2" @click="closeSearch">
+            Ghairi
           </button>
         </div>
+        <div v-if="searchSuggestions.length" class="flex flex-wrap items-center gap-2 mt-3">
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full text-[11px] font-bold transition"
+            :class="!searchQuery ? 'bg-[#FF7A30] text-white' : 'bg-white/10 text-white/80 hover:bg-white/15'"
+            @click="applySearchChip('')"
+          >
+            Zote ({{ feedAds.length }})
+          </button>
+          <button
+            v-for="tag in searchSuggestions"
+            :key="tag"
+            type="button"
+            class="px-3 py-1 rounded-full text-[11px] font-bold transition"
+            :class="searchQuery.toLowerCase() === tag.toLowerCase() ? 'bg-[#FF7A30] text-white' : 'bg-white/10 text-white/80 hover:bg-white/15'"
+            @click="applySearchChip(tag)"
+          >
+            #{{ tag }}
+          </button>
+        </div>
+        <p v-if="searchQuery" class="text-[11px] text-orange-200/85 mt-2.5 font-semibold">
+          Matangazo {{ filteredFeedAds.length }} yamepatikana
+        </p>
       </div>
 
       <!-- =================== TAB 1: HOME (REAL SOCIAL RECOMMENDED ADS FEED) =================== -->
@@ -73,6 +119,7 @@
             id="balancePill"
             type="button"
             class="tap-scale glass-orange cta-shimmer signal-ring rounded-full px-3 py-1.5 flex items-center gap-1.5"
+            :class="{ bump: pillBumped }"
             @click="switchTab('setting')"
           >
             <i class="fa-solid fa-wifi text-xs text-white relative z-10"></i>
@@ -83,9 +130,10 @@
 
           <button
             type="button"
-            aria-label="Search"
+            aria-label="Tafuta"
+            data-testid="feed-search-btn"
             class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
-            @click="searchOpen = true"
+            @click="openSearch"
           >
             <i class="fa-solid fa-magnifying-glass text-xs relative z-10"></i>
           </button>
@@ -99,7 +147,7 @@
               type="button"
               class="tap-scale text-[14px] text-shadow-sm transition pb-1.5"
               :class="activeSubTab === 'following' ? 'font-bold text-white' : 'font-semibold text-white/75'"
-              @click="activeSubTab = 'following'"
+              @click="switchSubTab('following')"
             >
               Following
             </button>
@@ -108,7 +156,7 @@
               type="button"
               class="tap-scale text-[14px] text-shadow-sm transition pb-1.5"
               :class="activeSubTab === 'foryou' ? 'font-bold text-white' : 'font-semibold text-white/75'"
-              @click="activeSubTab = 'foryou'"
+              @click="switchSubTab('foryou')"
             >
               For You
             </button>
@@ -227,7 +275,7 @@
             style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.28) 0%, #120804 60%, #070302 100%);"
           >
             <!-- Flexible Video / Poster Stage (sits cleanly above bottom caption & controls so nothing steps on each other) -->
-            <div class="feed-media-stage">
+            <div class="feed-media-stage" @click="handleFeedMediaTap(ad, $event)">
               <video
                 v-if="ad.is_video && ad.video_url"
                 :ref="el => setFeedVideoRef(ad.id, el)"
@@ -236,7 +284,8 @@
                 playsinline
                 controls
                 preload="metadata"
-                @play="startFeedAdWatch(ad)"
+                @play="onFeedVideoPlay(ad)"
+                @pause="onFeedVideoPause(ad)"
                 @timeupdate="onFeedVideoProgress(ad)"
                 @ended="onFeedVideoEnded(ad)"
               ></video>
@@ -249,6 +298,13 @@
               />
               <div v-else class="flex flex-col items-center justify-center opacity-25 pointer-events-none">
                 <i class="fa-solid fa-play text-[90px] text-white/60"></i>
+              </div>
+
+              <!-- Tap Play/Pause Ripple Indicator (matched to reference UI) -->
+              <div v-if="playRippleAdId === ad.id" class="play-ripple">
+                <div class="w-16 h-16 rounded-full glass-dark flex items-center justify-center">
+                  <i class="fa-solid text-white text-2xl" :class="playRipplePaused ? 'fa-pause' : 'fa-play ml-0.5'"></i>
+                </div>
               </div>
             </div>
 
@@ -349,9 +405,9 @@
 
             <!-- Right-Side Real DB Likes, Comments & Share Stack (pushed higher so it never crowds bottom content) -->
             <div data-testid="feed-right-actions" class="absolute right-3.5 bottom-[228px] md:bottom-[195px] z-20 flex flex-col items-center gap-4">
-              <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad)">
+              <button type="button" data-testid="feed-like-btn" class="tap-scale flex flex-col items-center gap-1" @click="toggleAdLike(ad, $event)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
-                  <i class="fa-solid fa-heart text-lg transition-colors" :class="ad.liked_by_me ? 'text-[#FF5A36]' : 'text-white'"></i>
+                  <i class="fa-solid fa-heart text-lg transition-all duration-200" :class="ad.liked_by_me ? 'text-[#FF5A36] scale-110' : 'text-white'"></i>
                 </div>
                 <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.likes_count) }}</span>
               </button>
@@ -363,11 +419,11 @@
                 <span class="text-[11px] font-bold text-white text-shadow-sm">{{ formatShort(ad.comments_count) }}</span>
               </button>
 
-              <button type="button" class="tap-scale flex flex-col items-center gap-1" @click="shareAd(ad)">
+              <button type="button" data-testid="feed-share-btn" class="tap-scale flex flex-col items-center gap-1" @click="shareAd(ad)">
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-share text-lg text-white"></i>
                 </div>
-                <span class="text-[11px] font-bold text-white text-shadow-sm">Share</span>
+                <span class="text-[11px] font-bold text-white text-shadow-sm">{{ Number(ad.shares_count || 0) > 0 ? formatShort(ad.shares_count) : 'Shiriki' }}</span>
               </button>
             </div>
           </section>
@@ -636,34 +692,36 @@
             <!-- Balance Card with live countdown & RADIUS freshness -->
             <div class="balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
               <div class="flex items-center justify-between">
-                <p class="text-white/80 text-xs font-medium">{{ t('Muda Uliobaki', 'Time Remaining') }}</p>
-                <i class="fa-solid fa-wifi text-white/80"></i>
+                <p class="text-white/85 text-xs font-medium">Muda Uliobaki</p>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20">
+                  {{ hasActiveBalance ? 'Inatumika' : 'Salio limekwisha' }}
+                </span>
               </div>
               <p class="text-3xl font-bold mt-1" id="remainingTime">{{ remainingTime }}</p>
               <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
                 <div>
-                  <p class="text-white/70 text-xs">Free Data (Ads)</p>
+                  <p class="text-white/75 text-xs">Free Data (Ads)</p>
                   <p class="font-bold" id="freeMB">{{ freeMB }} MB</p>
                 </div>
                 <div class="text-center">
-                  <p class="text-white/70 text-xs">Paid Data</p>
-                  <p class="font-bold" id="paidMB">{{ paidMB }} MB</p>
+                  <p class="text-white/75 text-xs">Paid Data</p>
+                  <p class="font-bold" id="paidMB">{{ paidMB === 'Unlimited' ? 'Bila Kikomo' : `${paidMB} MB` }}</p>
                 </div>
                 <div class="text-right">
-                  <p class="text-white/70 text-xs">Ads Left</p>
+                  <p class="text-white/75 text-xs">Ads Left</p>
                   <p class="font-bold" id="adsRemaining">{{ adsRemaining }}</p>
                 </div>
               </div>
               <p class="mt-3 pt-2.5 border-t border-white/15 text-[11px] text-white/85 flex items-center justify-between gap-2">
                 <span>{{ balanceNote }}</span>
-                <button type="button" class="underline font-bold shrink-0" @click="loadData({ background: false })">Refresh</button>
+                <button type="button" class="underline font-bold shrink-0" @click="loadData({ background: false })">Sasisha</button>
               </p>
             </div>
 
             <div class="glass-card rounded-3xl p-4 space-y-4">
               <div class="flex items-center justify-between">
                 <div>
-                  <p class="text-sm font-bold">Notifications</p>
+                  <p class="text-sm font-bold">Taarifa Muhimu</p>
                   <p class="text-xs text-white/60">{{ notifications.length }} ujumbe wa hivi karibuni</p>
                 </div>
                 <button type="button" class="tap-scale px-3 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-bold" @click="toggleNotificationsDrawer">
@@ -673,7 +731,7 @@
 
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Language</p>
+                  <p class="text-sm font-bold">Lugha</p>
                   <p class="text-xs text-white/60">Kiswahili / English</p>
                 </div>
                 <button type="button" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold" @click="toggleLanguage">
@@ -683,8 +741,8 @@
 
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Glass Accent</p>
-                  <p class="text-xs text-white/60">Dark / Warm Light Glass</p>
+                  <p class="text-sm font-bold">Mwonekano</p>
+                  <p class="text-xs text-white/60">Giza / Mwanga Mwororo</p>
                 </div>
                 <div class="switch-track" :class="{ on: glassLight }" @click="glassLight = !glassLight">
                   <div class="switch-thumb"></div>
@@ -741,30 +799,61 @@
       <!-- =================== BACKDROP =================== -->
       <div id="backdrop" class="sheet-backdrop" :class="{ open: anySheetOpen, 'comments-backdrop': activeSheet === 'comments' }" @click="closeAllSheets"></div>
 
-      <!-- =================== REAL DB COMMENTS SHEET =================== -->
-      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
+      <!-- =================== REAL DB COMMENTS SHEET (matched to next_highbrid/index.html) =================== -->
+      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[74%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
         <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-extrabold">Maoni ({{ activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
-          <button type="button" class="tap-scale text-white/60 hover:text-white text-sm font-bold px-2" @click="closeAllSheets">✕</button>
+          <h3 class="text-sm font-extrabold">Maoni ({{ activeCommentAd?.comments_count ?? activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
+          <button type="button" class="tap-scale w-8 h-8 rounded-full bg-white/10 text-white/80 hover:text-white text-sm font-bold flex items-center justify-center" @click="closeAllSheets">✕</button>
         </div>
-        <div class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1">
+        <div ref="commentsListEl" class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1">
           <div v-if="commentsLoading" class="text-center py-6 text-xs text-white/60">Inapakia maoni...</div>
-          <div v-else-if="!activeAdComments.length" class="text-center py-6 text-xs text-white/60">Kuwa wa kwanza kutoa maoni kuhusu tangazo hili.</div>
-          <div v-for="c in activeAdComments" :key="c.id" class="bg-white/5 border border-white/10 rounded-2xl p-3">
-            <p class="text-xs font-bold text-orange-300">@{{ c.author }}</p>
-            <p class="text-xs text-white/90 mt-1">{{ c.text }}</p>
+          <div v-else-if="!activeAdComments.length" class="text-center py-8 text-xs text-white/60">Bado hakuna maoni. Kuwa wa kwanza kuchangia!</div>
+          <div v-for="c in activeAdComments" :key="c.id" class="flex gap-3 items-start bg-white/5 border border-white/10 rounded-2xl p-3">
+            <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
+              {{ String(c.author || 'MT').slice(0, 2).toUpperCase() }}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <p class="text-xs font-bold text-orange-300 truncate">@{{ c.author }}</p>
+                <span class="text-[10px] text-white/45">{{ formatCommentTime(c.created_at) }}</span>
+              </div>
+              <p class="text-xs text-white/90 mt-1 break-words">{{ c.text }}</p>
+              <button
+                type="button"
+                class="mt-1.5 text-[10px] font-semibold text-white/55 hover:text-orange-300"
+                @click="replyToAdComment(c)"
+              >
+                Jibu
+              </button>
+            </div>
+            <button
+              type="button"
+              class="tap-scale flex flex-col items-center gap-0.5 text-white/60 pt-0.5 shrink-0"
+              @click="toggleCommentLocalLike(c)"
+            >
+              <i class="fa-solid fa-heart text-xs transition" :class="commentLikesMap[c.id] ? 'text-[#FF5A36] scale-110' : 'text-white/50'"></i>
+              <span class="text-[10px] font-bold">{{ commentLikesMap[c.id] ? 1 : 0 }}</span>
+            </button>
           </div>
         </div>
+        <div v-if="replyTargetAuthor" class="flex items-center justify-between text-[11px] text-orange-200 bg-white/5 px-3 py-1.5 rounded-xl mb-2">
+          <span>Unamjibu <b>@{{ replyTargetAuthor }}</b></span>
+          <button type="button" class="text-white/60 hover:text-white" @click="replyTargetAuthor = ''">Futa</button>
+        </div>
         <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+          <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
+            {{ userInitials }}
+          </div>
           <input
+            ref="commentInputEl"
             v-model="newCommentText"
             type="text"
             placeholder="Andika maoni yako..."
             class="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-3.5 py-2.5 text-xs text-white placeholder-white/50 outline-none"
             @keyup.enter="postAdComment"
           />
-          <button type="button" :disabled="commentBusy" class="tap-scale glass-orange px-3.5 py-2.5 rounded-full text-xs font-extrabold" @click="postAdComment">
+          <button type="button" data-testid="comment-submit-btn" :disabled="commentBusy" class="tap-scale glass-orange px-4 py-2.5 rounded-full text-xs font-extrabold disabled:opacity-50" @click="postAdComment">
             {{ commentBusy ? '...' : 'Tuma' }}
           </button>
         </div>
@@ -1164,7 +1253,7 @@
       <div id="notifSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'notifications' }">
         <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-extrabold">Notifications</h3>
+          <h3 class="text-sm font-extrabold">Taarifa Muhimu</h3>
           <button type="button" class="text-white/60 text-sm font-bold px-2" @click="closeAllSheets">✕</button>
         </div>
         <div class="flex-1 overflow-y-auto no-scrollbar space-y-2.5">
@@ -1198,7 +1287,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
 import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
@@ -1213,14 +1302,17 @@ const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref(null)
 const user = ref(null)
-const remainingTime = ref('—')
+const remainingTime = ref('Hakuna muda uliobaki')
 const remainingSeconds = ref(0)
-const freeMB = ref(0)
+const paidActive = ref(false)
+const hasActiveBalance = ref(false)
+const freeMB = ref('0.00')
 const paidMB = ref('0.00')
 const adsRemaining = ref(0)
 const balanceSource = ref('account_balance')
 const balanceSyncedAt = ref(null)
 const balanceFreshness = ref('unverified')
+const pillBumped = ref(false)
 
 // Router connection state
 const connected = ref(false)
@@ -1240,6 +1332,12 @@ const activeAdComments = ref([])
 const commentsLoading = ref(false)
 const commentBusy = ref(false)
 const newCommentText = ref('')
+const replyTargetAuthor = ref('')
+const commentLikesMap = ref({})
+const commentInputEl = ref(null)
+const commentsListEl = ref(null)
+const floatingHearts = ref([])
+const searchInputEl = ref(null)
 const ctaBusyId = ref(null)
 const feedClaimBusyId = ref(null)
 const feedWatchStarted = ref({})
@@ -1248,6 +1346,12 @@ const expandedDescAds = ref({})
 const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
+const playRippleAdId = ref(null)
+const playRipplePaused = ref(false)
+let lastTapTime = 0
+let lastTapAdId = null
+let singleTapTimer = null
+let rippleTimer = null
 
 // Restored Ads Gallery / Player state (real DB endpoints)
 const galleryView = ref('grid')
@@ -1316,26 +1420,35 @@ const confettiCanvas = ref(null)
 
 let loadPromise = null
 let pollTimer = null
+let liveUsageSyncTimer = null
 let countdownTimer = null
 let toastTimer = null
+let bumpTimer = null
+let heartSeq = 0
 
 const navTabs = [
-  { key: 'home', label: 'Home', icon: 'fa-solid fa-house' },
-  { key: 'packages', label: 'Packages', icon: 'fa-solid fa-gift' },
+  { key: 'home', label: 'Nyumbani', icon: 'fa-solid fa-house' },
+  { key: 'packages', label: 'Vifurushi', icon: 'fa-solid fa-gift' },
   { key: 'soko', label: 'Soko', icon: 'fa-solid fa-bag-shopping' },
-  { key: 'setting', label: 'Setting', icon: 'fa-solid fa-gear' }
+  { key: 'setting', label: 'Akaunti', icon: 'fa-solid fa-gear' }
 ]
 
 const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
 const anySheetOpen = computed(() => ['comments', 'buy', 'cart', 'notifications'].includes(activeSheet.value))
 
 const balancePillLabel = computed(() => {
-  if (paidMB.value && paidMB.value !== '0.00' && remainingSeconds.value > 0) {
-    return paidMB.value === 'Unlimited' ? 'Unlimited' : `${paidMB.value} MB`
+  if (paidActive.value) {
+    if (paidMB.value === 'Unlimited' && remainingSeconds.value > 0) {
+      return remainingTime.value
+    }
+    const paidNum = Number(paidMB.value || 0)
+    if (paidNum > 0 && remainingSeconds.value > 0) {
+      return `${paidNum.toFixed(0)} MB`
+    }
   }
   const free = Number(freeMB.value || 0)
   if (free > 0) return `${free.toFixed(0)} MB`
-  return remainingSeconds.value > 0 ? remainingTime.value : '0 MB'
+  return '0 MB'
 })
 
 const balanceNote = computed(() => {
@@ -1373,9 +1486,23 @@ const navIndicatorStyle = computed(() => {
   }
 })
 
+const searchSuggestions = computed(() => {
+  const seen = new Set()
+  const list = []
+  for (const ad of feedAds.value) {
+    const sponsor = String(ad.sponsor_name || '').trim()
+    if (sponsor && !seen.has(sponsor.toLowerCase())) {
+      seen.add(sponsor.toLowerCase())
+      list.push(sponsor)
+    }
+    if (list.length >= 4) break
+  }
+  return list
+})
+
 const filteredFeedAds = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  const base = feedAds.value.filter(ad => !q || `${ad.title} ${ad.description} ${ad.sponsor_name}`.toLowerCase().includes(q))
+  const base = feedAds.value.filter(ad => !q || `${ad.title || ''} ${ad.description || ''} ${ad.sponsor_name || ''} ${ad.cta_label || ''}`.toLowerCase().includes(q))
   if (activeSubTab.value === 'following') {
     return [...base].sort((a, b) => Number(b.likes_count || 0) - Number(a.likes_count || 0))
   }
@@ -1511,15 +1638,53 @@ function toggleLanguage() {
   showToast(lang.value === 'sw' ? 'Lugha: Kiswahili' : 'Language: English')
 }
 
+function bumpBalancePill() {
+  pillBumped.value = true
+  if (bumpTimer) clearTimeout(bumpTimer)
+  bumpTimer = setTimeout(() => { pillBumped.value = false }, 550)
+}
+
+function openSearch() {
+  searchOpen.value = true
+  void nextTick(() => {
+    try { searchInputEl.value?.focus() } catch {}
+  })
+}
+
+function closeSearch() {
+  searchOpen.value = false
+  if (searchQuery.value) searchQuery.value = ''
+}
+
+function applySearchChip(tag) {
+  searchQuery.value = tag
+  if (!tag) showToast('Inaonyesha matangazo yote')
+  else showToast(`Utafutaji: #${tag}`)
+}
+
+function switchSubTab(sub) {
+  activeSubTab.value = sub
+  const scroller = document.querySelector('#tab-home .feed-scroller')
+  if (scroller && typeof scroller.scrollTo === 'function') {
+    scroller.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  showToast(sub === 'following' ? 'Matangazo Yanayopendwa Zaidi' : 'Matangazo Kwa Ajili Yako')
+}
+
 function switchTab(tab) {
   activeTab.value = tab
   if (tab === 'packages' && !packages.value.length) void loadPackages()
   if (tab === 'soko') void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
-  if (tab === 'home') void loadSocialFeed()
+  if (tab === 'home') {
+    if (!feedAds.value.length) void loadSocialFeed()
+    else void loadSocialFeed({ silent: true })
+  }
+  if (tab === 'setting') void loadData({ background: true })
 }
 
 function closeAllSheets() {
   activeSheet.value = ''
+  replyTargetAuthor.value = ''
   if (galleryTimer) {
     clearInterval(galleryTimer)
     galleryTimer = null
@@ -1565,15 +1730,15 @@ function truncatedDesc(text) {
   return clean.slice(0, FEED_DESC_LIMIT).trimEnd()
 }
 
-async function loadSocialFeed() {
-  feedLoading.value = true
+async function loadSocialFeed({ silent = false } = {}) {
+  if (!silent && !feedAds.value.length) feedLoading.value = true
   try {
     const res = await hotspotGet('/social-feed', { timeout: 6000 })
     feedAds.value = Array.isArray(res?.recommendedAds) ? res.recommendedAds : []
     recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
     cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
   } catch {
-    feedAds.value = []
+    if (!silent || !feedAds.value.length) feedAds.value = []
   } finally {
     feedLoading.value = false
   }
@@ -1597,6 +1762,54 @@ async function startFeedAdWatch(ad) {
     }, 1000)
     feedWatchIntervals.set(ad.id, timer)
   }
+}
+
+function triggerPlayRipple(adId, paused) {
+  playRippleAdId.value = adId
+  playRipplePaused.value = paused
+  if (rippleTimer) clearTimeout(rippleTimer)
+  rippleTimer = setTimeout(() => { playRippleAdId.value = null }, 650)
+}
+
+function handleFeedMediaTap(ad, evt) {
+  if (!ad) return
+  const now = Date.now()
+  if (lastTapAdId === ad.id && now - lastTapTime < 280) {
+    lastTapTime = 0
+    if (singleTapTimer) {
+      clearTimeout(singleTapTimer)
+      singleTapTimer = null
+    }
+    if (!ad.liked_by_me) {
+      void toggleAdLike(ad, evt)
+    } else {
+      spawnFloatingHearts(evt, 5)
+    }
+    return
+  }
+  lastTapTime = now
+  lastTapAdId = ad.id
+  if (ad.is_video && ad.video_url) {
+    singleTapTimer = setTimeout(() => {
+      const el = feedVideoEls.get(ad.id)
+      if (!el) return
+      if (el.paused) {
+        void el.play().catch(() => {})
+        triggerPlayRipple(ad.id, false)
+      } else {
+        el.pause()
+        triggerPlayRipple(ad.id, true)
+      }
+    }, 240)
+  }
+}
+
+function onFeedVideoPlay(ad) {
+  void startFeedAdWatch(ad)
+}
+
+function onFeedVideoPause(ad) {
+  if (ad?.id) triggerPlayRipple(ad.id, true)
 }
 
 function onFeedVideoProgress(ad) {
@@ -1626,8 +1839,9 @@ async function claimFeedWatchReward(ad) {
     })
     if (r?.success) {
       fireConfetti()
+      bumpBalancePill()
       showToast(r.message || `Umepata +${r.addedMB}MB!`)
-      await Promise.allSettled([loadData({ background: true }), loadSocialFeed(), refreshConnectionStatus({ background: true })])
+      await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
       return true
     }
     showToast(r?.message || 'Endelea kutazama tangazo kidogo.')
@@ -1676,7 +1890,8 @@ async function handleAdCta(ad) {
     if (res?.success) {
       if (res.grantedMB > 0 || res.grantedMinutes > 0) {
         fireConfetti()
-        await Promise.allSettled([loadData({ background: true }), loadSocialFeed(), refreshConnectionStatus({ background: true })])
+        bumpBalancePill()
+        await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
       }
       showToast(res.message || 'Hatua imekamilika!')
       openExternalTarget(ad.cta_type, ad.cta_target)
@@ -1800,7 +2015,62 @@ async function claimGalleryReward() {
   }
 }
 
-async function toggleAdLike(ad) {
+function spawnFloatingHearts(evt, count = 4) {
+  const cx = evt?.clientX || (typeof window !== 'undefined' ? window.innerWidth - 52 : 240)
+  const cy = evt?.clientY || (typeof window !== 'undefined' ? window.innerHeight * 0.55 : 320)
+  const colors = ['#FF5A36', '#FF7A30', '#FFB385', '#ff3b5c']
+  const batch = []
+  for (let i = 0; i < count; i++) {
+    heartSeq += 1
+    batch.push({
+      id: heartSeq,
+      x: cx + (Math.random() - 0.5) * 34,
+      y: cy + (Math.random() - 0.5) * 18,
+      dx: Math.round((Math.random() - 0.5) * 56),
+      color: colors[i % colors.length]
+    })
+  }
+  floatingHearts.value = [...floatingHearts.value, ...batch]
+  setTimeout(() => {
+    const ids = new Set(batch.map(b => b.id))
+    floatingHearts.value = floatingHearts.value.filter(h => !ids.has(h.id))
+  }, 900)
+}
+
+function formatCommentTime(iso) {
+  if (!iso) return 'Hivi punde'
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  if (Number.isNaN(diffMin) || diffMin < 1) return 'Hivi punde'
+  if (diffMin < 60) return `Dak ${diffMin}`
+  const diffH = Math.floor(diffMin / 60)
+  if (diffH < 24) return `Saa ${diffH}`
+  return `Siku ${Math.floor(diffH / 24)}`
+}
+
+function replyToAdComment(c) {
+  if (!c?.author) return
+  replyTargetAuthor.value = c.author
+  if (!newCommentText.value.startsWith(`@${c.author}`)) {
+    newCommentText.value = `@${c.author} `
+  }
+  void nextTick(() => {
+    try { commentInputEl.value?.focus() } catch {}
+  })
+}
+
+function toggleCommentLocalLike(c) {
+  commentLikesMap.value = {
+    ...commentLikesMap.value,
+    [c.id]: !commentLikesMap.value[c.id]
+  }
+}
+
+async function toggleAdLike(ad, evt) {
+  const prevLiked = !!ad.liked_by_me
+  const prevCount = Number(ad.likes_count || 0)
+  ad.liked_by_me = !prevLiked
+  ad.likes_count = Math.max(0, prevCount + (ad.liked_by_me ? 1 : -1))
+  if (ad.liked_by_me) spawnFloatingHearts(evt, 5)
   try {
     const res = await hotspotPost(`/social-feed/${ad.id}/like`, {})
     if (res?.success) {
@@ -1808,12 +2078,15 @@ async function toggleAdLike(ad) {
       ad.likes_count = res.likesCount
     }
   } catch {
+    ad.liked_by_me = prevLiked
+    ad.likes_count = prevCount
     showToast('Imeshindikana kuhifadhi like.')
   }
 }
 
 async function openAdComments(ad) {
   activeCommentAd.value = ad
+  replyTargetAuthor.value = ''
   activeSheet.value = 'comments'
   commentsLoading.value = true
   try {
@@ -1823,6 +2096,9 @@ async function openAdComments(ad) {
     activeAdComments.value = []
   } finally {
     commentsLoading.value = false
+    void nextTick(() => {
+      try { commentInputEl.value?.focus() } catch {}
+    })
   }
 }
 
@@ -1835,7 +2111,12 @@ async function postAdComment() {
     if (res?.success && res.comment) {
       activeAdComments.value = [res.comment, ...activeAdComments.value]
       activeCommentAd.value.comments_count = res.commentsCount
+      const targetInFeed = feedAds.value.find(item => item.id === activeCommentAd.value.id)
+      if (targetInFeed) targetInFeed.comments_count = res.commentsCount
       newCommentText.value = ''
+      replyTargetAuthor.value = ''
+      if (commentsListEl.value) commentsListEl.value.scrollTop = 0
+      showToast('Maoni yako yametumwa!')
     }
   } catch {
     showToast('Imeshindikana kutuma maoni.')
@@ -1844,11 +2125,57 @@ async function postAdComment() {
   }
 }
 
-async function shareAd(ad) {
+function fallbackCopyText(text) {
   try {
-    await navigator.clipboard.writeText(`${window.location.origin}/hotspot`)
-  } catch {}
-  showToast(`Link ya "${ad.title}" imenakiliwa!`)
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function shareAd(ad) {
+  const shareUrl = `${window.location.origin}/hotspot?ref_ad=${ad.id}`
+  ad.shares_count = Number(ad.shares_count || 0) + 1
+  hotspotPost(`/social-feed/${ad.id}/share`, {}).then((res) => {
+    if (res?.success && typeof res.sharesCount === 'number') {
+      ad.shares_count = res.sharesCount
+    }
+  }).catch(() => {})
+
+  let sharedNatively = false
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({
+        title: ad.title || 'HotBando WiFi',
+        text: `${ad.title} — Pata intaneti ya HotBando`,
+        url: shareUrl
+      })
+      sharedNatively = true
+    } catch (e) {
+      if (e?.name === 'AbortError') return
+    }
+  }
+
+  if (!sharedNatively) {
+    let copiedOk = false
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(shareUrl)
+        copiedOk = true
+      }
+    } catch {}
+    if (!copiedOk) fallbackCopyText(shareUrl)
+    showToast(`Link ya "${ad.title}" imenakiliwa!`)
+  }
 }
 
 async function loadPackages() {
@@ -2095,8 +2422,11 @@ async function loadNotifications() {
 async function refreshConnectionStatus({ background = false } = {}) {
   try {
     const r = await hotspotGet('/device-status', { timeout: 6000 })
-    if (typeof r?.connected === 'boolean') {
-      connected.value = r.connected
+    const routerUp = typeof r?.connected === 'boolean'
+      ? r.connected
+      : (typeof r?.isConnectedToRouter === 'boolean' ? r.isConnectedToRouter : null)
+    if (typeof routerUp === 'boolean') {
+      connected.value = routerUp
       connectionStatusKnown.value = true
     } else if (!background && !connectionStatusKnown.value) {
       connected.value = false
@@ -2133,14 +2463,21 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
           last_router_id: r.last_router_id || r.user.last_router_id || store.user?.last_router_id
         }
       }
-      remainingSeconds.value = Number(r.remainingSeconds) || 0
-      remainingTime.value = r.remainingTime || '—'
-      freeMB.value = r.freeMB ?? 0
-      paidMB.value = r.paidMB ?? '0.00'
+      paidActive.value = typeof r.paidActive === 'boolean' ? r.paidActive : !!r.isActive
+      hasActiveBalance.value = typeof r.hasActiveBalance === 'boolean'
+        ? r.hasActiveBalance
+        : (paidActive.value || Number(r.freeMB || 0) > 0)
+      remainingSeconds.value = paidActive.value ? (Number(r.remainingSeconds) || 0) : 0
+      remainingTime.value = paidActive.value ? (r.remainingTime || 'Hakuna muda uliobaki') : 'Hakuna muda uliobaki'
+      freeMB.value = r.freeMB ?? '0.00'
+      paidMB.value = paidActive.value ? (r.paidMB ?? '0.00') : '0.00'
       adsRemaining.value = r.adsRemaining || 0
       balanceSource.value = r.balanceSource || 'account_balance'
       balanceSyncedAt.value = r.balanceSyncedAt || null
       balanceFreshness.value = r.balanceFreshness || 'unverified'
+      if (!hasActiveBalance.value && connected.value) {
+        connected.value = false
+      }
       hasLoaded.value = true
       loadError.value = null
       loading.value = false
@@ -2166,8 +2503,8 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
       }
 
       loadError.value = status === 403
-        ? 'Tafadhali unganisha kwenye WiFi ya HotBando.'
-        : (status === 503 ? 'Router iko offline. Tafadhali jaribu baadaye.' : 'Imeshindikana kupakia taarifa. Tafadhali jaribu tena.')
+        ? 'Tafadhali unganisha kwanza kwenye WiFi ya HotBando.'
+        : (status === 503 ? 'Mtandao unathibitishwa. Tafadhali jaribu tena baada ya sekunde chache.' : 'Imeshindikana kupakia taarifa. Tafadhali jaribu tena.')
       loading.value = false
     } finally {
       loadPromise = null
@@ -2201,7 +2538,15 @@ onMounted(async () => {
   void Promise.allSettled([loadSocialFeed(), loadPackages(), loadSokoProducts(), loadSokoOrders()])
 
   countdownTimer = setInterval(() => {
-    if (remainingSeconds.value > 0) remainingSeconds.value = Math.max(0, remainingSeconds.value - 1)
+    if (remainingSeconds.value > 0) {
+      remainingSeconds.value = Math.max(0, remainingSeconds.value - 1)
+      if (remainingSeconds.value === 0) {
+        paidActive.value = false
+        paidMB.value = '0.00'
+        remainingTime.value = 'Hakuna muda uliobaki'
+        if (hasLoaded.value) void loadData({ background: true })
+      }
+    }
     const days = Math.floor(remainingSeconds.value / 86400)
     const hours = Math.floor((remainingSeconds.value % 86400) / 3600)
     const minutes = Math.floor((remainingSeconds.value % 3600) / 60)
@@ -2212,7 +2557,7 @@ onMounted(async () => {
     if (cooldownSecondsLeft.value > 0) {
       cooldownSecondsLeft.value -= 1
       if (cooldownSecondsLeft.value === 0 && recommendationWindow.value.cooldownActive) {
-        void loadSocialFeed()
+        void loadSocialFeed({ silent: true })
       }
     }
   }, 1000)
@@ -2220,13 +2565,23 @@ onMounted(async () => {
   pollTimer = setInterval(() => {
     if (hasLoaded.value) loadData({ background: true })
   }, 45000)
+
+  liveUsageSyncTimer = setInterval(() => {
+    if (hasLoaded.value && connected.value && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      loadData({ background: true })
+    }
+  }, 15000)
 })
 
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   if (pollTimer) clearInterval(pollTimer)
+  if (liveUsageSyncTimer) clearInterval(liveUsageSyncTimer)
   if (countdownTimer) clearInterval(countdownTimer)
   if (toastTimer) clearTimeout(toastTimer)
+  if (bumpTimer) clearTimeout(bumpTimer)
+  if (singleTapTimer) clearTimeout(singleTapTimer)
+  if (rippleTimer) clearTimeout(rippleTimer)
   if (galleryTimer) clearInterval(galleryTimer)
   for (const timer of feedWatchIntervals.values()) clearInterval(timer)
   feedWatchIntervals.clear()
@@ -2645,5 +3000,42 @@ async function logout() {
   inset: 0;
   pointer-events: none;
   z-index: 95;
+}
+
+#balancePill.bump {
+  animation: pillBump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pillBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.play-ripple {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 25;
+  animation: ripplePop 0.65s ease-out forwards;
+}
+@keyframes ripplePop {
+  0% { transform: scale(0.7); opacity: 0.95; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+.floating-heart {
+  position: fixed;
+  font-size: 24px;
+  pointer-events: none;
+  animation: floatHeart 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+@keyframes floatHeart {
+  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+  40% { transform: translate(calc(-50% + var(--dx, 0px)), -55px) scale(1.25); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx, 0px)), -120px) scale(0.8); opacity: 0; }
 }
 </style>
