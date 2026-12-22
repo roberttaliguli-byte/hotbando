@@ -171,7 +171,7 @@
         <div
           v-if="recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
           data-testid="ad-cooldown-card"
-          class="h-full flex items-center justify-center p-5 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906] overflow-y-auto"
+          class="h-full flex items-center justify-center p-5 bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04] overflow-y-auto"
         >
           <div class="glass-card rounded-3xl p-5 max-w-sm w-full text-center space-y-3.5 my-auto">
             <div class="w-14 h-14 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
@@ -247,7 +247,7 @@
         <!-- Honest Empty State when DB has no live approved ads -->
         <div
           v-else-if="!feedLoading && !filteredFeedAds.length"
-          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]"
+          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]"
         >
           <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-3">
             <i class="fa-solid fa-bullhorn text-3xl text-orange-300"></i>
@@ -272,7 +272,7 @@
             v-for="(ad, adIdx) in filteredFeedAds"
             :key="ad.id"
             class="feed-item flex flex-col"
-            style="background: radial-gradient(circle at 30% 25%, rgba(240,138,75,0.28) 0%, #120804 60%, #070302 100%);"
+            :style="{ background: feedCardBg(adIdx) }"
           >
             <!-- Flexible Video / Poster Stage (sits cleanly above bottom caption & controls so nothing steps on each other) -->
             <div class="feed-media-stage" @click="handleFeedMediaTap(ad, $event)">
@@ -329,10 +329,10 @@
               </div>
             </div>
 
-            <div class="pointer-events-none absolute inset-x-0 top-0 h-28" style="background: linear-gradient(180deg, rgba(18,8,4,0.72) 0%, rgba(0,0,0,0) 100%);"></div>
+            <div class="pointer-events-none absolute inset-x-0 top-0 h-28" style="background: linear-gradient(180deg, rgba(28,11,4,0.68) 0%, rgba(0,0,0,0) 100%);"></div>
 
             <!-- Bottom Dock: Dedicated space below video so title, collapsible Read-more description, and CTA buttons never overlap video controls or nav -->
-            <div class="relative z-20 shrink-0 px-4 pr-20 pt-2.5 pb-[92px] md:pb-6 bg-gradient-to-t from-[#090402] via-[#120804]/95 to-transparent text-shadow-sm space-y-1.5">
+            <div class="relative z-20 shrink-0 px-4 pr-20 pt-2.5 pb-[92px] md:pb-6 bg-gradient-to-t from-[#190903] via-[#240e06]/90 to-transparent text-shadow-sm space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="inline-flex items-center gap-2 glass-dark px-2.5 py-1 rounded-full border border-white/15">
                   <div class="flex items-end gap-[2px] h-3">
@@ -475,7 +475,7 @@
 
       <!-- =================== TAB 2: PACKAGES & ORANGE TUMIA VOCHA =================== -->
       <div id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2c150c] via-[#1b0f0a] to-[#120906]">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Hot Bando Bundles</p>
@@ -582,7 +582,7 @@
 
       <!-- =================== TAB 3: SOKO (100% REAL DB COMMODITIES & ORDERS) =================== -->
       <div id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko' }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Soko Halisi &amp; Zawadi</p>
@@ -668,7 +668,7 @@
 
       <!-- =================== TAB 4: SETTING (NO ROUTER/MAC INFO SHOWN; SEE AVAILABLE ADS RESTORED) =================== -->
       <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting' }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
+        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-5 pt-8 pb-3 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">{{ t('Akaunti & Mtandao', 'Account & Network') }}</p>
@@ -1845,6 +1845,17 @@ function resolveMediaUrl(url) {
   return `/uploads/${clean.replace(/^\/+/, '')}`
 }
 
+const FEED_WARM_BACKGROUNDS = [
+  'radial-gradient(circle at 30% 25%, #F08A4B 0%, #C9521B 42%, #240e06 100%)',
+  'radial-gradient(circle at 70% 20%, #ff9d5c 0%, #E06B2E 45%, #1c0b05 100%)',
+  'radial-gradient(circle at 40% 65%, #F08A4B 0%, #9b350b 52%, #180904 100%)',
+  'radial-gradient(circle at 60% 30%, #E06B2E 0%, #6b2407 50%, #120602 100%)'
+]
+
+function feedCardBg(idx) {
+  return FEED_WARM_BACKGROUNDS[Math.abs(Number(idx) || 0) % FEED_WARM_BACKGROUNDS.length]
+}
+
 function setFeedVideoRef(adId, el) {
   if (el) feedVideoEls.set(adId, el)
   else feedVideoEls.delete(adId)
@@ -2889,9 +2900,9 @@ async function logout() {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(circle at 20% 20%, rgba(240, 138, 75, 0.22) 0%, transparent 45%),
-    radial-gradient(circle at 80% 80%, rgba(201, 82, 27, 0.2) 0%, transparent 50%),
-    linear-gradient(160deg, #120905 0%, #090402 100%);
+    radial-gradient(circle at 20% 20%, rgba(255, 138, 65, 0.30) 0%, transparent 48%),
+    radial-gradient(circle at 80% 80%, rgba(224, 107, 46, 0.26) 0%, transparent 52%),
+    linear-gradient(160deg, #1d0c05 0%, #0d0502 100%);
   position: relative;
   overflow: hidden;
   color: #fff;
@@ -2902,7 +2913,7 @@ async function logout() {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #140a05;
+  background: #1a0b05;
   display: flex;
 }
 
@@ -2915,7 +2926,7 @@ async function logout() {
   align-items: center;
   justify-content: center;
   padding: 98px 8px 8px;
-  background: #070302;
+  background: transparent;
 }
 .feed-media-el {
   width: 100%;
@@ -3003,56 +3014,56 @@ async function logout() {
 .glass-orange {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(240, 138, 75, 0.88) 0%, rgba(224, 107, 46, 0.78) 55%, rgba(201, 82, 27, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: 0 10px 26px rgba(10, 4, 1, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(145deg, rgba(255, 146, 74, 0.92) 0%, rgba(235, 108, 40, 0.84) 52%, rgba(201, 82, 27, 0.92) 100%);
+  border: 1px solid rgba(255, 224, 195, 0.44);
+  box-shadow: 0 12px 28px rgba(201, 82, 27, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.58);
 }
 
 .glass-orange-soft {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(96, 44, 18, 0.92) 0%, rgba(72, 28, 12, 0.94) 100%);
+  background: linear-gradient(145deg, rgba(255, 152, 84, 0.44) 0%, rgba(224, 107, 46, 0.36) 55%, rgba(145, 52, 14, 0.48) 100%);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 14px 32px rgba(6, 2, 1, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  border: 1px solid rgba(255, 215, 185, 0.38);
+  box-shadow: 0 16px 36px rgba(10, 4, 1, 0.45), 0 4px 16px rgba(240, 138, 75, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.52);
   transform: translateZ(0);
 }
 
 .glass-dark {
   position: relative;
-  background: linear-gradient(160deg, rgba(32, 16, 9, 0.94) 0%, rgba(16, 8, 4, 0.97) 100%);
+  background: linear-gradient(160deg, rgba(48, 22, 10, 0.90) 0%, rgba(22, 9, 4, 0.95) 100%);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 196, 152, 0.24);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 212, 0.26);
 }
 
 .glass-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(52, 28, 16, 0.82) 0%, rgba(30, 15, 8, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: linear-gradient(145deg, rgba(255, 185, 135, 0.18) 0%, rgba(240, 138, 75, 0.11) 55%, rgba(255, 122, 48, 0.06) 100%);
+  border: 1px solid rgba(255, 200, 160, 0.28);
+  box-shadow: 0 10px 26px rgba(12, 4, 1, 0.28), inset 0 1px 0 rgba(255, 236, 220, 0.38);
 }
 
 .glass-orb {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(44, 22, 12, 0.72) 0%, rgba(20, 8, 2, 0.78) 100%);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.26) 0%, rgba(240, 138, 75, 0.20) 60%, rgba(60, 22, 6, 0.32) 100%);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(255, 226, 204, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.52);
 }
 
 .app-shell.light-glass .page-bg {
-  background: radial-gradient(circle at 25% 10%, #4d2616 0%, #2d160c 50%, #1c0d07 100%) !important;
+  background: radial-gradient(circle at 25% 10%, #5c2b16 0%, #36170b 52%, #220e06 100%) !important;
 }
 
 .app-shell.light-glass .glass-card {
-  background: linear-gradient(145deg, rgba(78, 42, 24, 0.84) 0%, rgba(48, 24, 13, 0.9) 100%);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(145deg, rgba(255, 205, 165, 0.26) 0%, rgba(240, 138, 75, 0.16) 100%);
+  border-color: rgba(255, 220, 190, 0.38);
 }
 
 .tap-scale {
@@ -3064,7 +3075,25 @@ async function logout() {
 .cta-shimmer {
   position: relative;
   overflow: hidden;
-  box-shadow: 0 10px 24px rgba(201, 82, 27, 0.42);
+  box-shadow: 0 10px 26px rgba(240, 138, 75, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.cta-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: translate3d(-180%, 0, 0) skewX(-18deg);
+  animation: sheenSweep 4s ease-in-out infinite;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes sheenSweep {
+  0% { transform: translate3d(-180%, 0, 0) skewX(-18deg); }
+  38%, 100% { transform: translate3d(260%, 0, 0) skewX(-18deg); }
 }
 
 .signal-ring { position: relative; }
@@ -3079,18 +3108,18 @@ async function logout() {
   z-index: 0;
 }
 .page-orbs::before {
-  width: 280px;
-  height: 280px;
+  width: 300px;
+  height: 300px;
   top: -60px;
   right: -80px;
-  background: radial-gradient(circle, rgba(240, 138, 75, 0.26) 0%, rgba(240, 138, 75, 0.08) 42%, transparent 72%);
+  background: radial-gradient(circle, rgba(255, 145, 70, 0.42) 0%, rgba(240, 138, 75, 0.14) 45%, transparent 74%);
 }
 .page-orbs::after {
-  width: 260px;
-  height: 260px;
-  bottom: 60px;
+  width: 280px;
+  height: 280px;
+  bottom: 50px;
   left: -80px;
-  background: radial-gradient(circle, rgba(201, 82, 27, 0.22) 0%, rgba(201, 82, 27, 0.06) 42%, transparent 72%);
+  background: radial-gradient(circle, rgba(224, 107, 46, 0.34) 0%, rgba(201, 82, 27, 0.10) 45%, transparent 74%);
 }
 .page-orbs > * { position: relative; z-index: 1; }
 

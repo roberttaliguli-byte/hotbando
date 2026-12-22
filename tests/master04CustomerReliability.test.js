@@ -453,6 +453,8 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         expect(dashSrc).toContain('transform: scaleY(0.32);');
         expect(dashSrc).not.toContain('filter: blur(56px);');
         expect(dashSrc).not.toContain('animation: ctaPulse');
+        expect(dashSrc).toContain('FEED_WARM_BACKGROUNDS');
+        expect(dashSrc).toContain('background: transparent;');
 
         // Feed scrolling pauses offscreen videos and defers non-adjacent preloading
         expect(dashSrc).toContain('onFeedScroll');

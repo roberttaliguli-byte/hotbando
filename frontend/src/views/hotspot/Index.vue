@@ -954,7 +954,10 @@ async function submitSignup() {
 <style scoped>
 .hb-landing-wrap {
   min-height: 100dvh;
-  background: #0a0a0f;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255, 122, 48, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba(201, 82, 27, 0.14) 0%, transparent 48%),
+    #120905;
   color: #f0f0f5;
   font-family: 'Poppins', sans-serif;
 }
@@ -964,9 +967,11 @@ async function submitSignup() {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: #0a0a0f;
-  border-left: 1px solid #1a1a24;
-  border-right: 1px solid #1a1a24;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 122, 48, 0.16) 0%, transparent 52%),
+    #0f0805;
+  border-left: 1px solid rgba(255, 152, 84, 0.14);
+  border-right: 1px solid rgba(255, 152, 84, 0.14);
 }
 .hb-main {
   flex: 1;
