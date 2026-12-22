@@ -1845,15 +1845,8 @@ function resolveMediaUrl(url) {
   return `/uploads/${clean.replace(/^\/+/, '')}`
 }
 
-const FEED_WARM_BACKGROUNDS = [
-  'radial-gradient(circle at 30% 25%, #F08A4B 0%, #C9521B 42%, #240e06 100%)',
-  'radial-gradient(circle at 70% 20%, #ff9d5c 0%, #E06B2E 45%, #1c0b05 100%)',
-  'radial-gradient(circle at 40% 65%, #F08A4B 0%, #9b350b 52%, #180904 100%)',
-  'radial-gradient(circle at 60% 30%, #E06B2E 0%, #6b2407 50%, #120602 100%)'
-]
-
 function feedCardBg(idx) {
-  return FEED_WARM_BACKGROUNDS[Math.abs(Number(idx) || 0) % FEED_WARM_BACKGROUNDS.length]
+  return '#000'
 }
 
 function setFeedVideoRef(adId, el) {
@@ -3135,6 +3128,7 @@ async function logout() {
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
   will-change: scroll-position;
+  background: #000;
 }
 .feed-scroller::-webkit-scrollbar { display: none; }
 .feed-item {
