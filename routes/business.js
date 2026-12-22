@@ -22,7 +22,7 @@ router.get('/customers', async (req, res) => {
     let where = "WHERE u.role = 'customer'";
     const params = [];
 
-    if (search) { where += ' AND (u.name LIKE ? OR u.phone_number LIKE ? OR u.email LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
+    if (search) { where += ' AND (u.name LIKE ? OR u.phone_number LIKE ? OR u.email LIKE ? OR u.mac_address LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
     if (status === 'active') { where += ' AND u.is_active = 1'; }
     else if (status === 'suspended') { where += ' AND u.is_active = 0'; }
     if (date_from) { where += ' AND u.created_at >= ?'; params.push(date_from + ' 00:00:00'); }
@@ -38,6 +38,7 @@ router.get('/customers', async (req, res) => {
 
     const [customers] = await db.execute(
       `SELECT u.id, u.name, u.phone_number, u.email, u.is_active, u.role, u.created_at, u.last_login,
+              u.mac_address, u.last_router_id, u.ip_address, u.free_bytes, u.total_data_earned, u.total_data_used,
               u.package, u.moneyspent, u.usage_until, u.usage_until AS expires_at,
               (SELECT COUNT(*) FROM clickpesa_transactions ct WHERE ct.user_id = u.id AND ct.status IN ('SUCCESS','SETTLED')) as payment_count,
               (SELECT COALESCE(SUM(ct.amount),0) FROM clickpesa_transactions ct WHERE ct.user_id = u.id AND ct.status IN ('SUCCESS','SETTLED')) as total_payments,
@@ -48,9 +49,48 @@ router.get('/customers', async (req, res) => {
        LIMIT ${parseInt(limit)} OFFSET ${offset}`, params
     );
 
+    const [routerRows, activeRadiusRows, macLinkRows] = await Promise.all([
+      db.execute('SELECT router_id, router_name FROM mikrotiks').then(([r]) => r || []).catch(() => []),
+      db.execute('SELECT phone_number, mac_address, router_id, access_type, connected_since, total_bytes FROM radius_active_sessions').then(([r]) => r || []).catch(() => []),
+      db.execute('SELECT user_id, mac_hex FROM device_mac_accounts').then(([r]) => r || []).catch(() => [])
+    ]);
+
+    const routerNameById = new Map((routerRows || []).map((r) => [String(r.router_id), r.router_name || r.router_id]));
+    const activeByPhone = new Map();
+    const activeByMac = new Map();
+    for (const s of activeRadiusRows || []) {
+      if (s.phone_number) activeByPhone.set(String(s.phone_number), s);
+      if (s.mac_address) activeByMac.set(String(s.mac_address).toUpperCase(), s);
+    }
+    const macsByUser = new Map();
+    for (const link of macLinkRows || []) {
+      const uid = Number(link.user_id);
+      if (!macsByUser.has(uid)) macsByUser.set(uid, []);
+      const hex = String(link.mac_hex || '').toUpperCase();
+      if (/^[0-9A-F]{12}$/.test(hex)) {
+        macsByUser.get(uid).push(hex.match(/.{2}/g).join(':'));
+      }
+    }
+
+    const enrichedCustomers = (customers || []).map((c) => {
+      const macUpper = c.mac_address ? String(c.mac_address).toUpperCase() : '';
+      const activeSess = activeByPhone.get(String(c.phone_number || '')) || (macUpper ? activeByMac.get(macUpper) : null);
+      const linkedMacs = macsByUser.get(Number(c.id)) || [];
+      const primaryMac = c.mac_address || activeSess?.mac_address || linkedMacs[0] || null;
+      const routerId = c.last_router_id || null;
+      return {
+        ...c,
+        mac_address: primaryMac,
+        router_name: routerId ? (routerNameById.get(String(routerId)) || routerId) : null,
+        linked_mac_count: linkedMacs.length || (primaryMac ? 1 : 0),
+        device_online: Boolean(activeSess),
+        active_access_type: activeSess?.access_type || null
+      };
+    });
+
     res.json({
       success: true,
-      customers,
+      customers: enrichedCustomers,
       pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) }
     });
   } catch (error) {
@@ -62,33 +102,60 @@ router.get('/customers', async (req, res) => {
 // GET /customers/stats — Dashboard stats for customer module
 router.get('/customers/stats', async (req, res) => {
   try {
-    const [total] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer'");
-    const [active] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND is_active=1");
-    const [suspended] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND is_active=0");
-    const [todayNew] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND DATE(created_at)=CURDATE()");
-    const [weekNew] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)");
-    const [monthNew] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)");
-    const [totalRevenue] = await db.execute("SELECT COALESCE(SUM(amount),0) as t FROM clickpesa_transactions WHERE status IN ('SUCCESS','SETTLED')");
-    const [arpu] = await db.execute("SELECT COALESCE(AVG(moneyspent),0) as avg FROM users WHERE role='customer' AND moneyspent > 0");
-    const [online] = await db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND last_login >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)");
+    const [
+      [total],
+      [active],
+      [suspended],
+      [todayNew],
+      [weekNew],
+      [monthNew],
+      [clickpesaRevenue],
+      [customerSpentSum],
+      [arpu],
+      [userOnlineRows],
+      [radiusOnlineRows],
+      [devicesLinkedRows],
+      [churned],
+      [byPackage],
+      [growthRows]
+    ] = await Promise.all([
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer'"),
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND is_active=1"),
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND is_active=0"),
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND DATE(created_at)=CURDATE()"),
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"),
+      db.execute("SELECT COUNT(*) as c FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"),
+      db.execute("SELECT COALESCE(SUM(amount),0) as t FROM clickpesa_transactions WHERE status IN ('SUCCESS','SETTLED')").catch(() => [[{ t: 0 }]]),
+      db.execute("SELECT COALESCE(SUM(moneyspent),0) as t FROM users WHERE role='customer'").catch(() => [[{ t: 0 }]]),
+      db.execute("SELECT COALESCE(AVG(moneyspent),0) as avg FROM users WHERE role='customer' AND moneyspent > 0"),
+      db.execute(
+        `SELECT COUNT(*) as c FROM users
+         WHERE role='customer'
+           AND (usage_until > NOW() OR portal_connect_until > NOW() OR last_free_used >= DATE_SUB(NOW(), INTERVAL 15 MINUTE) OR last_login >= DATE_SUB(NOW(), INTERVAL 15 MINUTE))`
+      ),
+      db.execute(
+        "SELECT COUNT(DISTINCT COALESCE(NULLIF(mac_address, ''), phone_number)) as c FROM radius_active_sessions"
+      ).catch(() => [[{ c: 0 }]]),
+      db.execute(
+        "SELECT COUNT(*) as c FROM users WHERE role='customer' AND mac_address IS NOT NULL AND mac_address != ''"
+      ).catch(() => [[{ c: 0 }]]),
+      db.execute(
+        `SELECT COUNT(*) as c FROM users
+         WHERE role='customer' AND moneyspent > 0
+           AND COALESCE(last_login, last_free_used, updated_at) < DATE_SUB(NOW(), INTERVAL 30 DAY)
+           AND (usage_until IS NULL OR usage_until < DATE_SUB(NOW(), INTERVAL 30 DAY))`
+      ),
+      db.execute(
+        `SELECT COALESCE(NULLIF(u.package, ''), 'Free / No Package') as package_name, COUNT(*) as count, COALESCE(SUM(u.moneyspent),0) as revenue
+         FROM users u WHERE u.role='customer' GROUP BY COALESCE(NULLIF(u.package, ''), 'Free / No Package') ORDER BY count DESC`
+      ),
+      db.execute(
+        `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') as day, COUNT(*) as new_users
+         FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
+         GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d') ORDER BY day`
+      )
+    ]);
 
-    // Churn (users inactive for 30+ days who were previously active)
-    const [churned] = await db.execute(
-      "SELECT COUNT(*) as c FROM users WHERE role='customer' AND last_login < DATE_SUB(NOW(), INTERVAL 30 DAY) AND last_login IS NOT NULL AND moneyspent > 0"
-    );
-
-    // Package distribution
-    const [byPackage] = await db.execute(
-      `SELECT u.package as package_name, COUNT(*) as count, COALESCE(SUM(u.moneyspent),0) as revenue
-       FROM users u WHERE u.role='customer' GROUP BY u.package ORDER BY count DESC`
-    );
-
-    // Growth last 14 days (zero-filled across every day so the graph always shows a full 14-day series)
-    const [growthRows] = await db.execute(
-      `SELECT DATE_FORMAT(DATE(created_at), '%Y-%m-%d') as day, COUNT(*) as new_users
-       FROM users WHERE role='customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
-       GROUP BY DATE(created_at) ORDER BY day`
-    );
     const growthByDay = new Map(
       (growthRows || []).map((row) => [
         row.day instanceof Date ? row.day.toISOString().slice(0, 10) : String(row.day).slice(0, 10),
@@ -110,13 +177,30 @@ router.get('/customers/stats', async (req, res) => {
       });
     }
 
+    const totalRevenueVal = Math.max(
+      Number(clickpesaRevenue?.[0]?.t || 0),
+      Number(customerSpentSum?.[0]?.t || 0)
+    );
+    const onlineNowVal = Math.max(
+      Number(radiusOnlineRows?.[0]?.c || 0),
+      Number(userOnlineRows?.[0]?.c || 0)
+    );
+
     res.json({
       success: true,
-      total: total[0].c, active: active[0].c, suspended: suspended[0].c,
-      todayNew: todayNew[0].c, weekNew: weekNew[0].c, monthNew: monthNew[0].c,
-      totalRevenue: totalRevenue[0].t, arpu: Math.round(arpu[0].avg),
-      onlineNow: online[0].c, churnedUsers: churned[0].c,
-      byPackage, growth
+      total: Number(total?.[0]?.c || 0),
+      active: Number(active?.[0]?.c || 0),
+      suspended: Number(suspended?.[0]?.c || 0),
+      todayNew: Number(todayNew?.[0]?.c || 0),
+      weekNew: Number(weekNew?.[0]?.c || 0),
+      monthNew: Number(monthNew?.[0]?.c || 0),
+      totalRevenue: totalRevenueVal,
+      arpu: Math.round(Number(arpu?.[0]?.avg || 0)),
+      onlineNow: onlineNowVal,
+      devicesConnected: Number(devicesLinkedRows?.[0]?.c || 0),
+      churnedUsers: Number(churned?.[0]?.c || 0),
+      byPackage,
+      growth
     });
   } catch (error) {
     console.error('Customer stats error:', error.message);
@@ -151,16 +235,51 @@ router.get('/customers/:id', async (req, res) => {
     );
     const [sessions] = await db.execute(
       'SELECT *, timestamp AS connected_at FROM user_connection_logs WHERE user_id = ? ORDER BY timestamp DESC LIMIT 20', [id]
-    );
-    const [devices] = await db.execute(
-      'SELECT DISTINCT mac_address, first_seen, last_seen FROM user_devices WHERE user_id = ? ORDER BY last_seen DESC LIMIT 10', [id]
     ).catch(() => [[]]);
+    const [macLinks] = await db.execute(
+      'SELECT mac_hex, phone_number, created_at FROM device_mac_accounts WHERE user_id = ? ORDER BY created_at DESC LIMIT 10', [id]
+    ).catch(() => [[]]);
+    const [activeSessions] = await db.execute(
+      'SELECT mac_address, router_id, access_type, connected_since, total_bytes FROM radius_active_sessions WHERE phone_number = ? OR mac_address = ?',
+      [users[0].phone_number || '', users[0].mac_address || '']
+    ).catch(() => [[]]);
+    const [routerRows] = users[0].last_router_id
+      ? await db.execute('SELECT router_id, router_name FROM mikrotiks WHERE router_id = ? LIMIT 1', [users[0].last_router_id]).catch(() => [[]])
+      : [[]];
+
+    const deviceMap = new Map();
+    if (users[0].mac_address) {
+      deviceMap.set(String(users[0].mac_address).toUpperCase(), {
+        mac_address: String(users[0].mac_address).toUpperCase(),
+        router_name: routerRows?.[0]?.router_name || users[0].last_router_id || null,
+        online: activeSessions.some(s => String(s.mac_address || '').toUpperCase() === String(users[0].mac_address).toUpperCase()),
+        last_seen: users[0].updated_at || users[0].created_at
+      });
+    }
+    for (const link of macLinks || []) {
+      const hex = String(link.mac_hex || '').toUpperCase();
+      if (/^[0-9A-F]{12}$/.test(hex)) {
+        const formatted = hex.match(/.{2}/g).join(':');
+        if (!deviceMap.has(formatted)) {
+          deviceMap.set(formatted, {
+            mac_address: formatted,
+            router_name: routerRows?.[0]?.router_name || users[0].last_router_id || null,
+            online: activeSessions.some(s => String(s.mac_address || '').toUpperCase() === formatted),
+            last_seen: link.created_at
+          });
+        }
+      }
+    }
 
     res.json({
       success: true,
-      customer: users[0],
+      customer: {
+        ...users[0],
+        router_name: routerRows?.[0]?.router_name || users[0].last_router_id || null,
+        device_online: (activeSessions || []).length > 0
+      },
       payments, vouchers, sessions,
-      devices: devices[0] || []
+      devices: Array.from(deviceMap.values())
     });
   } catch (error) {
     console.error('Customer detail error:', error.message);

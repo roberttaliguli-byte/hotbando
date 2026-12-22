@@ -479,9 +479,64 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
 
         expect(usersVue).toContain('data-testid="customer-growth-chart-card"');
         expect(usersVue).toContain('data-testid="customer-growth-canvas"');
+        expect(usersVue).toContain('data-testid="customer-device-cell"');
+        expect(usersVue).toContain('data-testid="customer-detail-devices"');
         expect(usersVue).toContain('User Growth (14 days)');
         expect(usersVue).toContain('build14DaySeries');
         expect(usersVue).not.toContain('v-if="stats.growth && stats.growth.length"');
         expect(businessJs).toContain('offset = 13; offset >= 0; offset -= 1');
+        // Ensure MySQL 8 ONLY_FULL_GROUP_BY compatibility: SELECT and GROUP BY use identical DATE_FORMAT expression
+        expect(businessJs).toContain("SELECT DATE_FORMAT(created_at, '%Y-%m-%d') as day, COUNT(*) as new_users");
+        expect(businessJs).toContain("GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d') ORDER BY day");
+    });
+
+    test('/api/admin/business/customers/stats returns real metrics, live radius online count, and 14 zero-filled growth days', async () => {
+        const express = require('express');
+        const request = require('supertest');
+        jest.resetModules();
+        jest.doMock('../middleware/authMiddleware', () => ({
+            adminAuth: (req, _res, next) => { req.admin = { id: 1, role: 'super_admin' }; next(); }
+        }));
+        const mockDb = {
+            execute: jest.fn(async (sql) => {
+                if (/COUNT\(\*\) as c FROM users WHERE role='customer'$/i.test(sql.trim())) return [[{ c: 5 }]];
+                if (/is_active=1/i.test(sql)) return [[{ c: 5 }]];
+                if (/is_active=0/i.test(sql)) return [[{ c: 0 }]];
+                if (/DATE\(created_at\)=CURDATE\(\)/i.test(sql)) return [[{ c: 1 }]];
+                if (/INTERVAL 7 DAY/i.test(sql)) return [[{ c: 3 }]];
+                if (/INTERVAL 30 DAY/i.test(sql) && /created_at >=/i.test(sql)) return [[{ c: 5 }]];
+                if (/clickpesa_transactions/i.test(sql)) return [[{ t: 0 }]];
+                if (/SUM\(moneyspent\)/i.test(sql)) return [[{ t: 4000 }]];
+                if (/AVG\(moneyspent\)/i.test(sql)) return [[{ avg: 2000 }]];
+                if (/radius_active_sessions/i.test(sql)) return [[{ c: 2 }]];
+                if (/mac_address IS NOT NULL/i.test(sql)) return [[{ c: 3 }]];
+                if (/GROUP BY COALESCE\(NULLIF\(u\.package/i.test(sql)) {
+                    return [[{ package_name: 'MASAA 24', count: 1, revenue: 3000 }]];
+                }
+                if (/DATE_FORMAT\(created_at, '%Y-%m-%d'\)/i.test(sql)) {
+                    const todayIso = new Date().toISOString().slice(0, 10);
+                    return [[{ day: todayIso, new_users: 1 }]];
+                }
+                return [[{ c: 1 }]];
+            })
+        };
+        jest.doMock('../config/database', () => mockDb);
+
+        const businessRouter = require('../routes/business');
+        const app = express();
+        app.use('/api/admin/business', businessRouter);
+        const res = await request(app).get('/api/admin/business/customers/stats');
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toMatchObject({
+            success: true,
+            total: 5,
+            active: 5,
+            totalRevenue: 4000,
+            arpu: 2000,
+            onlineNow: 2,
+            devicesConnected: 3
+        });
+        expect(res.body.growth).toHaveLength(14);
     });
 });

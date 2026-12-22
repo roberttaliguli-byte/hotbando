@@ -6,9 +6,14 @@
         <p class="text-sm" style="color: #6b7280">CRM — track lifecycle, spending, and engagement</p>
       </div>
       <div class="flex gap-2">
-        <button @click="loadStats()" class="btn btn-secondary btn-sm"><i class="fas fa-sync-alt"></i> Refresh</button>
+        <button @click="loadStats(); loadCustomers()" class="btn btn-secondary btn-sm"><i class="fas fa-sync-alt"></i> Refresh</button>
         <button @click="exportCSV()" class="btn btn-secondary btn-sm"><i class="fas fa-download"></i> Export</button>
       </div>
+    </div>
+
+    <div v-if="statsError" class="rounded-xl p-3 text-xs flex items-center justify-between gap-3" style="background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5">
+      <span><i class="fas fa-triangle-exclamation mr-1.5"></i>{{ statsError }}</span>
+      <button @click="loadStats()" class="px-2.5 py-1 rounded-lg bg-red-500/20 text-white font-semibold shrink-0">Retry</button>
     </div>
 
     <!-- Stats -->
@@ -97,7 +102,7 @@
           <h3 class="section-title"><i class="fas fa-users" style="color: #FF7A30"></i> All Customers</h3>
           <div class="flex gap-2 flex-wrap">
             <div class="relative">
-              <input v-model="search" @input="debouncedLoad" placeholder="Search name, phone..." class="form-input" style="max-width: 220px; padding-left: 32px">
+              <input v-model="search" @input="debouncedLoad" placeholder="Search name, phone, MAC..." class="form-input" style="max-width: 220px; padding-left: 32px">
               <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-xs" style="color: #6b7280"></i>
             </div>
             <select v-model="statusFilter" @change="loadCustomers()" class="form-input" style="max-width: 130px">
@@ -113,6 +118,7 @@
               <thead><tr style="border-bottom: 1px solid var(--border)">
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Customer</th>
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Phone</th>
+                <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Device / Router</th>
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Package</th>
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Expires</th>
                 <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Spent</th>
@@ -129,6 +135,16 @@
                     </div>
                   </td>
                   <td class="py-3 px-4 font-mono text-xs text-white whitespace-nowrap">{{ c.phone_number || '—' }}</td>
+                  <td class="py-3 px-4 text-xs whitespace-nowrap" data-testid="customer-device-cell">
+                    <div v-if="c.mac_address || c.router_name || c.last_router_id" class="space-y-0.5">
+                      <p class="font-mono text-white flex items-center gap-1.5">
+                        <span>{{ c.mac_address || 'MAC not bound' }}</span>
+                        <span v-if="c.device_online" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[9px] font-bold">LIVE</span>
+                      </p>
+                      <p class="text-[10px]" style="color: #9ca3af">{{ c.router_name || c.last_router_id || 'Unassigned router' }}</p>
+                    </div>
+                    <span v-else style="color: #6b7280">No device</span>
+                  </td>
                   <td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" :class="c.package ? 'bg-blue-500/10 text-blue-400' : 'bg-gray-500/10 text-gray-500'">{{ c.package || 'None' }}</span></td>
                   <td class="py-3 px-4 text-xs whitespace-nowrap">
                     <template v-if="expiryOf(c)">
@@ -151,7 +167,7 @@
                   </td>
                 </tr>
                 <tr v-if="!customers.length">
-                  <td colspan="8" class="text-center py-12" style="color: #6b7280"><i class="fas fa-users text-3xl mb-3 block" style="color: #1e1e2a"></i><p>No customers found</p></td>
+                  <td colspan="9" class="text-center py-12" style="color: #6b7280"><i class="fas fa-users text-3xl mb-3 block" style="color: #1e1e2a"></i><p>No customers found</p></td>
                 </tr>
               </tbody>
             </table>
@@ -280,6 +296,33 @@
           </div>
         </div>
 
+        <!-- Devices & Connectivity -->
+        <div class="mb-6" data-testid="customer-detail-devices">
+          <h4 class="text-sm font-medium text-white mb-3"><i class="fas fa-laptop-code mr-1" style="color: #60a5fa"></i> Devices &amp; Connectivity</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2">
+            <div class="p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
+              <p class="text-xs" style="color: #6b7280">Primary Device MAC</p>
+              <p class="text-xs font-mono font-bold text-white mt-0.5">{{ detailCustomer.mac_address || 'Not bound yet' }}</p>
+            </div>
+            <div class="p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
+              <p class="text-xs" style="color: #6b7280">Router</p>
+              <p class="text-xs font-bold text-white mt-0.5">{{ detailCustomer.router_name || detailCustomer.last_router_id || 'Unassigned' }}</p>
+            </div>
+            <div class="p-3 rounded-xl" style="background: #0a0a0f; border: 1px solid var(--border)">
+              <p class="text-xs" style="color: #6b7280">Free Data / Status</p>
+              <p class="text-xs font-bold mt-0.5" :class="detailCustomer.device_online ? 'text-emerald-400' : 'text-white'">
+                {{ ((Number(detailCustomer.free_bytes || 0)) / 1048576).toFixed(1) }} MB · {{ detailCustomer.device_online ? 'LIVE SESSION' : 'Offline' }}
+              </p>
+            </div>
+          </div>
+          <div v-if="detailDevices.length" class="flex flex-wrap gap-2">
+            <span v-for="d in detailDevices" :key="d.mac_address" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-white">
+              {{ d.mac_address }}
+              <span v-if="d.online" class="ml-1 text-emerald-400 font-sans font-bold">● LIVE</span>
+            </span>
+          </div>
+        </div>
+
         <!-- Payment History -->
         <div class="mb-6">
           <h4 class="text-sm font-medium text-white mb-3"><i class="fas fa-credit-card mr-1" style="color: #FF7A30"></i> Payment History</h4>
@@ -382,11 +425,13 @@ const search = ref('')
 const statusFilter = ref('')
 const customers = ref([])
 const stats = ref({ total: 0, active: 0, suspended: 0, onlineNow: 0, totalRevenue: 0, arpu: 0, churnedUsers: 0, todayNew: 0, weekNew: 0, monthNew: 0, byPackage: [], growth: [] })
+const statsError = ref('')
 const pagination = ref({ page: 1, limit: 20, total: 0, pages: 0 })
 
 const detailCustomer = ref(null)
 const detailPayments = ref([])
 const detailVouchers = ref([])
+const detailDevices = ref([])
 
 const adjustTarget = ref(null)
 const adjustAction = ref('extend')
@@ -528,12 +573,16 @@ function renderCustomerCharts(attempt = 0) {
 }
 
 async function loadStats() {
+  statsError.value = ''
   try {
     const r = await adminGet('/business/customers/stats')
     Object.assign(stats.value, r)
     await nextTick()
     renderCustomerCharts()
-  } catch (e) { console.error(e) }
+  } catch (e) {
+    console.error(e)
+    statsError.value = e.response?.data?.message || 'Failed to load customer stats & growth graphs.'
+  }
 }
 
 async function loadCustomers() {
@@ -557,6 +606,7 @@ async function viewCustomer(c) {
     detailCustomer.value = r.customer
     detailPayments.value = r.payments || []
     detailVouchers.value = r.vouchers || []
+    detailDevices.value = r.devices || []
   } catch (e) { showToast('Failed to load details', 'error') }
 }
 
@@ -598,8 +648,8 @@ async function quickActivate() {
 }
 
 function exportCSV() {
-  const headers = ['ID', 'Name', 'Phone', 'Package', 'Expires', 'Spent', 'Status']
-  const rows = customers.value.map(c => [c.id, c.name, c.phone_number, c.package || '', expiryOf(c) ? fmtDateTime(expiryOf(c)) : '', c.moneyspent, c.is_active ? 'Active' : 'Suspended'])
+  const headers = ['ID', 'Name', 'Phone', 'Device MAC', 'Router', 'Package', 'Expires', 'Spent', 'Status']
+  const rows = customers.value.map(c => [c.id, c.name, c.phone_number, c.mac_address || '', c.router_name || c.last_router_id || '', c.package || '', expiryOf(c) ? fmtDateTime(expiryOf(c)) : '', c.moneyspent, c.is_active ? 'Active' : 'Suspended'])
   const csv = [headers, ...rows].map(r => r.join(',')).join('\n')
   const blob = new Blob([csv], { type: 'text/csv' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'customers.csv'; a.click()
