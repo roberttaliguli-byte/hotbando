@@ -1,6 +1,6 @@
 <template>
   <div class="stage">
-    <div id="appShell" class="app-shell" :class="{ 'light-glass': glassLight }">
+    <div id="appShell" class="app-shell">
       <canvas ref="confettiCanvas" id="confettiCanvas"></canvas>
 
       <!-- Mandatory App Install Gate right after Login / Signup -->
@@ -782,14 +782,12 @@
                 </button>
               </div>
 
-              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+              <div class="flex items-center justify-between pt-3 border-t border-white/10 hb-setting-row">
                 <div>
                   <p class="text-sm font-bold">{{ t('Mwonekano', 'Appearance') }}</p>
-                  <p class="text-xs text-white/60">{{ t('Giza / Mwanga Mwororo', 'Dark / Warm Light Glass') }}</p>
+                  <p class="text-xs text-white/60">{{ t('Giza / Mwanga Mweupe', 'Dark / Premium Light') }}</p>
                 </div>
-                <div class="switch-track" :class="{ on: glassLight }" @click="glassLight = !glassLight">
-                  <div class="switch-thumb"></div>
-                </div>
+                <ThemeToggle />
               </div>
 
               <!-- Restored Available Ads row matching UI_UX-DESIGN/next_highbrid/index.html -->
@@ -1353,6 +1351,7 @@ import { useHotspotStore } from '../../stores/hotspot'
 import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
 import PesapalCheckoutModal from '../../components/PesapalCheckoutModal.vue'
 import MandatoryInstallGate from '../../components/MandatoryInstallGate.vue'
+import ThemeToggle from '../../components/ThemeToggle.vue'
 import { useHotspotI18n } from '../../utils/hotspotI18n'
 
 const router = useRouter()
@@ -1486,7 +1485,6 @@ const activeTab = ref('home')
 const activeSheet = ref('')
 const searchOpen = ref(false)
 const searchQuery = ref('')
-const glassLight = ref(false)
 const toastVisible = ref(false)
 const toastText = ref('')
 const confettiCanvas = ref(null)
@@ -2893,12 +2891,12 @@ async function logout() {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(circle at 20% 20%, rgba(255, 138, 65, 0.30) 0%, transparent 48%),
-    radial-gradient(circle at 80% 80%, rgba(224, 107, 46, 0.26) 0%, transparent 52%),
-    linear-gradient(160deg, #1d0c05 0%, #0d0502 100%);
+    radial-gradient(circle at 20% 20%, var(--hb-app-stage-1) 0%, transparent 48%),
+    radial-gradient(circle at 80% 80%, var(--hb-app-stage-2) 0%, transparent 52%),
+    linear-gradient(160deg, var(--hb-app-stage-base-1) 0%, var(--hb-app-stage-base-2) 100%);
   position: relative;
   overflow: hidden;
-  color: #fff;
+  color: var(--hb-app-ink);
 }
 
 .app-shell {
@@ -2906,7 +2904,8 @@ async function logout() {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #1a0b05;
+  background: var(--hb-app-shell);
+  color: var(--hb-app-ink);
   display: flex;
 }
 
@@ -3025,19 +3024,19 @@ async function logout() {
 
 .glass-dark {
   position: relative;
-  background: linear-gradient(160deg, rgba(48, 22, 10, 0.90) 0%, rgba(22, 9, 4, 0.95) 100%);
+  background: var(--hb-app-dark);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 196, 152, 0.24);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 212, 0.26);
+  border: 1px solid var(--hb-app-glass-border);
+  box-shadow: var(--hb-app-glass-shadow);
 }
 
 .glass-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(255, 185, 135, 0.18) 0%, rgba(240, 138, 75, 0.11) 55%, rgba(255, 122, 48, 0.06) 100%);
-  border: 1px solid rgba(255, 200, 160, 0.28);
-  box-shadow: 0 10px 26px rgba(12, 4, 1, 0.28), inset 0 1px 0 rgba(255, 236, 220, 0.38);
+  background: var(--hb-app-glass);
+  border: 1px solid var(--hb-app-glass-border);
+  box-shadow: var(--hb-app-glass-shadow);
 }
 
 .glass-orb {
@@ -3050,14 +3049,68 @@ async function logout() {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.52);
 }
 
-.app-shell.light-glass .page-bg {
-  background: radial-gradient(circle at 25% 10%, #5c2b16 0%, #36170b 52%, #220e06 100%) !important;
-}
+.page-bg { background: radial-gradient(circle at 25% 10%, var(--hb-app-stage-1) 0%, transparent 60%); }
 
-.app-shell.light-glass .glass-card {
-  background: linear-gradient(145deg, rgba(255, 205, 165, 0.26) 0%, rgba(240, 138, 75, 0.16) 100%);
-  border-color: rgba(255, 220, 190, 0.38);
+/* ===== Premium Light Mode for Customer App ===== */
+:root[data-theme="light"] .stage {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 138, 65, 0.10) 0%, transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(234, 106, 36, 0.08) 0%, transparent 50%),
+    linear-gradient(160deg, #FFF9F4 0%, #F3EAE1 100%);
+  color: var(--hb-app-ink);
 }
+:root[data-theme="light"] .app-shell {
+  background: var(--hb-app-shell);
+  color: var(--hb-app-ink);
+  border-color: var(--hb-app-glass-border);
+}
+:root[data-theme="light"] .glass-card,
+:root[data-theme="light"] .glass-dark,
+:root[data-theme="light"] .glass-orb,
+:root[data-theme="light"] .glass-orange-soft {
+  background: var(--hb-app-glass);
+  border-color: var(--hb-app-glass-border);
+  box-shadow: var(--hb-app-glass-shadow);
+  color: var(--hb-app-ink);
+}
+:root[data-theme="light"] .app-shell .text-white { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell .text-white\/40 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/50 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/55 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/60 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/65 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/70 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell .text-white\/75 { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell .text-white\/80 { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell .text-white\/85 { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell .text-white\/90 { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell .border-white\/10,
+:root[data-theme="light"] .app-shell .border-white\/15,
+:root[data-theme="light"] .app-shell .border-white\/20,
+:root[data-theme="light"] .app-shell .border-white\/25 { border-color: var(--hb-app-line) !important; }
+:root[data-theme="light"] .app-shell .bg-white\/10,
+:root[data-theme="light"] .app-shell .bg-white\/15,
+:root[data-theme="light"] .app-shell .bg-white\/20 { background-color: var(--hb-app-chip) !important; }
+:root[data-theme="light"] .app-shell .text-orange-300 { color: var(--hb-brand) !important; }
+:root[data-theme="light"] .app-shell .text-orange-200 { color: var(--hb-brand-deep) !important; }
+:root[data-theme="light"] .app-shell .bg-orange-300 { background-color: var(--hb-brand) !important; }
+
+/* Brand-filled controls keep crisp white ink */
+:root[data-theme="light"] .app-shell .glass-orange,
+:root[data-theme="light"] .app-shell .glass-orange *,
+:root[data-theme="light"] .app-shell .balance-card,
+:root[data-theme="light"] .app-shell .balance-card *,
+:root[data-theme="light"] .app-shell .cta-shimmer,
+:root[data-theme="light"] .app-shell .cta-shimmer *,
+:root[data-theme="light"] .app-shell #bottomNav,
+:root[data-theme="light"] .app-shell #bottomNav *,
+:root[data-theme="light"] .app-shell #navIndicator { color: #fff !important; }
+:root[data-theme="light"] .app-shell #bottomNav {
+  background: linear-gradient(145deg, #FF9A54 0%, #EA6A24 100%) !important;
+  border-color: rgba(255, 224, 195, 0.55) !important;
+  box-shadow: 0 12px 28px rgba(234, 106, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+}
+:root[data-theme="light"] .app-shell .glass-orange { border-color: rgba(255, 224, 195, 0.5); }
 
 .tap-scale {
   transition: transform 0.14s ease, opacity 0.14s ease;

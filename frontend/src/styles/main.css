@@ -1,8 +1,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
   font-family: 'Poppins', sans-serif;
-  background: #0a0a0f;
-  color: #f0f0f5;
+  background: var(--hb-canvas, #0a0a0f);
+  color: var(--hb-text, #f0f0f5);
 }
 
 /* ===== Dark Theme Design System ===== */

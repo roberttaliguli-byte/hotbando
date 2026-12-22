@@ -6,12 +6,14 @@
     </div>
   </div>
 
-  <div v-else-if="isPublic || isFullscreenAuth" class="min-h-screen bg-[#0a0a0f]">
+  <div v-else-if="isPublic || isFullscreenAuth" class="min-h-screen bg-[#0a0a0f] relative">
+    <div class="absolute top-4 right-4 z-20"><ThemeToggle compact /></div>
     <router-view />
   </div>
 
-  <div v-else class="min-h-screen bg-[#0a0a0f]">
+  <div v-else class="min-h-screen bg-[#0a0a0f] relative">
     <div class="ig-app">
+      <div class="absolute top-3 right-3 z-20"><ThemeToggle compact /></div>
       <main class="ig-main">
         <router-view />
       </main>
@@ -47,6 +49,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../stores/hotspot'
 import { hotspotPost } from '../api/client'
 import { useHotspotI18n } from '../utils/hotspotI18n'
+import ThemeToggle from '../components/ThemeToggle.vue'
 
 const { t } = useHotspotI18n()
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-screen overflow-hidden" :class="{ 'admin-ui': compactAdmin }" style="background: #0a0a0f">
+  <div class="hb-layout flex h-screen overflow-hidden" :class="{ 'admin-ui': compactAdmin }">
     <!-- Mobile overlay -->
     <div
       v-if="sidebarOpen"
@@ -9,9 +9,8 @@
 
     <!-- Sidebar -->
     <aside
-      class="fixed top-0 left-0 z-50 h-full flex flex-col transition-transform duration-300 lg:translate-x-0"
+      class="hb-sidebar fixed top-0 left-0 z-50 h-full flex flex-col transition-transform duration-300 lg:translate-x-0"
       :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full', compactAdmin ? 'w-[244px] sm:w-[252px]' : 'w-[272px]']"
-      style="background: linear-gradient(180deg, #111118 0%, #0d0d14 100%); border-right: 1px solid #1c1c28"
     >
       <!-- Logo -->
       <div class="flex items-center gap-2.5 border-b border-white/5" :class="compactAdmin ? 'px-4 py-3.5' : 'px-5 py-5'">
@@ -76,7 +75,7 @@
     <!-- Main content -->
     <div class="flex-1 flex flex-col min-w-0" :class="compactAdmin ? 'lg:ml-[252px]' : 'lg:ml-[272px]'">
       <!-- Top header -->
-      <header class="flex items-center justify-between px-3 sm:px-4 lg:px-5 flex-shrink-0 sticky top-0 z-30" :class="compactAdmin ? 'h-12' : 'h-14'" style="background: #111118; border-bottom: 1px solid #1e1e2a">
+      <header class="hb-topbar flex items-center justify-between px-3 sm:px-4 lg:px-5 flex-shrink-0 sticky top-0 z-30" :class="compactAdmin ? 'h-12' : 'h-14'">
         <!-- Left: hamburger + compact title/date -->
         <div class="flex items-center gap-2.5 min-w-0">
           <button @click="sidebarOpen = true" class="lg:hidden text-white/70 hover:text-white p-1.5 -ml-1 rounded-lg hover:bg-white/5 flex-shrink-0" aria-label="Menu">
@@ -92,8 +91,9 @@
           </div>
         </div>
 
-        <!-- Right: notifications + user -->
+        <!-- Right: appearance + notifications + user -->
         <div class="flex items-center gap-2 flex-shrink-0">
+          <ThemeToggle compact />
           <!-- Notification bell -->
           <div class="relative">
             <button
@@ -105,10 +105,10 @@
               <span v-if="unreadCount > 0" class="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] rounded-full flex items-center justify-center font-bold">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
             </button>
             <!-- Notification dropdown -->
-            <div v-if="showNotifications" class="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl shadow-2xl z-50" style="background: #16161f; border: 1px solid #1e1e2a" @click.self="showNotifications = false">
-              <div class="p-2.5 border-b font-semibold text-xs text-white" style="border-color: #1e1e2a">Notifications</div>
+            <div v-if="showNotifications" class="hb-popover absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl shadow-2xl z-50" @click.self="showNotifications = false">
+              <div class="p-2.5 border-b font-semibold text-xs text-white hb-border">Notifications</div>
               <div class="max-h-72 overflow-y-auto">
-                <div v-for="n in notifications" :key="n.id" class="px-3 py-2 border-b cursor-pointer transition-colors" :style="{ borderColor: '#1e1e2a', background: !n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent' }" @mouseover="$event.currentTarget.style.background='rgba(255,255,255,0.03)'" @mouseleave="$event.currentTarget.style.background=!n.is_read ? 'rgba(255,122,48,0.05)' : 'transparent'">
+                <div v-for="n in notifications" :key="n.id" class="hb-notif-row px-3 py-2 border-b cursor-pointer transition-colors" :class="{ 'is-unread': !n.is_read }" @mouseover="$event.currentTarget.classList.add('is-hover')" @mouseleave="$event.currentTarget.classList.remove('is-hover')">
                   <div class="flex items-start gap-2">
                     <i class="fas fa-circle mt-1.5 text-[7px]" :class="n.notification_type === 'success' ? 'text-green-500' : n.notification_type === 'error' ? 'text-red-500' : 'text-blue-500'"></i>
                     <div class="flex-1 min-w-0">
@@ -134,8 +134,8 @@
               <span class="hidden sm:block text-xs font-medium text-white/75 max-w-[120px] truncate">{{ user?.name || 'User' }}</span>
               <i class="fas fa-chevron-down text-[9px] text-white/35"></i>
             </button>
-            <div v-if="showUserMenu" class="absolute right-0 mt-2 w-48 rounded-xl shadow-2xl z-50 py-1" style="background: #16161f; border: 1px solid #1e1e2a">
-              <div class="px-3.5 py-2.5 border-b" style="border-color: #1e1e2a">
+            <div v-if="showUserMenu" class="hb-popover absolute right-0 mt-2 w-48 rounded-xl shadow-2xl z-50 py-1">
+              <div class="px-3.5 py-2.5 border-b hb-border">
                 <p class="text-xs font-semibold text-white truncate">{{ user?.name || 'User' }}</p>
                 <p class="text-[11px] text-white/45 truncate">{{ user?.email || '' }}</p>
               </div>
@@ -165,6 +165,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import ThemeToggle from './ThemeToggle.vue'
 
 const props = defineProps({
   title: { type: String, default: 'Panel' },
@@ -234,3 +235,27 @@ watch(route, () => {
   showUserMenu.value = false
 })
 </script>
+
+<style scoped>
+.hb-layout { background: var(--hb-canvas); color: var(--hb-text); }
+.hb-sidebar {
+  background: linear-gradient(180deg, var(--hb-sidebar-top) 0%, var(--hb-sidebar-bottom) 100%);
+  border-right: 1px solid var(--hb-border);
+}
+.hb-topbar {
+  background: var(--hb-header);
+  border-bottom: 1px solid var(--hb-border);
+}
+.hb-popover {
+  background: var(--hb-surface-raised);
+  border: 1px solid var(--hb-border);
+  box-shadow: var(--hb-shadow-pop);
+}
+.hb-border { border-color: var(--hb-border); }
+.hb-notif-row {
+  border-color: var(--hb-border);
+  background: transparent;
+}
+.hb-notif-row.is-unread { background: var(--hb-brand-soft); }
+.hb-notif-row.is-hover { background: var(--hb-hover-wash); }
+</style>
