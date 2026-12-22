@@ -280,10 +280,25 @@ router.post('/packages', async (req, res) => {
 router.put('/packages/:id', async (req, res) => {
   try {
     const db = require('../config/database');
-    const { name, description, duration_hours, price, currency, data_limit_mb, speed_limit_mbps, is_active, sort_order } = req.body;
+    const [existingRows] = await db.execute('SELECT * FROM packages WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Package not found' });
+    }
+    const cur = existingRows[0];
+    const body = req.body || {};
+    const name = body.name !== undefined ? body.name : cur.name;
+    const description = body.description !== undefined ? body.description : (cur.description || '');
+    const duration_hours = body.duration_hours !== undefined ? Number(body.duration_hours) : Number(cur.duration_hours);
+    const price = body.price !== undefined ? Number(body.price) : Number(cur.price);
+    const currency = body.currency !== undefined ? body.currency : (cur.currency || 'TZS');
+    const data_limit_mb = body.data_limit_mb !== undefined ? Number(body.data_limit_mb) : Number(cur.data_limit_mb || 0);
+    const speed_limit_mbps = body.speed_limit_mbps !== undefined ? Number(body.speed_limit_mbps) : Number(cur.speed_limit_mbps || 0);
+    const is_active = body.is_active !== undefined ? Number(body.is_active) : Number(cur.is_active ?? 1);
+    const sort_order = body.sort_order !== undefined ? Number(body.sort_order) : Number(cur.sort_order || 0);
+
     await db.execute(
       'UPDATE packages SET name=?, description=?, duration_hours=?, price=?, currency=?, data_limit_mb=?, speed_limit_mbps=?, is_active=?, sort_order=? WHERE id=?',
-      [name, description || '', duration_hours, price, currency || 'TZS', data_limit_mb || 0, speed_limit_mbps || 0, is_active !== undefined ? is_active : 1, sort_order || 0, req.params.id]
+      [name, description, duration_hours, price, currency, data_limit_mb, speed_limit_mbps, is_active, sort_order, req.params.id]
     );
     res.json({ success: true, message: 'Package updated' });
   } catch (e) { res.status(500).json({ success: false, error: e.message }); }

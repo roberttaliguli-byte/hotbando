@@ -1382,24 +1382,28 @@ class MikrotikService {
     // ==================== COMPREHENSIVE STATUS ====================
 
     /**
-     * Get complete router status (for dashboard)
+     * Get complete router status & device sensors (for admin dashboard & live probe)
      */
     async getFullRouterStatus(routerID) {
         try {
             const conn = await this.getRouterConnection(routerID);
 
             // Fetch core telemetry (identity + resource must respond) alongside
-            // active HotSpot sessions and interface inventory.
+            // active HotSpot sessions, interfaces, and optional RouterOS GPS/note location sensors.
             const [
                 identityResult,
                 resourceResult,
                 sessionsResult,
-                interfacesResult
+                interfacesResult,
+                gpsResult,
+                noteResult
             ] = await Promise.all([
                 conn.write('/system/identity/print'),
                 conn.write('/system/resource/print'),
                 conn.write('/ip/hotspot/active/print').catch(() => []),
-                conn.write('/interface/print').catch(() => [])
+                conn.write('/interface/print').catch(() => []),
+                conn.write('/system/gps/print').catch(() => []),
+                conn.write('/system/note/print').catch(() => [])
             ]);
 
             const identity = Array.isArray(identityResult) ? (identityResult[0] || {}) : {};
@@ -1409,11 +1413,104 @@ class MikrotikService {
             }
             const sessions = Array.isArray(sessionsResult) ? sessionsResult : [];
             const interfaces = Array.isArray(interfacesResult) ? interfacesResult : [];
+            const gpsRow = Array.isArray(gpsResult) ? (gpsResult[0] || {}) : {};
+            const noteRow = Array.isArray(noteResult) ? (noteResult[0] || {}) : {};
 
-            // Calculate memory usage percentage
+            // Extract live device sensor coordinates if MikroTik GPS or structured system-note is present.
+            const parseCoord = (raw) => {
+                if (raw === undefined || raw === null || raw === '') return null;
+                const s = String(raw).trim();
+                const dms = s.match(/^([NSEW])\s*(\d+)\s+(\d+)\s+'?\s*([\d.]+)/i);
+                if (dms) {
+                    const deg = Number(dms[2]) + Number(dms[3]) / 60 + Number(dms[4]) / 3600;
+                    const sign = /^[SW]/i.test(dms[1]) ? -1 : 1;
+                    return Number((sign * deg).toFixed(6));
+                }
+                const num = Number(s);
+                return Number.isFinite(num) ? Number(num.toFixed(6)) : null;
+            };
+
+            let sensorLat = parseCoord(gpsRow.latitude ?? gpsRow.lat);
+            let sensorLng = parseCoord(gpsRow.longitude ?? gpsRow.lon ?? gpsRow.lng);
+            let sensorSource = (sensorLat !== null && sensorLng !== null && !(sensorLat === 0 && sensorLng === 0))
+                ? 'device_gps'
+                : null;
+            let sensorNoteName = null;
+
+            const noteText = String(noteRow.note || '');
+            const noteMatch = noteText.match(/HOTBANDO_LOC:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:\s*\|\s*([^\r\n;]+))?/i);
+            if (!sensorSource && noteMatch) {
+                const nLat = Number(noteMatch[1]);
+                const nLng = Number(noteMatch[2]);
+                if (Number.isFinite(nLat) && Number.isFinite(nLng) && nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180 && !(nLat === 0 && nLng === 0)) {
+                    sensorLat = Number(nLat.toFixed(6));
+                    sensorLng = Number(nLng.toFixed(6));
+                    sensorSource = 'device_note';
+                    sensorNoteName = noteMatch[3] ? String(noteMatch[3]).trim() : null;
+                }
+            }
+
             const totalMem = parseInt(resource['total-memory']) || 1;
             const freeMem = parseInt(resource['free-memory']) || 0;
             const memoryUsage = Math.round(((totalMem - freeMem) / totalMem) * 100);
+            const cpuLoad = parseInt(resource['cpu-load']) || 0;
+
+            let storedLocation = {
+                name: null,
+                city: null,
+                region: null,
+                address: null,
+                latitude: sensorLat,
+                longitude: sensorLng,
+                source: sensorSource || 'unassigned',
+                gpsDetected: sensorSource === 'device_gps',
+                satellites: gpsRow.satellites ? Number(gpsRow.satellites) : null
+            };
+            try {
+                const db = require('../config/database');
+                const [dbRows] = await db.execute(
+                    `SELECT m.location_name, m.location_city, m.location_region, m.location_address,
+                            COALESCE(m.latitude, l.latitude) AS resolved_lat,
+                            COALESCE(m.longitude, l.longitude) AS resolved_lng,
+                            l.name AS site_name, l.city AS site_city, l.region AS site_region, l.address AS site_address
+                     FROM mikrotiks m
+                     LEFT JOIN locations l ON m.location_id = l.id
+                     WHERE m.router_id = ? LIMIT 1`,
+                    [routerID]
+                );
+                const dbRow = dbRows?.[0];
+                if (dbRow) {
+                    const finalLat = sensorLat !== null ? sensorLat : (dbRow.resolved_lat != null ? Number(dbRow.resolved_lat) : null);
+                    const finalLng = sensorLng !== null ? sensorLng : (dbRow.resolved_lng != null ? Number(dbRow.resolved_lng) : null);
+                    const finalName = sensorNoteName || dbRow.location_name || dbRow.site_name || null;
+                    storedLocation = {
+                        name: finalName,
+                        city: dbRow.location_city || dbRow.site_city || null,
+                        region: dbRow.location_region || dbRow.site_region || null,
+                        address: dbRow.location_address || dbRow.site_address || null,
+                        latitude: finalLat,
+                        longitude: finalLng,
+                        source: sensorSource || (finalLat !== null && finalLng !== null ? 'site_location' : 'unassigned'),
+                        gpsDetected: sensorSource === 'device_gps',
+                        satellites: gpsRow.satellites ? Number(gpsRow.satellites) : null
+                    };
+                    await db.execute(
+                        `UPDATE mikrotiks SET
+                            cpu_load = ?, memory_usage = ?, active_users = ?,
+                            latitude = COALESCE(?, latitude), longitude = COALESCE(?, longitude),
+                            location_name = COALESCE(?, location_name), updated_at = NOW()
+                         WHERE router_id = ?`,
+                        [cpuLoad, memoryUsage, sessions.length, sensorLat, sensorLng, sensorNoteName, routerID]
+                    );
+                    if (sensorSource && sensorLat !== null && sensorLng !== null) {
+                        await db.execute(
+                            `INSERT INTO router_location_history (router_id, latitude, longitude, location_name, location_type, moved_at)
+                             VALUES (?, ?, ?, ?, 'sensor', NOW())`,
+                            [routerID, sensorLat, sensorLng, finalName || routerID]
+                        ).catch(() => {});
+                    }
+                }
+            } catch (_) {}
 
             return {
                 success: true,
@@ -1424,13 +1521,14 @@ class MikrotikService {
                     managementReachable: true,
                     uptime: resource.uptime || '0s',
                     version: resource.version || 'Unknown',
-                    cpu: parseInt(resource['cpu-load']) || 0,
+                    cpu: cpuLoad,
                     memory: memoryUsage,
                     activeUsers: sessions.length,
                     interfaces: interfaces.filter(i => i.disabled !== 'true' && i.disabled !== true).length,
                     totalInterfaces: interfaces.length,
                     platform: resource.platform || 'Unknown',
                     boardName: resource['board-name'] || 'Unknown',
+                    location: storedLocation,
                     lastChecked: new Date().toISOString()
                 }
             };

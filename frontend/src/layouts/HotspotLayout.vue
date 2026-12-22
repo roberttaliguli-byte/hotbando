@@ -18,16 +18,16 @@
 
       <nav class="ig-nav">
         <router-link to="/hotspot/dashboard" class="ig-nav-item" :class="{ active: route.name === 'hotspot-dashboard' }">
-          <i class="fa-solid fa-house"></i><span>Nyumbani</span>
+          <i class="fa-solid fa-house"></i><span>{{ t('Nyumbani', 'Home') }}</span>
         </router-link>
         <router-link to="/hotspot/subscribe" class="ig-nav-item" :class="{ active: route.name === 'hotspot-subscribe' }">
-          <i class="fa-solid fa-store"></i><span>Vifurushi</span>
+          <i class="fa-solid fa-store"></i><span>{{ t('Vifurushi', 'Packages') }}</span>
         </router-link>
         <router-link to="/hotspot/ads" class="ig-nav-item" :class="{ active: route.name === 'hotspot-ads' }">
-          <i class="fa-solid fa-circle-play"></i><span>Matangazo</span>
+          <i class="fa-solid fa-circle-play"></i><span>{{ t('Matangazo', 'Ads') }}</span>
         </router-link>
         <button class="ig-nav-item" :disabled="logoutBusy" @click="logout">
-          <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i><span>{{ logoutBusy ? 'Subiri...' : 'Toka' }}</span>
+          <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i><span>{{ logoutBusy ? t('Subiri...', 'Wait...') : t('Toka', 'Logout') }}</span>
         </button>
       </nav>
       <div
@@ -46,6 +46,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../stores/hotspot'
 import { hotspotPost } from '../api/client'
+import { useHotspotI18n } from '../utils/hotspotI18n'
+
+const { t } = useHotspotI18n()
 
 const route = useRoute()
 const router = useRouter()

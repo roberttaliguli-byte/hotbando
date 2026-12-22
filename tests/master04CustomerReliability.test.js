@@ -175,6 +175,30 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         expect(dashSrc).toContain('hasActiveBalance');
         expect(dashSrc).toContain('liveUsageSyncTimer');
         expect(dashSrc).toContain("paidMB.value = '0.00'");
+        expect(dashSrc).toContain('applyRewardSnapshot');
+        expect(dashSrc).toContain('useHotspotI18n');
+
+        // Shared English / Swahili setting applies across all customer hotspot views
+        for (const rel of [
+            'frontend/src/layouts/HotspotLayout.vue',
+            'frontend/src/components/MandatoryInstallGate.vue',
+            'frontend/src/views/hotspot/Login.vue',
+            'frontend/src/views/hotspot/Signup.vue',
+            'frontend/src/views/hotspot/Ads.vue',
+            'frontend/src/views/hotspot/Subscribe.vue',
+            'frontend/src/views/hotspot/Index.vue'
+        ]) {
+            const viewSrc = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+            expect(viewSrc).toContain('useHotspotI18n');
+        }
+
+        // Admin device location & sensor UI present
+        const adminDashSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/views/admin/Dashboard.vue'), 'utf8');
+        const adminRoutersSrc = fs.readFileSync(path.join(repoRoot, 'frontend/src/views/admin/Routers.vue'), 'utf8');
+        expect(adminDashSrc).toContain('admin-device-locations');
+        expect(adminDashSrc).toContain('routerLocations');
+        expect(adminRoutersSrc).toContain('captureDeviceGps');
+        expect(adminRoutersSrc).toContain('Device GPS Coordinates');
 
         // Social feed Search / Like / Comment / Share parity
         expect(dashSrc).toContain('searchSuggestions');
@@ -200,5 +224,127 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         expect(signupSrc).not.toContain('Already have account?');
         expect(layoutSrc).toContain('Nyumbani');
         expect(layoutSrc).toContain('Vifurushi');
+    });
+
+    test('/dashboard exposes recommendationWindow & zeroes adsRemaining when wave cooldown is active', async () => {
+        const recentTs = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+                return [[{
+                    id: 99,
+                    name: 'Wave User',
+                    phone_number: '0712000099',
+                    package: 'KARIBU HOT BANDO',
+                    moneyspent: 0,
+                    free_bytes: 500 * 1024 * 1024,
+                    paid_bytes_remaining: 0,
+                    paid_data_limit_bytes: 0,
+                    usage_until: null,
+                    is_active: 1
+                }]];
+            }
+            if (/COUNT\(\*\) as count FROM ad_views/i.test(sql)) return [[{ count: 3 }]];
+            if (/FROM system_settings/i.test(sql)) return [[{ setting_value: '8' }]];
+            if (/FROM ad_views\s+WHERE user_id = \? AND created_at/i.test(sql)) {
+                return [[{ ad_id: 1, data_earned: 500 * 1024 * 1024, created_at: recentTs }]];
+            }
+            if (/FROM ad_cta_events/i.test(sql)) return [[]];
+            return [[]];
+        });
+
+        const dash = await request(makeHotspotApp()).get('/api/hotspot/dashboard').set('x-forwarded-for', '41.59.10.20');
+        expect(dash.status).toBe(200);
+        expect(dash.body.freeMB).toBe('500.00');
+        expect(dash.body.freeActive).toBe(true);
+        expect(dash.body.hasActiveBalance).toBe(true);
+        expect(dash.body.adsRemaining).toBe(0);
+        expect(dash.body.canWatchAds).toBe(false);
+        expect(dash.body.recommendationWindow).toMatchObject({
+            capMB: 500,
+            earnedMB: 500,
+            remainingMB: 0,
+            cooldownActive: true
+        });
+    });
+
+    test('Admin settings update accepts { id, setting_value } and router location update persists sensor coordinates', async () => {
+        const adminController = require('../controllers/adminController');
+        db.execute.mockImplementation(async (sql) => {
+            if (/SELECT \* FROM mikrotiks WHERE id = \?/i.test(sql)) {
+                return [[{
+                    id: 7,
+                    router_id: 'HB-TEST',
+                    router_name: 'RB3011',
+                    host: '10.60.0.2',
+                    port: 8728,
+                    user: 'admin',
+                    ssid: 'HotBando-Free-WiFi',
+                    status: 'online',
+                    latitude: null,
+                    longitude: null
+                }]];
+            }
+            return [{ affectedRows: 1 }];
+        });
+
+        const mkRes = () => ({
+            statusCode: 200,
+            body: null,
+            status(c) { this.statusCode = c; return this; },
+            json(p) { this.body = p; return this; }
+        });
+
+        const resSet = mkRes();
+        await adminController.updateSystemSettings({ body: { id: 3, setting_value: '25' } }, resSet);
+        expect(resSet.statusCode).toBe(200);
+        expect(resSet.body.success).toBe(true);
+
+        const resLoc = mkRes();
+        await adminController.updateRouterLocation({
+            params: { id: '7' },
+            body: { location_name: 'Mlimani City', location_city: 'Dar es Salaam', latitude: -6.774123, longitude: 39.218456 }
+        }, resLoc);
+        expect(resLoc.statusCode).toBe(200);
+        expect(resLoc.body).toMatchObject({
+            success: true,
+            location: {
+                router_id: 'HB-TEST',
+                location_name: 'Mlimani City',
+                latitude: -6.774123,
+                longitude: 39.218456
+            }
+        });
+    });
+
+    test('mikrotik.getFullRouterStatus extracts device GPS / system note sensor coordinates', async () => {
+        const mikrotikService = require('../utils/mikrotik');
+        const mockConn = {
+            write: jest.fn(async (cmd) => {
+                if (cmd === '/system/identity/print') return [{ name: 'HB-RB3011' }];
+                if (cmd === '/system/resource/print') return [{ version: '7.19', uptime: '1h', 'total-memory': '1048576', 'free-memory': '524288', 'cpu-load': '12', 'board-name': 'RB3011UiAS' }];
+                if (cmd === '/ip/hotspot/active/print') return [];
+                if (cmd === '/interface/print') return [{ disabled: 'false' }];
+                if (cmd === '/system/gps/print') return [];
+                if (cmd === '/system/note/print') return [{ note: 'HOTBANDO_LOC: -6.792354, 39.208328 | UDSM Block A' }];
+                return [];
+            })
+        };
+        const connSpy = jest.spyOn(mikrotikService, 'getRouterConnection').mockResolvedValueOnce(mockConn);
+        db.execute.mockImplementation(async (sql) => {
+            if (/FROM mikrotiks m/i.test(sql)) {
+                return [[{ location_name: null, location_city: 'Dar es Salaam', resolved_lat: null, resolved_lng: null }]];
+            }
+            return [{ affectedRows: 1 }];
+        });
+
+        const probe = await mikrotikService.getFullRouterStatus('HB-RB3011');
+        connSpy.mockRestore();
+        expect(probe.success).toBe(true);
+        expect(probe.status.location).toMatchObject({
+            name: 'UDSM Block A',
+            latitude: -6.792354,
+            longitude: 39.208328,
+            source: 'device_note'
+        });
     });
 });

@@ -67,13 +67,13 @@
         </div>
 
         <section class="hb-hero">
-          <h1>Gusa kifurushi.<br><span class="accent">Ungwe sasa.</span></h1>
-          <p>Chagua bei yako, tazama tangazo, au weka vocha na namba yako ya simu kupata intaneti papo hapo.</p>
+          <h1>{{ t('Gusa kifurushi.', 'Tap a bundle.') }}<br><span class="accent">{{ t('Ungwe sasa.', 'Connect now.') }}</span></h1>
+          <p>{{ t('Chagua bei yako, tazama tangazo, au weka vocha na namba yako ya simu kupata intaneti papo hapo.', 'Pick a plan, watch an ad, or enter a voucher with your phone number to get online instantly.') }}</p>
         </section>
 
         <div class="hb-label">
-          <span>Chagua kifurushi</span>
-          <span class="sub">bonyeza moja tu</span>
+          <span>{{ t('Chagua kifurushi', 'Choose a bundle') }}</span>
+          <span class="sub">{{ t('bonyeza moja tu', 'one tap') }}</span>
         </div>
 
         <div v-if="packagesLoading" class="hb-packages">
@@ -107,29 +107,29 @@
         <button type="button" class="hb-ads-row" data-testid="quick-ads-btn" @click="chooseAds">
           <div class="hb-ads-icon"><i class="fa-solid fa-circle-play"></i></div>
           <div class="text-left min-w-0 flex-1">
-            <h3>Pata MB bure</h3>
-            <p>Weka namba yako, tazama tangazo fupi, pata internet bila kulipa.</p>
+            <h3>{{ t('Pata MB bure', 'Earn Free MB') }}</h3>
+            <p>{{ t('Weka namba yako, tazama tangazo fupi, pata internet bila kulipa.', 'Enter your phone, watch a short ad, and get free internet.') }}</p>
           </div>
-          <div class="hb-ads-badge">BURE</div>
+          <div class="hb-ads-badge">{{ t('BURE', 'FREE') }}</div>
         </button>
 
         <div class="hb-quick-tools">
           <button type="button" class="hb-voutcher-btn" data-testid="quick-voutcher-btn" @click="openVoucherFlow">
             <i class="fa-solid fa-ticket"></i>
-            <span>Voutcher</span>
+            <span>{{ t('Voutcher', 'Voucher') }}</span>
           </button>
           <p class="hb-hint">
             <i class="fa-solid fa-hand-pointer"></i>
-            <span>Gusa kifurushi, Voutcher, au MB bure</span>
+            <span>{{ t('Gusa kifurushi, Voutcher, au MB bure', 'Tap a bundle, Voucher, or Free MB') }}</span>
           </p>
         </div>
       </main>
 
       <div class="hb-bottom">
         <div class="hb-bottom-row">
-          <span>Tayari una akaunti?</span>
-          <button type="button" class="hb-link-btn" @click="openAuthModal('login')">Ingia</button>
-          <button type="button" class="hb-link-btn brand" @click="openAuthModal('signup')">Jisajili</button>
+          <span>{{ t('Tayari una akaunti?', 'Already have an account?') }}</span>
+          <button type="button" class="hb-link-btn" @click="openAuthModal('login')">{{ t('Ingia', 'Sign In') }}</button>
+          <button type="button" class="hb-link-btn brand" @click="openAuthModal('signup')">{{ t('Jisajili', 'Sign Up') }}</button>
         </div>
       </div>
     </div>
@@ -491,7 +491,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
 import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
 import PesapalCheckoutModal from '../../components/PesapalCheckoutModal.vue'
+
+const { t } = useHotspotI18n()
 
 const route = useRoute()
 const router = useRouter()

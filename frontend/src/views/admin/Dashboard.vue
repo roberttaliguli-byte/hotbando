@@ -16,6 +16,22 @@
     </template>
 
     <template v-else>
+      <!-- Admin Header & Refresh -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Platform Analytics &amp; Device Sensors</h2>
+          <p class="text-xs" style="color: #6b7280">Live ad performance, revenue distribution, and MikroTik hardware locations</p>
+        </div>
+        <button @click="loadDashboard()" :disabled="refreshing" class="btn btn-secondary btn-sm self-start sm:self-auto">
+          <i class="fas fa-sync-alt mr-1.5" :class="{ 'fa-spin': refreshing }"></i>{{ refreshing ? 'Refreshing...' : 'Refresh' }}
+        </button>
+      </div>
+
+      <div v-if="loadError" class="rounded-xl p-3 text-xs flex items-center justify-between gap-3" style="background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5">
+        <span><i class="fas fa-triangle-exclamation mr-1.5"></i>{{ loadError }}</span>
+        <button @click="loadDashboard()" class="underline font-bold">Retry</button>
+      </div>
+
       <!-- Stats row -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="stat-card">
@@ -139,6 +155,66 @@
         </div>
       </div>
 
+      <!-- MikroTik Device Locations & Live Sensors -->
+      <div class="section-card" data-testid="admin-device-locations">
+        <div class="section-header">
+          <h3 class="section-title"><i class="fas fa-map-marker-alt" style="color: #FF7A30"></i> MikroTik Device Locations &amp; Sensors</h3>
+          <div class="flex items-center gap-3">
+            <router-link to="/admin/routers" class="text-xs text-[#FF7A30] hover:underline">Pin Sensors</router-link>
+            <router-link to="/admin/locations" class="text-xs text-blue-400 hover:underline">Open Live Map</router-link>
+          </div>
+        </div>
+        <div class="section-body">
+          <div v-if="!(stats.routerLocations || []).length" class="text-center py-6 text-sm" style="color: #6b7280">
+            No registered MikroTik routers found yet.
+          </div>
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div
+              v-for="r in stats.routerLocations"
+              :key="r.router_id"
+              class="p-3.5 rounded-xl flex flex-col justify-between gap-2.5"
+              style="background: #0d0d14; border: 1px solid #1e1e2a"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-white truncate">{{ r.router_name || r.router_id }}</p>
+                  <p class="text-[11px] font-mono" style="color: #6b7280">{{ r.router_id }} <span v-if="r.model">&bull; {{ r.model }}</span></p>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 font-semibold" :class="r.status === 'online' ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'">
+                  {{ (r.status || 'offline').toUpperCase() }}
+                </span>
+              </div>
+              <div class="text-xs space-y-1" style="color: #9ca3af">
+                <p class="flex items-center gap-1.5">
+                  <i class="fas fa-location-dot text-[#FF7A30] w-3.5 text-center"></i>
+                  <span class="truncate text-white/90">{{ r.location_name || 'Location not set' }}<span v-if="r.city"> ({{ r.city }})</span></span>
+                </p>
+                <p v-if="r.latitude != null && r.longitude != null" class="flex items-center justify-between gap-2 text-[11px] font-mono">
+                  <span class="text-emerald-400">{{ Number(r.latitude).toFixed(5) }}, {{ Number(r.longitude).toFixed(5) }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 text-[10px] font-sans" style="color: #9ca3af">
+                    {{ r.location_source === 'device_sensor' ? 'Device Sensor' : 'Site Coords' }}
+                  </span>
+                </p>
+                <p v-else class="text-[11px]" style="color: #6b7280">No GPS coordinates pinned yet</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-white/5 text-[11px]">
+                <span style="color: #6b7280">CPU: <b class="text-white/80">{{ r.cpu_load || 0 }}%</b> &bull; RAM: <b class="text-white/80">{{ r.memory_usage || 0 }}%</b></span>
+                <a
+                  v-if="r.latitude != null && r.longitude != null"
+                  :href="`https://www.google.com/maps?q=${r.latitude},${r.longitude}`"
+                  target="_blank"
+                  rel="noopener"
+                  class="text-blue-400 hover:underline font-semibold"
+                >
+                  Map <i class="fas fa-external-link-alt text-[9px] ml-0.5"></i>
+                </a>
+                <router-link v-else to="/admin/routers" class="text-[#FF7A30] hover:underline font-semibold">Set Location</router-link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Recent Activity -->
       <div class="section-card">
         <div class="section-header">
@@ -177,6 +253,8 @@ const chartRef = ref(null)
 const socialAdsChartRef = ref(null)
 const sokoCommoditiesChartRef = ref(null)
 const loading = ref(true)
+const refreshing = ref(false)
+const loadError = ref('')
 const toast = ref(null)
 
 function showToast(message, type = 'success') {
@@ -184,7 +262,9 @@ function showToast(message, type = 'success') {
   setTimeout(() => { toast.value = null }, 3000)
 }
 
-onMounted(async () => {
+async function loadDashboard() {
+  refreshing.value = true
+  loadError.value = ''
   try {
     const [data, social] = await Promise.all([
       adminGet('/dashboard-stats'),
@@ -197,10 +277,14 @@ onMounted(async () => {
     if (social?.success) renderSocialMatrixCharts(social)
   } catch (e) {
     console.error(e)
+    loadError.value = e.response?.data?.message || 'Failed to load dashboard telemetry. Click Retry.'
   } finally {
     loading.value = false
+    refreshing.value = false
   }
-})
+}
+
+onMounted(loadDashboard)
 
 let socialAdsChart = null
 let sokoCommoditiesChart = null
@@ -303,7 +387,8 @@ async function approveAd(id) {
   try {
     await adminPost(`/approve-ad/${id}`)
     stats.value.pendingApprovals = (stats.value.pendingApprovals || []).filter(a => a.id !== id)
-    showToast('Ad approved!')
+    stats.value.activeAds = Number(stats.value.activeAds || 0) + 1
+    showToast('Ad approved and activated!')
   } catch (e) {
     showToast('Failed to approve', 'error')
   }

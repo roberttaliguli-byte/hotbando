@@ -471,6 +471,10 @@ exports.triggerAdCta = async (req, res) => {
                 ? 'Umefikia kikomo cha 500MB kwa sasa. Subiri dakika 20 kupata zawadi zaidi.'
                 : 'Hatua imerekodiwa.');
 
+        const freeMBFormatted = (Math.max(0, Number(newFreeBytes || 0)) / (1024 * 1024)).toFixed(2);
+        const untilMs = updatedUsageUntil ? new Date(updatedUsageUntil).getTime() : 0;
+        const remainingSeconds = untilMs > Date.now() ? Math.round((untilMs - Date.now()) / 1000) : 0;
+
         res.json({
             success: true,
             ctaTier: cta.cta_tier,
@@ -478,6 +482,12 @@ exports.triggerAdCta = async (req, res) => {
             ctaTarget: cta.cta_target,
             grantedMB,
             grantedMinutes,
+            freeMB: freeMBFormatted,
+            freeBytes: Math.max(0, Number(newFreeBytes || 0)),
+            remainingSeconds,
+            paidActive: remainingSeconds > 0,
+            freeActive: Math.max(0, Number(newFreeBytes || 0)) > 0,
+            hasActiveBalance: remainingSeconds > 0 || Math.max(0, Number(newFreeBytes || 0)) > 0,
             routerConnected,
             cooldownBlocked,
             message
@@ -618,6 +628,10 @@ exports.createSokoOrder = async (req, res) => {
             ? await syncPortalEntitlement(req, user.id, { freeBytes: newFreeBytes, usageUntil: updatedUsageUntil })
             : false;
 
+        const freeMBFormatted = (Math.max(0, Number(newFreeBytes || 0)) / (1024 * 1024)).toFixed(2);
+        const untilMs = updatedUsageUntil ? new Date(updatedUsageUntil).getTime() : 0;
+        const remainingSeconds = untilMs > Date.now() ? Math.round((untilMs - Date.now()) / 1000) : 0;
+
         res.json({
             success: true,
             orderId,
@@ -625,6 +639,12 @@ exports.createSokoOrder = async (req, res) => {
             totalAmount,
             bonusMbGranted: totalBonusMb,
             bonusMinutesGranted: totalBonusMinutes,
+            freeMB: freeMBFormatted,
+            freeBytes: Math.max(0, Number(newFreeBytes || 0)),
+            remainingSeconds,
+            paidActive: remainingSeconds > 0,
+            freeActive: Math.max(0, Number(newFreeBytes || 0)) > 0,
+            hasActiveBalance: remainingSeconds > 0 || Math.max(0, Number(newFreeBytes || 0)) > 0,
             routerConnected,
             message: totalBonusMb > 0 || totalBonusMinutes > 0
                 ? `Oda ${orderRef} imehifadhiwa! Umepata zawadi ya +${totalBonusMb} MB na dakika ${totalBonusMinutes} za intaneti.`

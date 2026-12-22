@@ -56,14 +56,14 @@
     <!-- ON WiFi — show login form -->
     <div v-else class="bg-[#111118] rounded-2xl shadow-2xl p-8 w-full max-w-md relative">
       <img src="/logo.png" class="h-12 mx-auto mb-6" alt="HotBando">
-      <h2 class="text-xl font-bold text-white mb-4 text-center">Ingia Kwenye Akaunti</h2>
+      <h2 class="text-xl font-bold text-white mb-4 text-center">{{ t('Ingia Kwenye Akaunti', 'Sign In') }}</h2>
       <form @submit.prevent="handleLogin" class="space-y-4">
-        <div><label class="input-label">Namba ya Simu</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
-        <div><label class="input-label">Neno la Siri</label><input v-model="password" type="password" required class="input" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
+        <div><label class="input-label">{{ t('Namba ya Simu', 'Phone Number') }}</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
+        <div><label class="input-label">{{ t('Neno la Siri', 'Password') }}</label><input v-model="password" type="password" required class="input" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? 'Subiri...' : 'Ingia Sasa' }}</button>
+        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? t('Subiri...', 'Please wait...') : t('Ingia Sasa', 'Sign In') }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">Huna akaunti? <router-link to="/hotspot/signup" class="text-[#FF7A30] hover:underline">Jisajili Hapa</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">{{ t('Huna akaunti?', 'No account yet?') }} <router-link to="/hotspot/signup" class="text-[#FF7A30] hover:underline">{{ t('Jisajili Hapa', 'Sign Up') }}</router-link></p>
     </div>
   </div>
 </template>
@@ -73,7 +73,10 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { hotspotPost } from '../../api/client'
 import { useHotspotStore } from '../../stores/hotspot'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
 import PhoneInput from '../../components/PhoneInput.vue'
+
+const { t } = useHotspotI18n()
 
 const router = useRouter()
 const route = useRoute()

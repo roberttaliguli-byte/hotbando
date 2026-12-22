@@ -408,7 +408,13 @@
               <p class="flex items-center gap-2"><i class="fas fa-fingerprint w-4 text-center" style="color: #4b5563"></i> <span class="font-mono text-xs">{{ r.router_id }}</span></p>
               <p class="flex items-center gap-2"><i class="fas fa-server w-4 text-center" style="color: #4b5563"></i> <span class="font-mono text-xs">{{ r.host }}:{{ r.port || 8728 }}</span></p>
               <p class="flex items-center gap-2"><i class="fas fa-wifi w-4 text-center" style="color: #4b5563"></i> {{ r.ssid || '---' }}</p>
-              <p class="flex items-center gap-2"><i class="fas fa-map-marker-alt w-4 text-center" style="color: #4b5563"></i> {{ r.location_name || 'No location' }}</p>
+              <p class="flex items-center gap-2">
+                <i class="fas fa-map-marker-alt w-4 text-center" style="color: #4b5563"></i>
+                <span class="truncate">{{ r.location_name || 'No location' }}</span>
+                <span v-if="r.latitude != null && r.longitude != null" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400">
+                  {{ Number(r.latitude).toFixed(4) }}, {{ Number(r.longitude).toFixed(4) }}
+                </span>
+              </p>
             </div>
             <div v-if="r.status === 'online'" class="grid grid-cols-2 gap-2 mb-3">
               <div class="p-2 rounded-lg" style="background: rgba(59,130,246,0.08)">
@@ -612,11 +618,28 @@
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div><label class="input-label">SSID</label><input v-model="form.ssid" class="form-input" placeholder="HotBando-WiFi"></div>
-            <div><label class="input-label">Location</label>
-              <select v-model="form.location_id" class="form-input">
+            <div><label class="input-label">Assigned Site Location</label>
+              <select v-model="form.location_id" class="form-input" @change="onEditLocationSelect">
                 <option :value="null">-- None --</option>
                 <option v-for="loc in locations" :key="loc.id" :value="loc.id">{{ loc.name }}</option>
               </select>
+            </div>
+          </div>
+          <div class="rounded-xl p-3 space-y-2.5" style="background: #0a0a0f; border: 1px solid var(--border)">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-white"><i class="fas fa-location-crosshairs mr-1 text-[#FF7A30]"></i> Device Location Sensor / GPS</span>
+              <button type="button" @click="captureDeviceGps" class="text-[11px] font-semibold text-[#FF7A30] hover:underline">
+                <i class="fas fa-crosshairs mr-1"></i> Use My Current GPS
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div><label class="input-label">Location Name</label><input v-model="form.location_name" class="form-input" placeholder="e.g. UDSM Hostels"></div>
+              <div><label class="input-label">City</label><input v-model="form.location_city" class="form-input" placeholder="Dar es Salaam"></div>
+              <div><label class="input-label">Region</label><input v-model="form.location_region" class="form-input" placeholder="Kinondoni"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="input-label">Latitude</label><input v-model.number="form.latitude" type="number" step="any" class="form-input" placeholder="-6.7924"></div>
+              <div><label class="input-label">Longitude</label><input v-model.number="form.longitude" type="number" step="any" class="form-input" placeholder="39.2083"></div>
             </div>
           </div>
           <div class="flex justify-end gap-3 pt-3" style="border-top: 1px solid var(--border)">
@@ -705,7 +728,7 @@ const terminalLines = ref([])
 const showForm = ref(false)
 const editing = ref(null)
 const saving = ref(false)
-const form = ref({ router_id: '', router_name: '', host: '', port: 8728, user: 'admin', password: '', ssid: '', location_id: null })
+const form = ref({ router_id: '', router_name: '', host: '', port: 8728, user: 'admin', password: '', ssid: '', location_id: null, location_name: '', location_city: '', location_region: '', latitude: null, longitude: null })
 const detailRouter = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
@@ -746,6 +769,8 @@ const detailInfoItems = computed(() => {
     { label: 'Serial', value: r.serial_number },
     { label: 'SSID', value: r.ssid },
     { label: 'Location', value: r.location_name },
+    { label: 'Device GPS Coordinates', value: (r.latitude != null && r.longitude != null) ? `${Number(r.latitude).toFixed(6)}, ${Number(r.longitude).toFixed(6)}` : 'Not set' },
+    { label: 'Location Sensor Source', value: r.location?.source || r.location_source || 'unassigned' },
     { label: 'WireGuard IP', value: r.wireguard_ip },
     { label: 'WireGuard Configured', value: r.wireguard_configured ? 'Yes' : 'No' },
     { label: 'Internet path (authenticated heartbeat)', value: r.status || 'unknown' },
@@ -1231,8 +1256,50 @@ async function rotateRouterCredentials(router) {
 }
 
 // ── Fleet management ──
+function onEditLocationSelect() {
+  const loc = locations.value.find(l => l.id === form.value.location_id)
+  if (!loc) return
+  if (!form.value.location_name && loc.name) form.value.location_name = loc.name
+  if (!form.value.location_city && loc.city) form.value.location_city = loc.city
+  if (!form.value.location_region && loc.region) form.value.location_region = loc.region
+  if (loc.latitude != null && loc.longitude != null) {
+    form.value.latitude = Number(loc.latitude)
+    form.value.longitude = Number(loc.longitude)
+  }
+}
+
+function captureDeviceGps() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    showToast('Browser geolocation is unavailable', 'error')
+    return
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      form.value.latitude = Number(pos.coords.latitude.toFixed(6))
+      form.value.longitude = Number(pos.coords.longitude.toFixed(6))
+      showToast('Device GPS coordinates captured')
+    },
+    () => showToast('Unable to read GPS coordinates; enter lat/lng manually', 'error'),
+    { enableHighAccuracy: true, timeout: 8000 }
+  )
+}
+
 function editRouter(r) {
-  form.value = { router_id: r.router_id, router_name: r.router_name, host: r.host, port: r.port || 8728, user: r.user || 'admin', password: '', ssid: r.ssid, location_id: r.location_id }
+  form.value = {
+    router_id: r.router_id,
+    router_name: r.router_name,
+    host: r.host,
+    port: r.port || 8728,
+    user: r.user || 'admin',
+    password: '',
+    ssid: r.ssid,
+    location_id: r.location_id,
+    location_name: r.location_name || '',
+    location_city: r.location_city || r.city || '',
+    location_region: r.location_region || r.region || '',
+    latitude: r.latitude != null ? Number(r.latitude) : null,
+    longitude: r.longitude != null ? Number(r.longitude) : null
+  }
   editing.value = r
   showForm.value = true
 }
@@ -1308,6 +1375,11 @@ async function checkRouterStatus(router = detailRouter.value, { notify = true } 
       memory_usage: live.memory,
       live_version: live.version,
       live_model: live.boardName,
+      location: live.location || detailRouter.value?.location || null,
+      location_name: live.location?.name || detailRouter.value?.location_name || null,
+      latitude: live.location?.latitude ?? detailRouter.value?.latitude ?? null,
+      longitude: live.location?.longitude ?? detailRouter.value?.longitude ?? null,
+      location_source: live.location?.source || detailRouter.value?.location_source || 'unassigned',
       live_checked_at: live.lastChecked || new Date().toISOString()
     }
     detailRouter.value = updatedRouter

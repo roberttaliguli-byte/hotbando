@@ -714,6 +714,20 @@ async function handleHeartbeat(req, res) {
             }
         }
 
+        // Optional device sensor telemetry (GPS coordinates, location name, CPU/RAM/active users)
+        const rawLat = body.latitude ?? body.lat;
+        const rawLng = body.longitude ?? body.lng ?? body.lon;
+        const parsedLat = rawLat !== undefined && rawLat !== null && rawLat !== '' ? Number(rawLat) : null;
+        const parsedLng = rawLng !== undefined && rawLng !== null && rawLng !== '' ? Number(rawLng) : null;
+        const hasValidSensorCoords = Number.isFinite(parsedLat) && Number.isFinite(parsedLng)
+            && parsedLat >= -90 && parsedLat <= 90
+            && parsedLng >= -180 && parsedLng <= 180
+            && !(parsedLat === 0 && parsedLng === 0);
+        const sensorLocationName = body.location_name ? String(body.location_name).trim().slice(0, 255) : null;
+        const sensorCpu = body.cpu_load !== undefined && body.cpu_load !== '' ? Math.max(0, Math.min(100, Number(body.cpu_load) || 0)) : null;
+        const sensorMem = body.memory_usage !== undefined && body.memory_usage !== '' ? Math.max(0, Math.min(100, Number(body.memory_usage) || 0)) : null;
+        const sensorUsers = body.active_users !== undefined && body.active_users !== '' ? Math.max(0, parseInt(body.active_users, 10) || 0) : null;
+
         await db.execute(
             // A router heartbeat proves only that its management script can
             // reach the API. Online status is promoted only above, after the
@@ -722,8 +736,40 @@ async function handleHeartbeat(req, res) {
              WHERE router_id = ?`,
             [routerID]
         );
+
+        if (hasValidSensorCoords || sensorLocationName || sensorCpu !== null || sensorMem !== null || sensorUsers !== null) {
+            try {
+                await db.execute(
+                    `UPDATE mikrotiks SET
+                        latitude = COALESCE(?, latitude),
+                        longitude = COALESCE(?, longitude),
+                        location_name = COALESCE(?, location_name),
+                        cpu_load = COALESCE(?, cpu_load),
+                        memory_usage = COALESCE(?, memory_usage),
+                        active_users = COALESCE(?, active_users)
+                     WHERE router_id = ?`,
+                    [
+                        hasValidSensorCoords ? Number(parsedLat.toFixed(6)) : null,
+                        hasValidSensorCoords ? Number(parsedLng.toFixed(6)) : null,
+                        sensorLocationName,
+                        sensorCpu,
+                        sensorMem,
+                        sensorUsers,
+                        routerID
+                    ]
+                );
+                if (hasValidSensorCoords) {
+                    await db.execute(
+                        `INSERT INTO router_location_history (router_id, latitude, longitude, location_name, location_type, moved_at)
+                         VALUES (?, ?, ?, ?, 'heartbeat_sensor', NOW())`,
+                        [routerID, Number(parsedLat.toFixed(6)), Number(parsedLng.toFixed(6)), sensorLocationName || routerID]
+                    ).catch(() => {});
+                }
+            } catch (_) {}
+        }
+
         const [latestRows] = await db.execute(
-            'SELECT setup_status, ssid, wireguard_ip, updated_at FROM mikrotiks WHERE router_id = ?', [routerID]
+            'SELECT setup_status, ssid, wireguard_ip, updated_at, latitude, longitude, location_name FROM mikrotiks WHERE router_id = ?', [routerID]
         );
         const latest = latestRows[0] || router;
 
@@ -737,7 +783,12 @@ async function handleHeartbeat(req, res) {
             verificationState,
             needsConfig: latest.setup_status !== 'configured',
             configVersion: latest.updated_at || null,
-            ssid: latest.ssid || null
+            ssid: latest.ssid || null,
+            location: (latest.latitude != null || latest.location_name) ? {
+                latitude: latest.latitude != null ? Number(latest.latitude) : null,
+                longitude: latest.longitude != null ? Number(latest.longitude) : null,
+                name: latest.location_name || null
+            } : null
         });
     } catch (error) {
         if (typeof db.isRetryableDbError === 'function' && db.isRetryableDbError(error)) {

@@ -1112,10 +1112,19 @@ const hotspotController = {
                 };
             }
 
+            const freeMBFormatted = (Math.max(0, Number(newFreeBytes || 0)) / (1024 * 1024)).toFixed(2);
+            const lockedUntilMs = lockedUsageUntil ? new Date(lockedUsageUntil).getTime() : 0;
+            const remainingSeconds = lockedUntilMs > Date.now() ? Math.round((lockedUntilMs - Date.now()) / 1000) : 0;
+
             res.json({ 
                 success: true, 
                 addedMB: rewardMB,
                 totalMB: newTotalMB,
+                freeMB: freeMBFormatted,
+                freeBytes: Math.max(0, Number(newFreeBytes || 0)),
+                remainingSeconds,
+                freeActive: Math.max(0, Number(newFreeBytes || 0)) > 0,
+                hasActiveBalance: remainingSeconds > 0 || Math.max(0, Number(newFreeBytes || 0)) > 0,
                 routerConnected,
                 pendingRouter,
                 adsWatchedToday: viewsCountBefore + 1,

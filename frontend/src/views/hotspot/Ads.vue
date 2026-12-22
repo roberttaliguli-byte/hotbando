@@ -4,8 +4,8 @@
     <div class="px-4 pt-4 pb-3 flex items-center justify-between">
       <button class="ig-back" @click="selectedAd ? backToList() : router.push('/hotspot/dashboard')" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
       <div class="text-center flex-1">
-        <p class="text-xs text-white/50">Reels</p>
-        <h1 class="text-xl font-bold text-white">Watch Ads</h1>
+        <p class="text-xs text-white/50">{{ t('Matangazo', 'Reels') }}</p>
+        <h1 class="text-xl font-bold text-white">{{ t('Tazama Matangazo', 'Watch Ads') }}</h1>
       </div>
       <span class="w-8"></span>
     </div>
@@ -121,8 +121,8 @@
     <div v-else>
       <div class="mx-4 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center justify-between">
         <div>
-          <p class="text-sm font-semibold text-white">Ads Watched Today</p>
-          <p class="text-xs text-white/50">Tazama matangazo kupata data bure</p>
+          <p class="text-sm font-semibold text-white">{{ t('Matangazo Uliyotazama Leo', 'Ads Watched Today') }}</p>
+          <p class="text-xs text-white/50">{{ t('Tazama matangazo kupata data bure', 'Watch ads to earn free data') }}</p>
         </div>
         <p class="text-2xl font-bold text-purple-500">{{ adsWatchedToday }}</p>
       </div>
@@ -130,14 +130,14 @@
       <!-- Daily limit reached: waiting timer -->
       <div v-if="adsRemaining <= 0" class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-6 text-center">
         <i class="fa-solid fa-hourglass-half text-[#FF7A30] text-3xl"></i>
-        <p class="text-base font-bold text-white mt-3">Umemaliza matangazo ya leo</p>
-        <p class="text-xs text-white/50 mt-1">Unaweza kuendelea kutazama baada ya</p>
+        <p class="text-base font-bold text-white mt-3">{{ t('Umemaliza matangazo ya leo', 'Daily ad limit reached') }}</p>
+        <p class="text-xs text-white/50 mt-1">{{ t('Unaweza kuendelea kutazama baada ya', 'More ads available in') }}</p>
         <p class="text-3xl font-bold text-[#FF7A30] mt-3 tabular-nums">{{ timerText }}</p>
       </div>
 
       <div v-else-if="adsList.length === 0" class="mx-4 mt-3 bg-[#111118] border border-[#1e1e2a] rounded-2xl p-8 text-center">
         <i class="fas text-5xl mb-4" :class="messageError ? 'fa-circle-info text-white/40' : 'fa-circle-check text-green-500'"></i>
-        <p class="text-sm font-semibold text-white">{{ message || 'No ads available right now' }}</p>
+        <p class="text-sm font-semibold text-white">{{ message || t('Hakuna matangazo kwa sasa', 'No ads available right now') }}</p>
         <p class="text-xs text-white/40 mt-1">Come back later for more free data</p>
       </div>
 
@@ -172,6 +172,9 @@ import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { hotspotGet, hotspotPost } from '../../api/client'
 import { useHotspotStore } from '../../stores/hotspot'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
+
+const { t } = useHotspotI18n()
 
 const router = useRouter()
 const store = useHotspotStore()

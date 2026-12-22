@@ -16,7 +16,7 @@
       <div v-if="loading && !hasLoaded" class="absolute inset-0 z-[110] bg-[#120905]/95 flex flex-col items-center justify-center p-6 text-center">
         <img src="/logo.png" alt="HotBando" class="h-14 w-14 rounded-2xl mb-4" />
         <div class="w-9 h-9 border-2 border-[#F08A4B]/30 border-t-[#F08A4B] rounded-full animate-spin mb-3"></div>
-        <p class="text-sm font-semibold text-white/85">Inapakia taarifa za akaunti yako...</p>
+        <p class="text-sm font-semibold text-white/85">{{ t('Inapakia taarifa za akaunti yako...', 'Loading your account details...') }}</p>
       </div>
 
       <!-- Screen Spinner Overlay for Weka Vocha & Logout so user clearly sees action in progress -->
@@ -28,9 +28,9 @@
         <img src="/logo.png" alt="HotBando" class="h-14 w-14 rounded-2xl mb-4 border border-white/20" />
         <div class="w-12 h-12 border-4 border-[#FF7A30]/25 border-t-[#FF7A30] rounded-full animate-spin mb-4"></div>
         <p class="text-base font-extrabold text-white">
-          {{ voucherBusy ? 'Inawasha vocha na kuunganisha WiFi...' : 'Inatoka kwenye akaunti yako...' }}
+          {{ voucherBusy ? t('Inawasha vocha na kuunganisha WiFi...', 'Activating voucher and connecting WiFi...') : t('Inatoka kwenye akaunti yako...', 'Signing out of your account...') }}
         </p>
-        <p class="text-xs text-white/70 mt-1.5">Tafadhali subiri kidogo...</p>
+        <p class="text-xs text-white/70 mt-1.5">{{ t('Tafadhali subiri kidogo...', 'Please wait a moment...') }}</p>
       </div>
 
       <!-- Error Banner when initial load fails -->
@@ -39,11 +39,11 @@
           <div class="w-12 h-12 rounded-2xl bg-red-500/15 text-red-400 flex items-center justify-center mx-auto text-xl">
             <i class="fa-solid fa-wifi"></i>
           </div>
-          <h3 class="text-base font-extrabold text-white">Imeshindikana kupakia taarifa</h3>
+          <h3 class="text-base font-extrabold text-white">{{ t('Imeshindikana kupakia taarifa', 'Could not load account info') }}</h3>
           <p class="text-xs text-white/75 leading-relaxed">{{ loadError }}</p>
           <div class="flex gap-2.5">
-            <button type="button" class="flex-1 py-2.5 rounded-xl bg-white/10 text-xs font-bold" @click="logout">Ingia upya</button>
-            <button type="button" class="flex-1 py-2.5 rounded-xl glass-orange text-xs font-bold" @click="loadData()">Jaribu tena</button>
+            <button type="button" class="flex-1 py-2.5 rounded-xl bg-white/10 text-xs font-bold" @click="logout">{{ t('Ingia upya', 'Sign in again') }}</button>
+            <button type="button" class="flex-1 py-2.5 rounded-xl glass-orange text-xs font-bold" @click="loadData()">{{ t('Jaribu tena', 'Try again') }}</button>
           </div>
         </div>
       </div>
@@ -69,7 +69,7 @@
               ref="searchInputEl"
               v-model="searchQuery"
               type="text"
-              placeholder="Tafuta matangazo au wadhamini..."
+              :placeholder="t('Tafuta matangazo au wadhamini...', 'Search ads or sponsors...')"
               class="bg-transparent w-full text-sm text-white placeholder-white/55 outline-none"
               @keyup.esc="closeSearch"
             />
@@ -84,7 +84,7 @@
             </button>
           </div>
           <button type="button" class="tap-scale text-xs font-semibold text-orange-300 px-2 py-2" @click="closeSearch">
-            Ghairi
+            {{ t('Ghairi', 'Cancel') }}
           </button>
         </div>
         <div v-if="searchSuggestions.length" class="flex flex-wrap items-center gap-2 mt-3">
@@ -94,7 +94,7 @@
             :class="!searchQuery ? 'bg-[#FF7A30] text-white' : 'bg-white/10 text-white/80 hover:bg-white/15'"
             @click="applySearchChip('')"
           >
-            Zote ({{ feedAds.length }})
+            {{ t('Zote', 'All') }} ({{ feedAds.length }})
           </button>
           <button
             v-for="tag in searchSuggestions"
@@ -108,7 +108,7 @@
           </button>
         </div>
         <p v-if="searchQuery" class="text-[11px] text-orange-200/85 mt-2.5 font-semibold">
-          Matangazo {{ filteredFeedAds.length }} yamepatikana
+          {{ t(`Matangazo ${filteredFeedAds.length} yamepatikana`, `${filteredFeedAds.length} ads found`) }}
         </p>
       </div>
 
@@ -177,9 +177,9 @@
             <div class="w-14 h-14 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
               <i class="fa-solid fa-hourglass-half"></i>
             </div>
-            <h2 class="text-lg font-extrabold text-white">Subiri Dakika 20</h2>
+            <h2 class="text-lg font-extrabold text-white">{{ t('Subiri Dakika 20', 'Wait 20 Minutes') }}</h2>
             <p class="text-xs text-white/80 leading-relaxed">
-              Umekamilisha awamu yako ya matangazo (umepata <b>{{ recommendationWindow.earnedMB }} MB</b>). Matangazo mapya yatapendekezwa baada ya:
+              {{ t('Umekamilisha awamu yako ya matangazo (umepata', 'You completed your ad wave (earned') }} <b>{{ recommendationWindow.earnedMB }} MB</b>{{ t('). Matangazo mapya yatapendekezwa baada ya:', '). New ads will be ready in:') }}
             </p>
             <div class="text-3xl font-black font-mono text-orange-300 tracking-wider">
               {{ formatCooldown(cooldownSecondsLeft) }}
@@ -195,10 +195,10 @@
                 <div class="min-w-0">
                   <p class="text-[11px] font-extrabold text-emerald-200 flex items-center gap-1.5">
                     <i class="fa-solid fa-wifi"></i>
-                    <span>Free Data yako iko tayari kutumika!</span>
+                    <span>{{ t('Free Data yako iko tayari kutumika!', 'Your Free Data is ready to use!') }}</span>
                   </p>
                   <p class="text-[11px] text-white/80 mt-0.5">
-                    Una salio la <b>{{ freeMB }} MB</b>{{ paidMB && paidMB !== '0.00' ? ` + ${paidMB} MB` : '' }}. Endelea kutumia intaneti ukiwa unasubiri matangazo mapya.
+                    {{ t('Una salio la', 'You have') }} <b>{{ freeMB }} MB</b>{{ paidMB && paidMB !== '0.00' ? ` + ${paidMB} MB` : '' }}. {{ t('Endelea kutumia intaneti ukiwa unasubiri matangazo mapya.', 'Keep browsing while waiting for new ads.') }}
                   </p>
                 </div>
                 <span class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/25 text-emerald-200 text-[11px] font-extrabold">
@@ -215,7 +215,7 @@
                 @click="toggleConnection"
               >
                 <i class="fa-solid" :class="connBusy ? 'fa-circle-notch fa-spin' : 'fa-bolt'"></i>
-                <span>{{ connBusy ? 'Inaunganisha intaneti...' : 'Tumia Free Data Yako Sasa' }}</span>
+                <span>{{ connBusy ? t('Inaunganisha intaneti...', 'Connecting...') : t('Tumia Free Data Yako Sasa', 'Use Free Data Now') }}</span>
               </button>
               <div
                 v-else
@@ -223,7 +223,7 @@
                 class="w-full py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1.5"
               >
                 <i class="fa-solid fa-circle-check text-emerald-300"></i>
-                <span>Intaneti iko hewani — Endelea kuitumia ukisubiri</span>
+                <span>{{ t('Intaneti iko hewani — Endelea kuitumia ukisubiri', 'Internet is live — Keep browsing while waiting') }}</span>
               </div>
               <p v-if="connMsg" class="text-[11px]" :class="connError ? 'text-red-300' : 'text-emerald-200'">
                 {{ connMsg }}
@@ -232,14 +232,14 @@
 
             <div class="grid grid-cols-2 gap-2 pt-1">
               <button type="button" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold tap-scale" @click="switchTab('packages')">
-                Nunua Kifurushi
+                {{ t('Nunua Kifurushi', 'Buy Package') }}
               </button>
               <button type="button" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold tap-scale" @click="openAdsGallery">
-                See Available Ads
+                {{ t('Tazama Matangazo', 'See Available Ads') }}
               </button>
             </div>
             <button type="button" class="w-full py-2.5 rounded-xl glass-orange text-xs font-bold tap-scale" @click="loadSocialFeed()">
-              Kagua Matangazo Mapya
+              {{ t('Kagua Matangazo Mapya', 'Check New Ads') }}
             </button>
           </div>
         </div>
@@ -251,16 +251,16 @@
         >
           <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-3">
             <i class="fa-solid fa-bullhorn text-3xl text-orange-300"></i>
-            <h3 class="text-base font-extrabold text-white">Hakuna Matangazo kwa Sasa</h3>
+            <h3 class="text-base font-extrabold text-white">{{ t('Hakuna Matangazo kwa Sasa', 'No Ads Available Right Now') }}</h3>
             <p class="text-xs text-white/75 leading-relaxed">
-              Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.
+              {{ t('Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.', 'No matching sponsor ads right now. You can buy a package or visit the Market.') }}
             </p>
             <div class="flex gap-2 justify-center">
               <button type="button" class="tap-scale glass-orange px-4 py-2.5 rounded-xl text-xs font-bold" @click="openAdsGallery">
                 see available ads
               </button>
               <button type="button" class="tap-scale bg-white/10 px-4 py-2.5 rounded-xl text-xs font-bold" @click="switchTab('packages')">
-                Fungua Vifurushi
+                {{ t('Fungua Vifurushi', 'Open Packages') }}
               </button>
             </div>
           </div>
@@ -423,7 +423,7 @@
                 <div class="w-11 h-11 rounded-full glass-orb flex items-center justify-center">
                   <i class="fa-solid fa-share text-lg text-white"></i>
                 </div>
-                <span class="text-[11px] font-bold text-white text-shadow-sm">{{ Number(ad.shares_count || 0) > 0 ? formatShort(ad.shares_count) : 'Shiriki' }}</span>
+                <span class="text-[11px] font-bold text-white text-shadow-sm">{{ Number(ad.shares_count || 0) > 0 ? formatShort(ad.shares_count) : t('Shiriki', 'Share') }}</span>
               </button>
             </div>
           </section>
@@ -628,7 +628,7 @@
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
           <div class="px-5 pt-8 pb-3 flex items-center justify-between">
             <div>
-              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Akaunti &amp; Mtandao</p>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">{{ t('Akaunti & Mtandao', 'Account & Network') }}</p>
               <h2 class="text-2xl font-extrabold tracking-tight text-white">{{ t('Akaunti', 'Setting') }}</h2>
             </div>
             <button
@@ -671,7 +671,7 @@
                 <div class="min-w-0">
                   <p class="text-sm font-bold">Hot Bando Wifi</p>
                   <p id="connStatusText" class="text-xs font-medium" :class="connected ? 'text-emerald-300' : 'text-amber-300'">
-                    {{ connected ? '● Imeunganishwa mtandaoni' : (connectionStatusKnown ? '○ Haijaunganishwa • Gusa kuunganisha' : '◌ Inakagua muunganisho...') }}
+                    {{ connected ? t('● Imeunganishwa mtandaoni', '● Connected online') : (connectionStatusKnown ? t('○ Haijaunganishwa • Gusa kuunganisha', '○ Disconnected • Tap to connect') : t('◌ Inakagua muunganisho...', '◌ Checking connection...')) }}
                   </p>
                 </div>
                 <div
@@ -689,60 +689,60 @@
               </div>
             </div>
 
-            <!-- Balance Card with live countdown & RADIUS freshness -->
+            <!-- Balance Card with live countdown, consistent lifetime & RADIUS freshness -->
             <div class="balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
               <div class="flex items-center justify-between">
-                <p class="text-white/85 text-xs font-medium">Muda Uliobaki</p>
+                <p class="text-white/85 text-xs font-medium">{{ t('Uhai wa Intaneti', 'Internet Lifetime') }}</p>
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20">
-                  {{ hasActiveBalance ? 'Inatumika' : 'Salio limekwisha' }}
+                  {{ hasActiveBalance ? t('Inatumika', 'Active') : t('Salio limekwisha', 'Empty') }}
                 </span>
               </div>
-              <p class="text-3xl font-bold mt-1" id="remainingTime">{{ remainingTime }}</p>
-              <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
+              <p class="text-2xl sm:text-3xl font-bold mt-1" id="remainingTime">{{ remainingTime }}</p>
+              <div class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/20 text-sm">
                 <div>
-                  <p class="text-white/75 text-xs">Free Data (Ads)</p>
+                  <p class="text-white/75 text-xs">{{ t('Free Data (Matangazo)', 'Free Data (Ads)') }}</p>
                   <p class="font-bold" id="freeMB">{{ freeMB }} MB</p>
                 </div>
                 <div class="text-center">
-                  <p class="text-white/75 text-xs">Paid Data</p>
-                  <p class="font-bold" id="paidMB">{{ paidMB === 'Unlimited' ? 'Bila Kikomo' : `${paidMB} MB` }}</p>
+                  <p class="text-white/75 text-xs">{{ t('Paid Data (Kifurushi)', 'Paid Data') }}</p>
+                  <p class="font-bold" id="paidMB">{{ paidMB === 'Unlimited' ? t('Bila Kikomo', 'Unlimited') : `${paidMB} MB` }}</p>
                 </div>
                 <div class="text-right">
-                  <p class="text-white/75 text-xs">Ads Left</p>
+                  <p class="text-white/75 text-xs">{{ t('Matangazo Yaliyobaki', 'Ads Left') }}</p>
                   <p class="font-bold" id="adsRemaining">{{ adsRemaining }}</p>
                 </div>
               </div>
               <p class="mt-3 pt-2.5 border-t border-white/15 text-[11px] text-white/85 flex items-center justify-between gap-2">
                 <span>{{ balanceNote }}</span>
-                <button type="button" class="underline font-bold shrink-0" @click="loadData({ background: false })">Sasisha</button>
+                <button type="button" class="underline font-bold shrink-0" @click="loadData({ background: false })">{{ t('Sasisha', 'Refresh') }}</button>
               </p>
             </div>
 
             <div class="glass-card rounded-3xl p-4 space-y-4">
               <div class="flex items-center justify-between">
                 <div>
-                  <p class="text-sm font-bold">Taarifa Muhimu</p>
-                  <p class="text-xs text-white/60">{{ notifications.length }} ujumbe wa hivi karibuni</p>
+                  <p class="text-sm font-bold">{{ t('Taarifa Muhimu', 'Notifications') }}</p>
+                  <p class="text-xs text-white/60">{{ t(`${notifications.length} ujumbe wa hivi karibuni`, `${notifications.length} recent messages`) }}</p>
                 </div>
                 <button type="button" class="tap-scale px-3 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-bold" @click="toggleNotificationsDrawer">
-                  Fungua ({{ unreadCount }})
+                  {{ t('Fungua', 'Open') }} ({{ unreadCount }})
                 </button>
               </div>
 
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Lugha</p>
+                  <p class="text-sm font-bold">{{ t('Lugha', 'Language') }}</p>
                   <p class="text-xs text-white/60">Kiswahili / English</p>
                 </div>
-                <button type="button" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold" @click="toggleLanguage">
+                <button type="button" data-testid="settings-lang-toggle" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold" @click="toggleLanguage">
                   {{ lang === 'sw' ? 'Kiswahili' : 'English' }}
                 </button>
               </div>
 
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Mwonekano</p>
-                  <p class="text-xs text-white/60">Giza / Mwanga Mwororo</p>
+                  <p class="text-sm font-bold">{{ t('Mwonekano', 'Appearance') }}</p>
+                  <p class="text-xs text-white/60">{{ t('Giza / Mwanga Mwororo', 'Dark / Warm Light Glass') }}</p>
                 </div>
                 <div class="switch-track" :class="{ on: glassLight }" @click="glassLight = !glassLight">
                   <div class="switch-thumb"></div>
@@ -752,8 +752,8 @@
               <!-- Restored Available Ads row matching UI_UX-DESIGN/next_highbrid/index.html -->
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Available Ads</p>
-                  <p class="text-xs text-white/60">Tazama matangazo upate MB bure</p>
+                  <p class="text-sm font-bold">{{ t('Matangazo Yanayopatikana', 'Available Ads') }}</p>
+                  <p class="text-xs text-white/60">{{ t('Tazama matangazo upate MB bure', 'Watch ads to earn free MB') }}</p>
                 </div>
                 <button type="button" data-testid="see-available-ads-btn" class="tap-scale text-xs font-bold text-orange-300 px-1 underline" @click="openAdsGallery">
                   see available ads
@@ -769,7 +769,7 @@
                   @click="logout"
                 >
                   <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
-                  <span>{{ logoutBusy ? 'Inatoka...' : 'Toka kwenye Akaunti (Logout)' }}</span>
+                  <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
                 </button>
               </div>
             </div>
@@ -803,12 +803,12 @@
       <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[74%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
         <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-extrabold">Maoni ({{ activeCommentAd?.comments_count ?? activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
+          <h3 class="text-sm font-extrabold">{{ t('Maoni', 'Comments') }} ({{ activeCommentAd?.comments_count ?? activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
           <button type="button" class="tap-scale w-8 h-8 rounded-full bg-white/10 text-white/80 hover:text-white text-sm font-bold flex items-center justify-center" @click="closeAllSheets">✕</button>
         </div>
         <div ref="commentsListEl" class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1">
-          <div v-if="commentsLoading" class="text-center py-6 text-xs text-white/60">Inapakia maoni...</div>
-          <div v-else-if="!activeAdComments.length" class="text-center py-8 text-xs text-white/60">Bado hakuna maoni. Kuwa wa kwanza kuchangia!</div>
+          <div v-if="commentsLoading" class="text-center py-6 text-xs text-white/60">{{ t('Inapakia maoni...', 'Loading comments...') }}</div>
+          <div v-else-if="!activeAdComments.length" class="text-center py-8 text-xs text-white/60">{{ t('Bado hakuna maoni. Kuwa wa kwanza kuchangia!', 'No comments yet. Be the first to comment!') }}</div>
           <div v-for="c in activeAdComments" :key="c.id" class="flex gap-3 items-start bg-white/5 border border-white/10 rounded-2xl p-3">
             <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
               {{ String(c.author || 'MT').slice(0, 2).toUpperCase() }}
@@ -824,7 +824,7 @@
                 class="mt-1.5 text-[10px] font-semibold text-white/55 hover:text-orange-300"
                 @click="replyToAdComment(c)"
               >
-                Jibu
+                {{ t('Jibu', 'Reply') }}
               </button>
             </div>
             <button
@@ -838,8 +838,8 @@
           </div>
         </div>
         <div v-if="replyTargetAuthor" class="flex items-center justify-between text-[11px] text-orange-200 bg-white/5 px-3 py-1.5 rounded-xl mb-2">
-          <span>Unamjibu <b>@{{ replyTargetAuthor }}</b></span>
-          <button type="button" class="text-white/60 hover:text-white" @click="replyTargetAuthor = ''">Futa</button>
+          <span>{{ t('Unamjibu', 'Replying to') }} <b>@{{ replyTargetAuthor }}</b></span>
+          <button type="button" class="text-white/60 hover:text-white" @click="replyTargetAuthor = ''">{{ t('Futa', 'Clear') }}</button>
         </div>
         <div class="flex items-center gap-2 pt-2 border-t border-white/10">
           <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
@@ -849,12 +849,12 @@
             ref="commentInputEl"
             v-model="newCommentText"
             type="text"
-            placeholder="Andika maoni yako..."
+            :placeholder="t('Andika maoni yako...', 'Add a comment...')"
             class="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-3.5 py-2.5 text-xs text-white placeholder-white/50 outline-none"
             @keyup.enter="postAdComment"
           />
           <button type="button" data-testid="comment-submit-btn" :disabled="commentBusy" class="tap-scale glass-orange px-4 py-2.5 rounded-full text-xs font-extrabold disabled:opacity-50" @click="postAdComment">
-            {{ commentBusy ? '...' : 'Tuma' }}
+            {{ commentBusy ? '...' : t('Tuma', 'Send') }}
           </button>
         </div>
       </div>
@@ -1166,14 +1166,14 @@
         <div class="flex items-start justify-between mb-3">
           <div>
             <h3 class="text-lg font-extrabold">{{ buyTarget?.name }} — TSh {{ formatPrice(buyTarget?.price) }}</h3>
-            <p class="text-xs text-white/70 mt-0.5">Malipo ya haraka kupitia M-Pesa, Mixx/Tigo Pesa, Airtel Money, au HaloPesa.</p>
+            <p class="text-xs text-white/70 mt-0.5">{{ t('Malipo ya haraka kupitia M-Pesa, Mixx/Tigo Pesa, Airtel Money, au HaloPesa.', 'Fast mobile payment via M-Pesa, Mixx/Tigo Pesa, Airtel Money, or HaloPesa.') }}</p>
           </div>
           <button type="button" class="text-white/60 px-2" @click="closeAllSheets">✕</button>
         </div>
 
         <div class="space-y-3">
           <div>
-            <label class="block text-xs text-white/75 mb-1.5 font-medium">Namba ya simu ya kulipia</label>
+            <label class="block text-xs text-white/75 mb-1.5 font-medium">{{ t('Namba ya simu ya kulipia', 'Mobile money number') }}</label>
             <input
               v-model="buyPhone"
               type="tel"
@@ -1185,9 +1185,9 @@
           </div>
 
           <div v-if="buyQuote" class="bg-white/5 border border-white/10 rounded-2xl p-3 text-xs space-y-1">
-            <div class="flex justify-between"><span class="text-white/65">Kifurushi</span><span class="font-bold">TSh {{ formatPrice(buyQuote.amount) }}</span></div>
-            <div class="flex justify-between"><span class="text-white/65">Ada</span><span class="font-bold">TSh {{ formatPrice(buyQuote.fee) }}</span></div>
-            <div class="flex justify-between pt-1 border-t border-white/10"><span class="text-white/80 font-bold">Jumla</span><span class="font-black text-orange-300">TSh {{ formatPrice(buyQuote.total) }}</span></div>
+            <div class="flex justify-between"><span class="text-white/65">{{ t('Kifurushi', 'Package') }}</span><span class="font-bold">TSh {{ formatPrice(buyQuote.amount) }}</span></div>
+            <div class="flex justify-between"><span class="text-white/65">{{ t('Ada', 'Fee') }}</span><span class="font-bold">TSh {{ formatPrice(buyQuote.fee) }}</span></div>
+            <div class="flex justify-between pt-1 border-t border-white/10"><span class="text-white/80 font-bold">{{ t('Jumla', 'Total') }}</span><span class="font-black text-orange-300">TSh {{ formatPrice(buyQuote.total) }}</span></div>
           </div>
 
           <p v-if="buyMsg" class="text-xs px-3 py-2 rounded-xl" :class="buyErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
@@ -1200,7 +1200,7 @@
             :disabled="buyBusy"
             @click="startPackagePurchase"
           >
-            {{ buyBusy ? 'Inaendelea...' : (buyQuote ? 'Tuma Push USSD Sasa' : 'Endelea') }}
+            {{ buyBusy ? t('Inaendelea...', 'Processing...') : (buyQuote ? t('Tuma Push USSD Sasa', 'Send USSD Push Now') : t('Endelea', 'Continue')) }}
           </button>
         </div>
       </div>
@@ -1240,12 +1240,12 @@
           <div v-if="sokoOrderMsg" class="text-xs px-3 py-2 rounded-xl" :class="sokoOrderErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
             {{ sokoOrderMsg }}
           </div>
-          <div class="flex gap-2 pt-1">
-            <button type="button" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm" @click="cart = []">Futa</button>
-            <button type="button" :disabled="sokoOrderBusy || !cart.length" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm disabled:opacity-50" @click="submitSokoOrder">
-              {{ sokoOrderBusy ? 'Inahifadhi...' : 'Kamilisha Oda &amp; Pata MB' }}
-            </button>
-          </div>
+            <div class="flex gap-2 pt-1">
+              <button type="button" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm" @click="cart = []">{{ t('Futa', 'Clear') }}</button>
+              <button type="button" :disabled="sokoOrderBusy || !cart.length" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm disabled:opacity-50" @click="submitSokoOrder">
+                {{ sokoOrderBusy ? t('Inahifadhi...', 'Saving...') : t('Kamilisha Oda & Pata MB', 'Complete Order & Earn MB') }}
+              </button>
+            </div>
         </div>
       </div>
 
@@ -1253,15 +1253,15 @@
       <div id="notifSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'notifications' }">
         <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-extrabold">Taarifa Muhimu</h3>
+          <h3 class="text-sm font-extrabold">{{ t('Taarifa Muhimu', 'Notifications') }}</h3>
           <button type="button" class="text-white/60 text-sm font-bold px-2" @click="closeAllSheets">✕</button>
         </div>
         <div class="flex-1 overflow-y-auto no-scrollbar space-y-2.5">
-          <div v-if="!notifications.length" class="text-center py-6 text-xs text-white/60">Hakuna taarifa mpya kwa sasa.</div>
+          <div v-if="!notifications.length" class="text-center py-6 text-xs text-white/60">{{ t('Hakuna taarifa mpya kwa sasa.', 'No new notifications.') }}</div>
           <div v-for="n in notifications" :key="n.id" class="glass-card rounded-2xl p-3 space-y-1">
             <div class="flex items-center justify-between">
               <p class="text-xs font-extrabold text-orange-300">{{ n.title }}</p>
-              <span class="text-[10px] text-white/50">{{ n.is_read ? 'Imesomwa' : 'Mpya' }}</span>
+              <span class="text-[10px] text-white/50">{{ n.is_read ? t('Imesomwa', 'Read') : t('Mpya', 'New') }}</span>
             </div>
             <p class="text-xs text-white/85 leading-relaxed">{{ n.message }}</p>
           </div>
@@ -1293,22 +1293,29 @@ import { useHotspotStore } from '../../stores/hotspot'
 import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
 import PesapalCheckoutModal from '../../components/PesapalCheckoutModal.vue'
 import MandatoryInstallGate from '../../components/MandatoryInstallGate.vue'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
 
 const router = useRouter()
 const store = useHotspotStore()
+const { lang, toggleLanguage: toggleSharedLang, formatRemainingLifetime } = useHotspotI18n()
 
 // Core dashboard state (synced strictly from backend)
 const loading = ref(true)
 const hasLoaded = ref(false)
 const loadError = ref(null)
 const user = ref(null)
-const remainingTime = ref('Hakuna muda uliobaki')
 const remainingSeconds = ref(0)
 const paidActive = ref(false)
 const hasActiveBalance = ref(false)
 const freeMB = ref('0.00')
 const paidMB = ref('0.00')
 const adsRemaining = ref(0)
+const remainingTime = computed(() =>
+  formatRemainingLifetime(remainingSeconds.value, {
+    paidActive: paidActive.value,
+    freeMB: Number(freeMB.value || 0)
+  })
+)
 const balanceSource = ref('account_balance')
 const balanceSyncedAt = ref(null)
 const balanceFreshness = ref('unverified')
@@ -1413,7 +1420,6 @@ const activeSheet = ref('')
 const searchOpen = ref(false)
 const searchQuery = ref('')
 const glassLight = ref(false)
-const lang = ref('sw')
 const toastVisible = ref(false)
 const toastText = ref('')
 const confettiCanvas = ref(null)
@@ -1426,12 +1432,12 @@ let toastTimer = null
 let bumpTimer = null
 let heartSeq = 0
 
-const navTabs = [
-  { key: 'home', label: 'Nyumbani', icon: 'fa-solid fa-house' },
-  { key: 'packages', label: 'Vifurushi', icon: 'fa-solid fa-gift' },
-  { key: 'soko', label: 'Soko', icon: 'fa-solid fa-bag-shopping' },
-  { key: 'setting', label: 'Akaunti', icon: 'fa-solid fa-gear' }
-]
+const navTabs = computed(() => [
+  { key: 'home', label: t('Nyumbani', 'Home'), icon: 'fa-solid fa-house' },
+  { key: 'packages', label: t('Vifurushi', 'Packages'), icon: 'fa-solid fa-gift' },
+  { key: 'soko', label: t('Soko', 'Market'), icon: 'fa-solid fa-bag-shopping' },
+  { key: 'setting', label: t('Akaunti', 'Setting'), icon: 'fa-solid fa-gear' }
+])
 
 const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
 const anySheetOpen = computed(() => ['comments', 'buy', 'cart', 'notifications'].includes(activeSheet.value))
@@ -1452,16 +1458,26 @@ const balancePillLabel = computed(() => {
 })
 
 const balanceNote = computed(() => {
+  const locale = lang.value === 'en' ? 'en-TZ' : 'sw-TZ'
   const timeText = balanceSyncedAt.value
-    ? new Date(balanceSyncedAt.value).toLocaleTimeString('sw-TZ', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(balanceSyncedAt.value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
     : ''
   if (balanceSource.value === 'radius_accounting' && balanceFreshness.value === 'recent') {
-    return timeText ? `Salio limesasishwa na matumizi ya router saa ${timeText}` : 'Salio limesasishwa na router'
+    return t(
+      timeText ? `Salio limesasishwa na matumizi ya router saa ${timeText}` : 'Salio limesasishwa na router',
+      timeText ? `Synced with router usage at ${timeText}` : 'Synced with live router usage'
+    )
   }
   if (balanceSource.value === 'radius_accounting' && balanceFreshness.value === 'stale') {
-    return timeText ? `Usasisho wa mwisho wa salio: saa ${timeText}` : 'Usasisho wa router unasubiriwa'
+    return t(
+      timeText ? `Usasisho wa mwisho wa salio: saa ${timeText}` : 'Usasisho wa router unasubiriwa',
+      timeText ? `Last balance sync at ${timeText}` : 'Waiting for router sync'
+    )
   }
-  return 'Salio la akaunti — matumizi ya router bado hayajasawazishwa'
+  return t(
+    'Salio la akaunti — matumizi ya router bado hayajasawazishwa',
+    'Account balance — router accounting not synced yet'
+  )
 })
 
 const userInitials = computed(() => {
@@ -1479,7 +1495,7 @@ const navIndicatorStyle = computed(() => {
       transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
     }
   }
-  const idx = Math.max(0, navTabs.findIndex(tab => tab.key === activeTab.value))
+  const idx = Math.max(0, navTabs.value.findIndex(tab => tab.key === activeTab.value))
   return {
     width: 'calc(25% - 6px)',
     transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
@@ -1634,8 +1650,29 @@ function showToast(msg) {
 }
 
 function toggleLanguage() {
-  lang.value = lang.value === 'sw' ? 'en' : 'sw'
-  showToast(lang.value === 'sw' ? 'Lugha: Kiswahili' : 'Language: English')
+  const next = toggleSharedLang()
+  showToast(next === 'sw' ? 'Lugha: Kiswahili' : 'Language: English')
+}
+
+function applyRewardSnapshot(res) {
+  if (!res || typeof res !== 'object') return
+  if (res.freeMB !== undefined && res.freeMB !== null) {
+    freeMB.value = String(res.freeMB)
+  } else if (typeof res.totalMB === 'number') {
+    freeMB.value = Number(res.totalMB).toFixed(2)
+  }
+  if (typeof res.remainingSeconds === 'number') {
+    remainingSeconds.value = Math.max(0, res.remainingSeconds)
+    if (res.remainingSeconds > 0) paidActive.value = true
+  }
+  if (typeof res.adsRemaining === 'number') {
+    adsRemaining.value = Math.max(0, res.adsRemaining)
+  }
+  if (typeof res.hasActiveBalance === 'boolean') {
+    hasActiveBalance.value = res.hasActiveBalance
+  } else {
+    hasActiveBalance.value = paidActive.value || Number(freeMB.value || 0) > 0
+  }
 }
 
 function bumpBalancePill() {
@@ -1839,6 +1876,7 @@ async function claimFeedWatchReward(ad) {
     })
     if (r?.success) {
       fireConfetti()
+      applyRewardSnapshot(r)
       bumpBalancePill()
       showToast(r.message || `Umepata +${r.addedMB}MB!`)
       await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
@@ -1888,8 +1926,9 @@ async function handleAdCta(ad) {
   try {
     const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {})
     if (res?.success) {
-      if (res.grantedMB > 0 || res.grantedMinutes > 0) {
+      if (res.grantedMB > 0 || res.grantedMinutes > 0 || res.freeMB !== undefined) {
         fireConfetti()
+        applyRewardSnapshot(res)
         bumpBalancePill()
         await Promise.allSettled([loadData({ background: true }), loadSocialFeed({ silent: true }), refreshConnectionStatus({ background: true })])
       }
@@ -2000,6 +2039,8 @@ async function claimGalleryReward() {
     })
     if (res?.success) {
       fireConfetti()
+      applyRewardSnapshot(res)
+      bumpBalancePill()
       galleryMsg.value = res.message || `Umepata +${res.addedMB} MB bure!`
       await Promise.allSettled([loadData({ background: true }), loadSocialFeed()])
       setTimeout(() => { backToGalleryGrid() }, 1400)
@@ -2351,6 +2392,8 @@ async function submitSokoOrder() {
     })
     if (res?.success) {
       fireConfetti()
+      applyRewardSnapshot(res)
+      bumpBalancePill()
       cart.value = []
       sokoOrderMsg.value = res.message || 'Oda imehifadhiwa!'
       showToast(res.message || 'Oda imehifadhiwa!')
@@ -2468,10 +2511,13 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
         ? r.hasActiveBalance
         : (paidActive.value || Number(r.freeMB || 0) > 0)
       remainingSeconds.value = paidActive.value ? (Number(r.remainingSeconds) || 0) : 0
-      remainingTime.value = paidActive.value ? (r.remainingTime || 'Hakuna muda uliobaki') : 'Hakuna muda uliobaki'
       freeMB.value = r.freeMB ?? '0.00'
       paidMB.value = paidActive.value ? (r.paidMB ?? '0.00') : '0.00'
-      adsRemaining.value = r.adsRemaining || 0
+      adsRemaining.value = Number(r.adsRemaining || 0)
+      if (r.recommendationWindow) {
+        recommendationWindow.value = r.recommendationWindow
+        cooldownSecondsLeft.value = Number(r.recommendationWindow.cooldownSeconds || 0)
+      }
       balanceSource.value = r.balanceSource || 'account_balance'
       balanceSyncedAt.value = r.balanceSyncedAt || null
       balanceFreshness.value = r.balanceFreshness || 'unverified'
@@ -2543,16 +2589,10 @@ onMounted(async () => {
       if (remainingSeconds.value === 0) {
         paidActive.value = false
         paidMB.value = '0.00'
-        remainingTime.value = 'Hakuna muda uliobaki'
+        hasActiveBalance.value = Number(freeMB.value || 0) > 0
         if (hasLoaded.value) void loadData({ background: true })
       }
     }
-    const days = Math.floor(remainingSeconds.value / 86400)
-    const hours = Math.floor((remainingSeconds.value % 86400) / 3600)
-    const minutes = Math.floor((remainingSeconds.value % 3600) / 60)
-    remainingTime.value = remainingSeconds.value <= 0
-      ? 'Hakuna muda uliobaki'
-      : days ? `${days} siku ${hours} masaa` : hours ? `${hours} masaa ${minutes} dakika` : minutes ? `${minutes} dakika` : 'Chini ya dakika moja'
 
     if (cooldownSecondsLeft.value > 0) {
       cooldownSecondsLeft.value -= 1

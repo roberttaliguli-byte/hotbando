@@ -20,12 +20,12 @@
           <span class="inline-block text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#FF7A30]/20 text-orange-300 border border-[#FF7A30]/35 mb-1">
             HotBando App
           </span>
-          <h2 class="text-lg font-extrabold leading-tight">Weka HotBando Kwenye Simu Yako</h2>
+          <h2 class="text-lg font-extrabold leading-tight">{{ t('Weka HotBando Kwenye Simu Yako', 'Install HotBando App') }}</h2>
         </div>
       </div>
 
       <p class="text-xs text-white/80 leading-relaxed mb-4">
-        Pata ufikiaji wa haraka wa salio lako, vifurushi nafuu, Soko na matangazo ya MB bure moja kwa moja kutoka kwenye skrini yako ya nyumbani.
+        {{ t('Pata ufikiaji wa haraka wa salio lako, vifurushi nafuu, Soko na matangazo ya MB bure moja kwa moja kutoka kwenye skrini yako ya nyumbani.', 'Get instant access to your balance, bundles, Market and free MB ads right from your home screen.') }}
       </p>
 
       <!-- Native one-tap browser install button when prompt is ready -->
@@ -38,32 +38,32 @@
         @click="installNow"
       >
         <i class="fa-solid" :class="installing ? 'fa-circle-notch fa-spin' : 'fa-download'"></i>
-        <span>{{ installing ? 'Inaweka App...' : 'Weka App Sasa' }}</span>
+        <span>{{ installing ? t('Inaweka App...', 'Installing App...') : t('Weka App Sasa', 'Install App Now') }}</span>
       </button>
 
       <!-- Android Captive Portal automatic/one-tap seamless handoff without scary warnings -->
       <div v-else-if="isEmbeddedWebView && isAndroid" class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-3 text-xs">
         <p class="font-bold text-orange-200 flex items-center gap-1.5">
           <i class="fa-solid fa-bolt"></i>
-          <span>Inafungua ukurasa kamili wa HotBando...</span>
+          <span>{{ t('Inafungua ukurasa kamili wa HotBando...', 'Opening full HotBando page...') }}</span>
         </p>
         <p class="text-white/75 leading-relaxed">
-          Gusa hapa chini kufungua moja kwa moja kwenye simu yako bila kuingia tena:
+          {{ t('Gusa hapa chini kufungua moja kwa moja kwenye simu yako bila kuingia tena:', 'Tap below to open directly on your phone without signing in again:') }}
         </p>
         <div class="flex gap-2">
           <a
             :href="chromeIntentUrl || dashboardUrl"
             class="flex-1 py-2.5 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
           >
-            Endelea Kwenye Simu
+            {{ t('Endelea Kwenye Simu', 'Open on Phone') }}
           </a>
         </div>
       </div>
 
       <!-- iOS Safari seamless Add to Home Screen -->
       <div v-else-if="isIos" class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
-        <p class="font-bold text-orange-200">Weka kwenye iPhone / iPad:</p>
-        <p>1. Fungua moja kwa moja bila kujaza taarifa upya:</p>
+        <p class="font-bold text-orange-200">{{ t('Weka kwenye iPhone / iPad:', 'Add on iPhone / iPad:') }}</p>
+        <p>{{ t('1. Fungua moja kwa moja bila kujaza taarifa upya:', '1. Open directly without signing in again:') }}</p>
         <div class="flex gap-2">
           <a
             :href="dashboardUrl"
@@ -71,23 +71,23 @@
             rel="noopener"
             class="flex-1 py-2.5 px-3 rounded-xl font-bold text-center text-white bg-[#FF7A30]"
           >
-            Fungua Ukurasa Kamili
+            {{ t('Fungua Ukurasa Kamili', 'Open Full Page') }}
           </a>
         </div>
-        <p>2. Gusa alama ya <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) kisha chagua <b>Add to Home Screen</b>.</p>
+        <p>2. {{ t('Gusa alama ya', 'Tap') }} <b>Share</b> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) {{ t('kisha chagua', 'then choose') }} <b>Add to Home Screen</b>.</p>
       </div>
 
       <!-- Generic Chromium / Desktop guide -->
       <div v-else class="rounded-2xl bg-black/35 border border-white/15 p-4 space-y-2.5 text-xs text-white/80">
-        <p class="font-bold text-orange-200">Weka Njia ya Mkato ya HotBando:</p>
-        <p>1. Gusa alama ya menu (<b>⋮</b>) au ikoni ya kuweka App juu kwenye skrini.</p>
-        <p>2. Chagua <b>Add to Home Screen</b> au <b>Install HotBando</b>.</p>
+        <p class="font-bold text-orange-200">{{ t('Weka Njia ya Mkato ya HotBando:', 'Install HotBando Shortcut:') }}</p>
+        <p>{{ t('1. Gusa alama ya menu (⋮) au ikoni ya kuweka App juu kwenye skrini.', '1. Tap the browser menu (⋮) or the Install icon in the address bar.') }}</p>
+        <p>{{ t('2. Chagua Add to Home Screen au Install HotBando.', '2. Select Add to Home Screen or Install HotBando.') }}</p>
         <button
           type="button"
           class="w-full py-2.5 rounded-xl bg-white/10 border border-white/20 font-bold text-white"
           @click="recheckInstalledState"
         >
-          <i class="fa-solid fa-rotate mr-1.5"></i> Hakiki App Yangu
+          <i class="fa-solid fa-rotate mr-1.5"></i> {{ t('Hakiki App Yangu', 'Verify Installation') }}
         </button>
       </div>
 
@@ -97,7 +97,7 @@
         class="mt-3 w-full py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white/90 hover:bg-white/15"
         @click="dismissModal"
       >
-        Endelea Kwenye Huduma
+        {{ t('Endelea Kwenye Huduma', 'Continue to Service') }}
       </button>
 
       <p v-if="installFeedback" class="mt-3 text-xs px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-center">
@@ -111,9 +111,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { hotspotPost } from '../api/client'
 import { useHotspotStore } from '../stores/hotspot'
+import { useHotspotI18n } from '../utils/hotspotI18n'
 
 const emit = defineEmits(['installed'])
 const store = useHotspotStore()
+const { t } = useHotspotI18n()
 
 const isInstalled = ref(false)
 const manualModalOpen = ref(false)

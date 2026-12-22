@@ -52,12 +52,20 @@ class AdminController {
       );
       const activeAds = activeAdsResult[0]?.count || 0;
 
-      // 3. DATA DISTRIBUTED (in GB)
+      // 3. DATA DISTRIBUTED (in GB) — combines lifetime earned/used customer bytes & ad views
       const [dataDistributedResult] = await db.execute(`
-        SELECT COALESCE(SUM(free_bytes), 0) / (1024 * 1024 * 1024) as total_gb 
+        SELECT
+          COALESCE(SUM(GREATEST(COALESCE(total_data_earned, 0), COALESCE(free_bytes, 0)) + COALESCE(total_data_used, 0)), 0) as user_bytes
         FROM users WHERE role = "customer"
       `);
-      const dataDistributed = parseFloat(dataDistributedResult[0]?.total_gb || 0).toFixed(2);
+      const [adBytesResult] = await db.execute(`
+        SELECT COALESCE(SUM(data_earned), 0) as ad_bytes FROM ad_views
+      `);
+      const distributedBytes = Math.max(
+        Number(dataDistributedResult[0]?.user_bytes || 0),
+        Number(adBytesResult[0]?.ad_bytes || 0)
+      );
+      const dataDistributed = (distributedBytes / (1024 * 1024 * 1024)).toFixed(2);
 
       // 4. COMPLETION RATE
       const [completionResult] = await db.execute(`
@@ -156,20 +164,52 @@ class AdminController {
         data: viewsTrend.map(item => item.total)
       };
 
-      // 10. ROUTER STATS (for sidebar)
-      const [routerStats] = await db.execute(`
-        SELECT
-          COUNT(*) as total_routers,
-          SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) as online_routers
-        FROM mikrotiks WHERE is_active = 1
+      // 10. ROUTER STATS & DEVICE SENSOR LOCATIONS (using live WireGuard peer state)
+      const [routerRows] = await db.execute(`
+        SELECT m.id, m.router_id, m.router_name, m.model, m.ssid, m.status, m.setup_status,
+               m.cpu_load, m.memory_usage, m.active_users, m.wireguard_ip, m.last_seen, m.last_heartbeat_at,
+               m.location_id,
+               COALESCE(m.location_name, l.name) as location_name,
+               COALESCE(m.location_city, l.city) as city,
+               COALESCE(m.location_region, l.region) as region,
+               COALESCE(m.location_address, l.address) as location_address,
+               COALESCE(m.latitude, l.latitude) as latitude,
+               COALESCE(m.longitude, l.longitude) as longitude,
+               l.coverage_radius_m,
+               CASE
+                 WHEN m.latitude IS NOT NULL AND m.longitude IS NOT NULL THEN 'device_sensor'
+                 WHEN l.latitude IS NOT NULL AND l.longitude IS NOT NULL THEN 'site_location'
+                 ELSE 'unassigned'
+               END as location_source
+        FROM mikrotiks m
+        LEFT JOIN locations l ON m.location_id = l.id
+        WHERE m.is_active = 1
+        ORDER BY m.id DESC
       `);
-      const onlineRouters = routerStats[0]?.online_routers || 0;
-      const totalRouters = routerStats[0]?.total_routers || 0;
+      let wgResult = { success: false, peers: [] };
+      try {
+        const wireguardService = require('../utils/wireguard');
+        wgResult = await wireguardService.getWireGuardPeers();
+      } catch (_) {}
+      const wgPeers = new Map((wgResult?.peers || []).map(peer => [String(peer.routerId), peer]));
+      const routerLocations = (routerRows || []).map(r => {
+        const peer = wgPeers.get(String(r.router_id));
+        const liveOnline = r.setup_status === 'configured' && wgResult?.success === true && peer?.status === 'online';
+        return {
+          ...stripRouterSecrets(r),
+          status: liveOnline ? 'online' : 'offline',
+          peerState: peer?.peerState || (wgResult?.success === false ? 'status_source_unavailable' : 'not_approved'),
+          lastHandshakeAt: peer?.lastHandshakeAt || null
+        };
+      });
+      const totalRouters = routerLocations.length;
+      const onlineRouters = routerLocations.filter(r => r.status === 'online').length;
 
-      // 11. ACTIVE USERS (users currently using the system)
+      // 11. ACTIVE USERS (users with active paid time or active rewarded MB)
       const [activeUsersResult] = await db.execute(`
         SELECT COUNT(*) as count FROM users
-        WHERE role = 'customer' AND usage_until > NOW() AND is_active = 1
+        WHERE role = 'customer' AND is_active = 1
+          AND ((usage_until > NOW() AND (paid_data_limit_bytes = 0 OR paid_bytes_remaining > 0)) OR free_bytes > 0)
       `);
       const activeUsers = activeUsersResult[0]?.count || 0;
 
@@ -192,6 +232,7 @@ class AdminController {
         chartData,
         online_routers: onlineRouters,
         total_routers: totalRouters,
+        routerLocations,
         active_users: activeUsers,
         total_users: totalUsers
       };
@@ -1162,7 +1203,7 @@ async getAdViewsForAnalytics(req, res) {
       if (ads.length === 0) {
         return res.status(404).json({ success: false, message: 'Tangazo hakupatikana' });
       }
-      await db.execute('UPDATE ads SET approved = 1, updated_at = NOW() WHERE id = ?', [id]);
+      await db.execute('UPDATE ads SET approved = 1, is_active = 1, updated_at = NOW() WHERE id = ?', [id]);
       return res.json({ success: true, message: 'Tangazo limeidhinishwa kikamilifu' });
     } catch (error) {
       console.error('Hitilafu katika kuidhinisha tangazo:', error);
@@ -1297,9 +1338,18 @@ async getAdViewsForAnalytics(req, res) {
       const counts = routerCustomerCountSql(await hasHotspotSessions());
       const [routers] = await db.execute(`
         SELECT m.*,
-               COALESCE(l.name, m.location_name) as location_name,
-               COALESCE(l.city, m.location_city) as city,
-               COALESCE(l.region, m.location_region) as region,
+               COALESCE(m.location_name, l.name) as location_name,
+               COALESCE(m.location_city, l.city) as city,
+               COALESCE(m.location_region, l.region) as region,
+               COALESCE(m.location_address, l.address) as location_address,
+               COALESCE(m.latitude, l.latitude) as latitude,
+               COALESCE(m.longitude, l.longitude) as longitude,
+               l.coverage_radius_m,
+               CASE
+                 WHEN m.latitude IS NOT NULL AND m.longitude IS NOT NULL THEN 'device_sensor'
+                 WHEN l.latitude IS NOT NULL AND l.longitude IS NOT NULL THEN 'site_location'
+                 ELSE 'unassigned'
+               END as location_source,
                b.name as branch_name,
                ${counts.customerCount} as customer_count,
                ${counts.activeBundleUsers} as active_bundle_users
@@ -1414,26 +1464,162 @@ async getAdViewsForAnalytics(req, res) {
   async updateRouter(req, res) {
     try {
       const { id } = req.params;
-      const { router_name, host, user, password, port, ssid, status } = req.body;
-      const [routers] = await db.execute('SELECT id FROM mikrotiks WHERE id = ?', [id]);
+      const isNumeric = /^\d+$/.test(String(id));
+      const [routers] = await db.execute(
+        isNumeric ? 'SELECT * FROM mikrotiks WHERE id = ? OR router_id = ? LIMIT 1' : 'SELECT * FROM mikrotiks WHERE router_id = ? LIMIT 1',
+        isNumeric ? [Number(id), String(id)] : [String(id)]
+      );
       if (routers.length === 0) {
         return res.status(404).json({ success: false, message: 'Router hakupatikana' });
       }
-      if (password) {
+      const cur = routers[0];
+      const body = req.body || {};
+      const routerName = body.router_name ?? cur.router_name;
+      const host = body.host ?? cur.host;
+      const user = body.user ?? cur.user;
+      const port = body.port !== undefined && body.port !== '' ? Number(body.port) : (cur.port || 8728);
+      const ssid = body.ssid !== undefined ? body.ssid : cur.ssid;
+      const status = body.status ?? cur.status ?? 'offline';
+      const locationId = body.location_id !== undefined ? (body.location_id || null) : cur.location_id;
+
+      let locationName = body.location_name !== undefined ? body.location_name : cur.location_name;
+      let locationCity = body.location_city !== undefined ? body.location_city : cur.location_city;
+      let locationRegion = body.location_region !== undefined ? body.location_region : cur.location_region;
+      let locationAddress = body.location_address !== undefined ? body.location_address : cur.location_address;
+      let latitude = body.latitude !== undefined && body.latitude !== '' && body.latitude !== null ? Number(body.latitude) : cur.latitude;
+      let longitude = body.longitude !== undefined && body.longitude !== '' && body.longitude !== null ? Number(body.longitude) : cur.longitude;
+
+      if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+        return res.status(400).json({ success: false, message: 'Latitude si sahihi (-90 hadi 90).' });
+      }
+      if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+        return res.status(400).json({ success: false, message: 'Longitude si sahihi (-180 hadi 180).' });
+      }
+
+      if (locationId && (latitude === null || longitude === null || !locationName)) {
+        try {
+          const [locs] = await db.execute('SELECT name, city, region, address, latitude, longitude FROM locations WHERE id = ? LIMIT 1', [locationId]);
+          if (locs.length) {
+            if (!locationName) locationName = locs[0].name;
+            if (!locationCity) locationCity = locs[0].city;
+            if (!locationRegion) locationRegion = locs[0].region;
+            if (!locationAddress) locationAddress = locs[0].address;
+            if (latitude === null && locs[0].latitude != null) latitude = Number(locs[0].latitude);
+            if (longitude === null && locs[0].longitude != null) longitude = Number(locs[0].longitude);
+          }
+        } catch (_) {}
+      }
+
+      if (body.password) {
         await db.execute(
-          'UPDATE mikrotiks SET router_name = ?, host = ?, user = ?, password = ?, port = ?, ssid = ?, status = ?, updated_at = NOW() WHERE id = ?',
-          [router_name, host, user, require('../utils/encryption').encrypt(password), port, ssid, status, id]
+          `UPDATE mikrotiks SET router_name = ?, host = ?, user = ?, password = ?, port = ?, ssid = ?, status = ?,
+            location_id = ?, location_name = ?, location_city = ?, location_region = ?, location_address = ?,
+            latitude = ?, longitude = ?, updated_at = NOW() WHERE id = ?`,
+          [routerName, host, user, require('../utils/encryption').encrypt(body.password), port, ssid, status,
+            locationId, locationName ?? null, locationCity ?? null, locationRegion ?? null, locationAddress ?? null,
+            latitude ?? null, longitude ?? null, cur.id]
         );
       } else {
         await db.execute(
-          'UPDATE mikrotiks SET router_name = ?, host = ?, user = ?, port = ?, ssid = ?, status = ?, updated_at = NOW() WHERE id = ?',
-          [router_name, host, user, port, ssid, status, id]
+          `UPDATE mikrotiks SET router_name = ?, host = ?, user = ?, port = ?, ssid = ?, status = ?,
+            location_id = ?, location_name = ?, location_city = ?, location_region = ?, location_address = ?,
+            latitude = ?, longitude = ?, updated_at = NOW() WHERE id = ?`,
+          [routerName, host, user, port, ssid, status,
+            locationId, locationName ?? null, locationCity ?? null, locationRegion ?? null, locationAddress ?? null,
+            latitude ?? null, longitude ?? null, cur.id]
         );
       }
+
+      if (latitude !== null && longitude !== null && (Number(cur.latitude) !== latitude || Number(cur.longitude) !== longitude)) {
+        await db.execute(
+          `INSERT INTO router_location_history (router_id, latitude, longitude, location_name, location_type, moved_at)
+           VALUES (?, ?, ?, ?, 'admin_updated', NOW())`,
+          [cur.router_id, latitude, longitude, locationName || cur.router_name || cur.router_id]
+        ).catch(() => {});
+      }
+
       return res.json({ success: true, message: 'Router imebadilishwa kikamilifu' });
     } catch (error) {
       console.error('Hitilafu katika kubadilisha router:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kubadilisha router', error: error.message });
+    }
+  }
+
+  async updateRouterLocation(req, res) {
+    try {
+      const { id } = req.params;
+      const isNumeric = /^\d+$/.test(String(id));
+      const [routers] = await db.execute(
+        isNumeric ? 'SELECT * FROM mikrotiks WHERE id = ? OR router_id = ? LIMIT 1' : 'SELECT * FROM mikrotiks WHERE router_id = ? LIMIT 1',
+        isNumeric ? [Number(id), String(id)] : [String(id)]
+      );
+      if (routers.length === 0) {
+        return res.status(404).json({ success: false, message: 'Router hakupatikana' });
+      }
+      const cur = routers[0];
+      const body = req.body || {};
+      const locationId = body.location_id !== undefined ? (body.location_id || null) : cur.location_id;
+      const locationName = body.location_name !== undefined ? body.location_name : cur.location_name;
+      const locationCity = body.location_city !== undefined ? body.location_city : cur.location_city;
+      const locationRegion = body.location_region !== undefined ? body.location_region : cur.location_region;
+      const locationAddress = body.location_address !== undefined ? body.location_address : cur.location_address;
+      const latitude = body.latitude !== undefined && body.latitude !== '' && body.latitude !== null ? Number(body.latitude) : cur.latitude;
+      const longitude = body.longitude !== undefined && body.longitude !== '' && body.longitude !== null ? Number(body.longitude) : cur.longitude;
+
+      if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+        return res.status(400).json({ success: false, message: 'Latitude si sahihi (-90 hadi 90).' });
+      }
+      if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+        return res.status(400).json({ success: false, message: 'Longitude si sahihi (-180 hadi 180).' });
+      }
+
+      await db.execute(
+        `UPDATE mikrotiks SET
+          location_id = ?, location_name = ?, location_city = ?, location_region = ?, location_address = ?,
+          latitude = ?, longitude = ?, updated_at = NOW() WHERE id = ?`,
+        [locationId, locationName ?? null, locationCity ?? null, locationRegion ?? null, locationAddress ?? null,
+          latitude ?? null, longitude ?? null, cur.id]
+      );
+
+      if (latitude !== null && longitude !== null) {
+        await db.execute(
+          `INSERT INTO router_location_history (router_id, latitude, longitude, location_name, location_type, moved_at)
+           VALUES (?, ?, ?, ?, 'admin_pinned', NOW())`,
+          [cur.router_id, latitude, longitude, locationName || cur.router_name || cur.router_id]
+        ).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        message: 'Mahali pa router pamehifadhiwa',
+        location: {
+          router_id: cur.router_id,
+          location_id: locationId,
+          location_name: locationName ?? null,
+          location_city: locationCity ?? null,
+          location_region: locationRegion ?? null,
+          location_address: locationAddress ?? null,
+          latitude: latitude ?? null,
+          longitude: longitude ?? null
+        }
+      });
+    } catch (error) {
+      console.error('Hitilafu katika kuhifadhi eneo la router:', error);
+      return res.status(500).json({ success: false, message: 'Imeshindikana kuhifadhi eneo la router', error: error.message });
+    }
+  }
+
+  async getRouterLocationHistory(req, res) {
+    try {
+      const { routerID } = req.params;
+      const [rows] = await db.execute(
+        'SELECT id, router_id, latitude, longitude, location_name, location_type, moved_at FROM router_location_history WHERE router_id = ? ORDER BY moved_at DESC LIMIT 30',
+        [routerID]
+      );
+      return res.json({ success: true, history: rows || [] });
+    } catch (error) {
+      console.error('Hitilafu katika historia ya eneo la router:', error);
+      return res.status(500).json({ success: false, message: 'Imeshindikana kupata historia ya eneo', error: error.message });
     }
   }
 
@@ -1481,10 +1667,22 @@ async getAdViewsForAnalytics(req, res) {
       const [routers] = await db.execute(`
         SELECT m.router_id, m.router_name, m.status, m.setup_status, m.setup_completed_at,
                m.wireguard_configured, m.last_seen, m.last_heartbeat_at, m.last_poll_at,
+               m.location_id,
+               COALESCE(m.location_name, l.name) AS location_name,
+               COALESCE(m.location_city, l.city) AS location_city,
+               COALESCE(m.location_region, l.region) AS location_region,
+               COALESCE(m.latitude, l.latitude) AS latitude,
+               COALESCE(m.longitude, l.longitude) AS longitude,
+               CASE
+                 WHEN m.latitude IS NOT NULL AND m.longitude IS NOT NULL THEN 'device_sensor'
+                 WHEN l.latitude IS NOT NULL AND l.longitude IS NOT NULL THEN 'site_location'
+                 ELSE 'unassigned'
+               END AS location_source,
                (SELECT COUNT(*) FROM users u WHERE u.last_router_id = m.router_id AND u.role = 'customer') AS total_users,
                (SELECT COUNT(*) FROM users u WHERE u.last_router_id = m.router_id
                  AND u.usage_until > NOW() AND u.role = 'customer') AS active_users
         FROM mikrotiks m
+        LEFT JOIN locations l ON m.location_id = l.id
       `);
       const wireguardService = require('../utils/wireguard');
       const { isFreshHeartbeat, deriveOperationalState } = require('../utils/routerLifecycle');
@@ -1526,7 +1724,13 @@ async getAdViewsForAnalytics(req, res) {
           lastHandshakeAt: wgResult.success === true ? (peerInfo?.lastHandshakeAt || null) : null,
           lastHeartbeatAt: router.last_heartbeat_at || null,
           lastPollAt: router.last_poll_at || null,
-          lastConfigurationVerifiedAt: router.setup_completed_at || null
+          lastConfigurationVerifiedAt: router.setup_completed_at || null,
+          locationName: router.location_name || null,
+          city: router.location_city || null,
+          region: router.location_region || null,
+          latitude: router.latitude != null ? Number(router.latitude) : null,
+          longitude: router.longitude != null ? Number(router.longitude) : null,
+          locationSource: router.location_source || 'unassigned'
         };
       });
       return res.json({
@@ -1806,17 +2010,31 @@ async getAdViewsForAnalytics(req, res) {
 
   async updateSystemSettings(req, res) {
     try {
-      const { settings } = req.body;
-      if (!settings || Object.keys(settings).length === 0) {
-        return res.status(400).json({ success: false, message: 'Hakuna mipangilio iliyowasilishwa' });
+      const { settings, id, setting_key, setting_value } = req.body || {};
+      if (settings && Object.keys(settings).length > 0) {
+        for (const [key, value] of Object.entries(settings)) {
+          await db.execute(
+            'UPDATE system_settings SET setting_value = ?, updated_at = NOW() WHERE setting_key = ?',
+            [String(value ?? ''), key]
+          );
+        }
+        return res.json({ success: true, message: 'Mipangilio ya mfumo imesasishwa kikamilifu' });
       }
-      for (const [key, value] of Object.entries(settings)) {
-        await db.execute(
-          'UPDATE system_settings SET setting_value = ?, updated_at = NOW() WHERE setting_key = ?',
-          [value, key]
-        );
+      if ((id || setting_key) && setting_value !== undefined) {
+        if (id) {
+          await db.execute(
+            'UPDATE system_settings SET setting_value = ?, updated_at = NOW() WHERE id = ?',
+            [String(setting_value ?? ''), id]
+          );
+        } else {
+          await db.execute(
+            'UPDATE system_settings SET setting_value = ?, updated_at = NOW() WHERE setting_key = ?',
+            [String(setting_value ?? ''), setting_key]
+          );
+        }
+        return res.json({ success: true, message: 'Mpangilio umesasishwa kikamilifu' });
       }
-      return res.json({ success: true, message: 'Mipangilio ya mfumo imesasishwa kikamilifu' });
+      return res.status(400).json({ success: false, message: 'Hakuna mipangilio iliyowasilishwa' });
     } catch (error) {
       console.error('Hitilafu katika kusasisha mipangilio:', error);
       return res.status(500).json({ success: false, message: 'Imeshindikana kusasisha mipangilio', error: error.message });

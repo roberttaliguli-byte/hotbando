@@ -62,8 +62,10 @@ router.post('/:routerID/connect', adminController.connectRouter);
 // Add router
 router.post('/', adminController.addRouter);
 
-// Update router
+// Update router & device sensor location
 router.put('/:id', adminController.updateRouter);
+router.put('/:id/location', adminController.updateRouterLocation);
+router.get('/:routerID/location-history', adminController.getRouterLocationHistory);
 
 // Delete router
 router.delete('/:id', adminController.deleteRouter);

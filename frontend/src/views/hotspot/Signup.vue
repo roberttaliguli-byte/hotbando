@@ -56,18 +56,18 @@
     <!-- ON WiFi — show signup form -->
     <div v-else class="bg-[#111118] rounded-2xl shadow-2xl p-8 w-full max-w-md relative">
       <img src="/logo.png" class="h-12 mx-auto mb-6" alt="HotBando">
-      <h2 class="text-xl font-bold text-white mb-4 text-center">Fungua Akaunti</h2>
+      <h2 class="text-xl font-bold text-white mb-4 text-center">{{ t('Fungua Akaunti', 'Create Account') }}</h2>
       <form @submit.prevent="handleRegister" class="space-y-3">
-        <div><label class="input-label">Jina Kamili</label><input v-model="name" type="text" required class="input" placeholder="Jina lako kamili"></div>
-        <div><label class="input-label">Namba ya Simu</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
-        <div><label class="input-label">Barua Pepe (hiari)</label><input v-model="email" type="email" class="input" placeholder="jina@mfano.com"></div>
-        <div><label class="input-label">Neno la Siri</label><input v-model="password" type="password" required minlength="6" class="input" placeholder="Angalau herufi 6"></div>
-        <div><label class="input-label">Rudia Neno la Siri</label><input v-model="passwordConfirm" type="password" required minlength="6" class="input" placeholder="Andika tena neno la siri"></div>
-        <div><label class="input-label">Kodi ya Mwaliko (hiari)</label><input v-model="referralCode" type="text" class="input" placeholder="Kama unayo"></div>
+        <div><label class="input-label">{{ t('Jina Kamili', 'Full Name') }}</label><input v-model="name" type="text" required class="input" :placeholder="t('Jina lako kamili', 'Your full name')"></div>
+        <div><label class="input-label">{{ t('Namba ya Simu', 'Phone Number') }}</label><input v-model="phoneFull" type="tel" required maxlength="10" class="input" placeholder="07XXXXXXXX"></div>
+        <div><label class="input-label">{{ t('Barua Pepe (hiari)', 'Email (optional)') }}</label><input v-model="email" type="email" class="input" placeholder="jina@mfano.com"></div>
+        <div><label class="input-label">{{ t('Neno la Siri', 'Password') }}</label><input v-model="password" type="password" required minlength="6" class="input" :placeholder="t('Angalau herufi 6', 'At least 6 characters')"></div>
+        <div><label class="input-label">{{ t('Rudia Neno la Siri', 'Confirm Password') }}</label><input v-model="passwordConfirm" type="password" required minlength="6" class="input" :placeholder="t('Andika tena neno la siri', 'Re-enter password')"></div>
+        <div><label class="input-label">{{ t('Kodi ya Mwaliko (hiari)', 'Referral Code (optional)') }}</label><input v-model="referralCode" type="text" class="input" :placeholder="t('Kama unayo', 'Optional')"></div>
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? 'Inasajili...' : 'Jisajili Sasa' }}</button>
+        <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? t('Inasajili...', 'Registering...') : t('Jisajili Sasa', 'Register Now') }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">Tayari una akaunti? <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">Ingia Hapa</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">{{ t('Tayari una akaunti?', 'Already have an account?') }} <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">{{ t('Ingia Hapa', 'Sign In') }}</router-link></p>
     </div>
   </div>
 </template>
@@ -77,7 +77,10 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { hotspotPost } from '../../api/client'
 import { useHotspotStore } from '../../stores/hotspot'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
 import PhoneInput from '../../components/PhoneInput.vue'
+
+const { t } = useHotspotI18n()
 
 const router = useRouter()
 const route = useRoute()

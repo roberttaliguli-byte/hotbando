@@ -9,6 +9,11 @@ const portalRouterIdentity = require('../utils/portalRouterIdentity');
 const { collectRouterCandidates, assessPortalRouter, isRouterObservedPublicIp, findRouterByObservedPublicIp } = portalRouterIdentity;
 const { issueSessionHandoff, consumeSessionHandoff } = require('../utils/portalSessionHandoff');
 const { authRateLimit } = require('../middleware/security');
+const {
+    MAX_AD_WINDOW_BYTES,
+    AD_COOLDOWN_MINUTES,
+    buildAdRecommendationWindow
+} = require('../utils/adPolicy');
 const { logoutHotspotSession } = require('../utils/hotspotLogout');
 const socialAdsController = require('../controllers/socialAdsController');
 
@@ -392,8 +397,42 @@ router.get('/dashboard', requireWifi, async (req, res) => {
         );
         const dailyAdLimit = adLimitSetting.length > 0 ? parseInt(adLimitSetting[0].setting_value) : 8;
 
-        const adsWatchedToday = todayViews[0].count;
-        const adsRemaining = Math.max(0, dailyAdLimit - adsWatchedToday);
+        const adsWatchedToday = Number(todayViews?.[0]?.count || 0);
+        const adsRemainingRaw = Math.max(0, dailyAdLimit - adsWatchedToday);
+
+        // Compute live 20-min wave rewarded MB quota so /dashboard never disagrees with /social-feed
+        let waveSummary = {
+            capMB: Math.round(MAX_AD_WINDOW_BYTES / (1024 * 1024)),
+            earnedMB: 0,
+            remainingMB: Math.round(MAX_AD_WINDOW_BYTES / (1024 * 1024)),
+            cooldownActive: false,
+            cooldownSeconds: 0
+        };
+        try {
+            const [[windowViews], [windowCtaEvents]] = await Promise.all([
+                db.execute(
+                    `SELECT ad_id, data_earned, created_at FROM ad_views
+                     WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+                     ORDER BY created_at ASC`,
+                    [user.id, AD_COOLDOWN_MINUTES]
+                ),
+                db.execute(
+                    `SELECT ad_id, cta_tier, reward_bytes_granted, reward_minutes_granted, created_at
+                     FROM ad_cta_events
+                     WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+                     ORDER BY created_at ASC`,
+                    [user.id, AD_COOLDOWN_MINUTES]
+                )
+            ]);
+            const { recommendationWindow } = buildAdRecommendationWindow({
+                ads: [],
+                windowViews: Array.isArray(windowViews) ? windowViews : [],
+                windowCtaEvents: Array.isArray(windowCtaEvents) ? windowCtaEvents : []
+            });
+            if (recommendationWindow) waveSummary = recommendationWindow;
+        } catch (_) {}
+
+        const adsRemaining = waveSummary.cooldownActive ? 0 : adsRemainingRaw;
 
         const macAddr = req.session.portalIdentityVerified ? req.session.mac : null;
         const routerId = req.session.portalIdentityVerified ? req.session.routerID : null;
@@ -429,13 +468,15 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             remainingSeconds: balance.remainingSeconds,
             remainingTime: balance.remainingTime,
             freeMB: balance.freeMB,
+            free_bytes: balance.freeBytesRemaining,
             paidMB: balance.paidMB,
             paidBytesRemaining: balance.paidBytesRemaining,
             paidDataLimitBytes: balance.paidDataLimitBytes,
             adsWatchedToday,
             adsRemaining,
             dailyAdLimit,
-            canWatchAds: adsRemaining > 0,
+            canWatchAds: adsRemaining > 0 && waveSummary.remainingMB > 0 && !waveSummary.cooldownActive,
+            recommendationWindow: waveSummary,
             ...balanceFreshness
         });
     } catch (error) {

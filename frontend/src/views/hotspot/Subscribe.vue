@@ -1,9 +1,9 @@
 <template>
   <div class="pb-4">
     <div class="px-4 pt-4 pb-3">
-      <p class="text-xs text-white/50">Shop</p>
-      <h1 class="text-xl font-bold text-white">Internet Packages</h1>
-      <p class="text-sm text-white/50">Nunua kifurushi cha mtandao</p>
+      <p class="text-xs text-white/50">{{ t('Duka la Intaneti', 'Shop') }}</p>
+      <h1 class="text-xl font-bold text-white">{{ t('Vifurushi vya Intaneti', 'Internet Packages') }}</h1>
+      <p class="text-sm text-white/50">{{ t('Nunua kifurushi cha mtandao', 'Choose your internet package') }}</p>
     </div>
 
     <div v-if="returnStatus" class="mx-4 mt-3 rounded-2xl border p-4" :class="returnStatus === 'completed' ? 'bg-green-500/10 border-green-500/30' : returnStatus === 'pending' ? 'bg-yellow-500/10 border-yellow-500/30' : 'bg-red-500/10 border-red-500/30'">
@@ -37,16 +37,16 @@
     <div v-else>
       <div v-if="featured" class="mx-4 mt-1 balance-card rounded-2xl p-5 text-white">
         <div class="flex items-center justify-between">
-          <p class="text-white/80 text-xs font-medium">Featured Package</p>
+          <p class="text-white/80 text-xs font-medium">{{ t('Kifurushi Kinachopendwa', 'Featured Package') }}</p>
           <i class="fas fa-bolt text-white/80"></i>
         </div>
         <p class="text-2xl font-bold mt-1">{{ featured.name }}</p>
         <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
           <div>
-            <p class="text-white/70 text-xs">Price</p>
+            <p class="text-white/70 text-xs">{{ t('Bei', 'Price') }}</p>
             <p class="text-xl font-bold">{{ formatPrice(featured.price) }} <span class="text-xs font-medium">TZS</span></p>
           </div>
-          <button class="bg-[#FF7A30] text-white font-semibold text-sm px-5 py-2.5 rounded-full" @click="openModal(featured)">Buy Now</button>
+          <button class="bg-[#FF7A30] text-white font-semibold text-sm px-5 py-2.5 rounded-full" @click="openModal(featured)">{{ t('Nunua Sasa', 'Buy Now') }}</button>
         </div>
       </div>
 
@@ -54,15 +54,15 @@
         <div class="flex items-center gap-3">
           <div class="tile-icon" style="background:rgba(34,197,94,0.1);color:#22c55e"><i class="fa-solid fa-ticket"></i></div>
           <div>
-            <p class="text-sm font-semibold text-white">Enter Voucher Code</p>
-            <p class="text-xs text-white/50">Weka voucher uliyopewa</p>
+            <p class="text-sm font-semibold text-white">{{ t('Weka Msimbo wa Vocha', 'Enter Voucher Code') }}</p>
+            <p class="text-xs text-white/50">{{ t('Weka voucher uliyopewa', 'Enter the voucher code you received') }}</p>
           </div>
         </div>
         <div class="flex gap-2 mt-4">
-          <input v-model="voucherCode" class="ig-input flex-1" placeholder="Enter voucher code" :disabled="voucherBusy">
+          <input v-model="voucherCode" class="ig-input flex-1" :placeholder="t('Ingiza msimbo wa vocha', 'Enter voucher code')" :disabled="voucherBusy">
           <button class="ig-btn ig-btn-primary flex-shrink-0 inline-flex items-center gap-1.5 disabled:opacity-65" :disabled="voucherBusy" @click="redeemVoucher">
             <i v-if="voucherBusy" class="fa-solid fa-circle-notch fa-spin text-xs"></i>
-            <span>{{ voucherBusy ? 'Subiri...' : 'Redeem' }}</span>
+            <span>{{ voucherBusy ? t('Subiri...', 'Wait...') : t('Washa', 'Redeem') }}</span>
           </button>
         </div>
         <div
@@ -76,22 +76,22 @@
         <p v-if="voucherMsg" class="text-sm mt-2" :class="voucherError ? 'text-red-400' : 'text-green-400'">{{ voucherMsg }}</p>
       </div>
 
-      <p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">All Packages</p>
+      <p class="px-4 pt-5 pb-2 text-sm font-semibold text-white">{{ t('Vifurushi Vyote', 'All Packages') }}</p>
       <div class="px-4 space-y-3">
         <div v-for="p in packages" :key="p.id" class="bg-[#111118] border border-[#1e1e2a] rounded-2xl p-4 flex items-center gap-3">
           <div class="tile-icon" :style="iconStyle(p)"><i :class="iconFor(p)"></i></div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-white">{{ p.name }}</p>
-            <p class="text-xs text-white/50">{{ p.duration_hours }}h · {{ p.data_limit_mb > 0 ? p.data_limit_mb + ' MB' : 'Unlimited' }}</p>
+            <p class="text-xs text-white/50">{{ p.duration_hours }}h · {{ p.data_limit_mb > 0 ? p.data_limit_mb + ' MB' : t('Bila Kikomo', 'Unlimited') }}</p>
           </div>
           <div class="text-right">
             <p class="text-sm font-bold text-[#FF7A30]">{{ formatPrice(p.price) }}</p>
-            <button class="ig-btn ig-btn-outline text-xs mt-1 px-3 py-1" @click="openModal(p)">Buy</button>
+            <button class="ig-btn ig-btn-outline text-xs mt-1 px-3 py-1" @click="openModal(p)">{{ t('Nunua', 'Buy') }}</button>
           </div>
         </div>
         <div v-if="packages.length === 0" class="bg-[#111118] rounded-2xl border border-[#1e1e2a] p-8 text-center">
           <i class="fa-solid fa-box-open text-3xl text-white/40 mb-3"></i>
-          <p class="text-sm text-white/50">No packages available right now</p>
+          <p class="text-sm text-white/50">{{ t('Hakuna kifurushi kilicho hai kwa sasa', 'No packages available right now') }}</p>
         </div>
       </div>
     </div>
@@ -184,8 +184,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { hotspotGet, hotspotPost } from '../../api/client'
 import { apiPost, apiGet } from '../../api/client'
 import { useHotspotStore } from '../../stores/hotspot'
+import { useHotspotI18n } from '../../utils/hotspotI18n'
 import PhoneInput from '../../components/PhoneInput.vue'
 import ClickPesaCheckoutModal from '../../components/PesapalCheckoutModal.vue'
+
+const { t } = useHotspotI18n()
 
 const route = useRoute()
 const router = useRouter()
