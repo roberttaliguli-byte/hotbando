@@ -3138,7 +3138,7 @@ async function logout() {
   scroll-snap-align: start;
   scroll-snap-stop: always;
   overflow: hidden;
-  background: #1a0d07;
+  background: #000;
   contain: layout style paint;
 }
 .eq-bar {
