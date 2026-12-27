@@ -1279,6 +1279,65 @@
       white-space: nowrap;
     }
     .hb-pv-cta-btn:hover { background: var(--orange-h); text-decoration: none; color: #fff; }
+
+    /* Search + Filter + Gallery/List Switcher (matching customer gallery bar) */
+    .hb-gsearchbar {
+      display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+    }
+    .hb-gsearch {
+      flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 7px;
+      padding: 0 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface);
+    }
+    .hb-gsearch svg { width: 13px; height: 13px; color: var(--muted); flex: none; }
+    .hb-gsearch input {
+      width: 100%; min-width: 0; border: 0; background: transparent; outline: none; font-size: 12.5px; color: var(--ink);
+    }
+    .hb-gsel {
+      height: 34px; max-width: 122px; padding: 0 8px; border-radius: var(--r);
+      border: 1px solid var(--line-2); background: var(--surface); font-size: 12px; font-weight: 600; color: var(--ink-2);
+    }
+    .hb-view-btn {
+      width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+      border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2);
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .hb-view-btn:hover { background: var(--surface-2); border-color: var(--orange); color: var(--orange); }
+    .hb-view-btn svg { width: 15px; height: 15px; }
+
+    /* Ads & Products List View modes */
+    .hb-ad-list, .hb-prod-list { display: grid; gap: 8px; grid-template-columns: 1fr; }
+    .hb-ad-lrow, .hb-prod-lrow {
+      display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+      padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+      box-shadow: var(--shadow);
+    }
+    .hb-lthumb {
+      width: 84px; height: 64px; border-radius: var(--r); overflow: hidden; background: #0d0d12;
+      border: 1px solid var(--line); display: grid; place-items: center; position: relative; flex: none;
+    }
+    .hb-lthumb img, .hb-lthumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hb-lthumb .ph { font-size: 10px; font-weight: 700; color: var(--muted); text-align: center; }
+    .hb-lthumb .tag {
+      position: absolute; bottom: 3px; right: 3px; font-size: 9px; font-weight: 700;
+      padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.72); color: #fff;
+    }
+    .hb-lmain { min-width: 0; display: grid; gap: 2px; }
+    .hb-ltitle { font-size: 13px; font-weight: 750; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hb-lsub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hb-lmeta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .hb-lmeta b { color: var(--ink); font-weight: 700; }
+    .hb-lside { display: grid; gap: 6px; justify-items: end; }
+    .hb-lactions { display: flex; gap: 5px; }
+    .hb-lactions .btn { height: 28px; padding: 0 9px; font-size: 11.5px; }
+    @media (max-width: 560px) {
+      .hb-ad-lrow, .hb-prod-lrow { grid-template-columns: 72px minmax(0, 1fr); align-items: start; }
+      .hb-lthumb { width: 72px; height: 56px; }
+      .hb-lside { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; justify-items: start; width: 100%; }
+      .hb-lactions { margin-left: auto; }
+    }
+    .hb-pcard-foot { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+    .hb-pcard-foot .btn { height: 30px; font-size: 11.5px; padding: 0 8px; }
+    .hb-reel-stage { cursor: default; }
   </style>
   <!-- Loader after partnership / payment -->
   <div class="loader" id="loader" aria-live="polite">
@@ -1474,8 +1533,21 @@
         <section id="screen-ads" class="screen">
           <div class="stats" id="stats"></div>
           <div class="toolbar">
-            <h2>Adverts gallery</h2>
+            <h2 id="adCountTitle">Adverts gallery</h2>
             <button type="button" class="btn btn-p btn-sm" id="btnNewAd">+ New ad</button>
+          </div>
+          <div class="hb-gsearchbar">
+            <label class="hb-gsearch">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+              <input id="adSearch" type="search" placeholder="Search ads…" />
+            </label>
+            <select id="adMediaFilter" class="hb-gsel" aria-label="Filter media type">
+              <option value="all">All types</option>
+              <option value="video">Video</option>
+              <option value="image">Banner</option>
+              <option value="text">Text</option>
+            </select>
+            <button type="button" id="adViewToggle" class="hb-view-btn" title="Switch gallery / list view" aria-label="Switch ads view"></button>
           </div>
           <div class="hb-gfilters" id="adFilters">
             <button type="button" class="hb-fpill on" data-adfilter="all">All</button>
@@ -1491,10 +1563,20 @@
         <!-- PRODUCTS -->
         <section id="screen-products" class="screen">
           <div class="toolbar">
-            <h2>Marketplace products</h2>
+            <h2 id="prodCountTitle">Marketplace products</h2>
             <button type="button" class="btn btn-p btn-sm" id="btnNewProd">+ Add product</button>
           </div>
           <p class="hint" style="margin-bottom:8px">Structured product catalog ready to link into any HotBando ad campaign.</p>
+          <div class="hb-gsearchbar">
+            <label class="hb-gsearch">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+              <input id="prodSearch" type="search" placeholder="Search products…" />
+            </label>
+            <select id="prodCatFilter" class="hb-gsel" aria-label="Filter category">
+              <option value="all">All categories</option>
+            </select>
+            <button type="button" id="prodViewToggle" class="hb-view-btn" title="Switch gallery / list view" aria-label="Switch products view"></button>
+          </div>
           <div class="hb-gfilters" id="prodFilters">
             <button type="button" class="hb-fpill on" data-pfilter="all">All</button>
             <button type="button" class="hb-fpill" data-pfilter="active">Active</button>
@@ -1847,6 +1929,20 @@
     </div>
   </div>
 
+  <!-- Product view modal -->
+  <div class="bd" id="modalProdView" role="dialog" aria-modal="true">
+    <div class="modal avm">
+      <div class="m-bar">
+        <h3>Product details</h3>
+        <button type="button" class="icon-btn" id="pvClose" aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="m-body avm-body" id="prodViewBody"></div>
+      <div class="avm-actions" id="prodViewActions"></div>
+    </div>
+  </div>
+
   <script>
     const RATE = 2000;
     const HOUR = 36e5, DAY = 864e5;
@@ -1877,7 +1973,13 @@
     let pStep = 1;
     let prodMode = "none";
     let adFilter = "all";
+    let adSearchQuery = "";
+    let adMediaKindFilter = "all";
+    let adListMode = false;
     let prodFilter = "all";
+    let prodSearchQuery = "";
+    let prodCatFilterVal = "all";
+    let prodListMode = false;
     let currentNav = "dashboard";
     let pendingPayAdId = null;
     let paymentPollTimer = null;
@@ -2447,18 +2549,142 @@
       $("#modalProd").classList.add("open");
     }
 
+    const GRID_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>';
+    const LIST_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 4h9M5 8h9M5 12h9"/><circle cx="2.5" cy="4" r="0.8" fill="currentColor"/><circle cx="2.5" cy="8" r="0.8" fill="currentColor"/><circle cx="2.5" cy="12" r="0.8" fill="currentColor"/></svg>';
+
+    function syncViewToggleIcons() {
+      const ab = $("#adViewToggle");
+      if (ab) {
+        ab.innerHTML = adListMode ? GRID_ICON : LIST_ICON;
+        ab.title = adListMode ? "Switch to gallery view" : "Switch to list view";
+      }
+      const pb = $("#prodViewToggle");
+      if (pb) {
+        pb.innerHTML = prodListMode ? GRID_ICON : LIST_ICON;
+        pb.title = prodListMode ? "Switch to gallery view" : "Switch to list view";
+      }
+    }
+
+    function openProdView(id) {
+      const p = STATE.products.find((x) => String(x.id) === String(id));
+      if (!p) return;
+      const st = p.status || "active";
+      const stockQty = Number(p.stock ?? 0);
+      const links = STATE.ads.filter((a) => String(a.productId || "") === String(p.id)).length;
+      const stage = p.image
+        ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">`
+        : `<div class="hb-reel-ph">No product image</div>`;
+
+      $("#prodViewBody").innerHTML = `
+        <div class="hb-pv-stage" style="aspect-ratio:4/3;max-height:36vh;min-height:190px;background:var(--surface-2);border:1px solid var(--line)">
+          ${stage}
+          <div class="hb-pv-topbar">
+            <span class="hb-pv-chip">${esc(p.category || "Product")}</span>
+            <span class="hb-pv-chip ${st === "active" ? "live" : ""}">${esc(st === "out" ? "Out of stock" : st.charAt(0).toUpperCase() + st.slice(1))}</span>
+          </div>
+        </div>
+        <div class="avm-grid">
+          <div class="avm-box" style="grid-column:1 / -1"><span class="avm-k">Product</span><div class="avm-v" style="font-size:15px;font-weight:750">${esc(p.name)}</div>${p.desc ? `<div class="avm-sub" style="margin-top:4px">${esc(p.desc)}</div>` : ""}</div>
+          <div class="avm-box"><span class="avm-k">Price</span><div class="avm-v" style="color:var(--orange);font-size:14px;font-weight:800">${money(p.price)}</div></div>
+          <div class="avm-box"><span class="avm-k">Stock</span><div class="avm-v">${stockQty} available</div></div>
+          <div class="avm-box"><span class="avm-k">SKU / Campaigns</span><div class="avm-v">${p.sku ? esc(p.sku) : "—"} · ${links} ad${links === 1 ? "" : "s"}</div></div>
+          <div class="avm-box"><span class="avm-k">External link</span><div class="avm-v ${p.link ? "" : "muted"}">${p.link && isValidUrl(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--orange);font-weight:700">Open link ↗</a>` : "No external link"}</div></div>
+        </div>`;
+
+      $("#prodViewActions").innerHTML = `
+        <button type="button" class="btn btn-g" id="pvEdit">Edit</button>
+        <button type="button" class="btn btn-d" id="pvDelete">Delete</button>`;
+      $("#pvEdit").onclick = () => { closeProdView(); openProdModal(p.id); };
+      $("#pvDelete").onclick = async () => {
+        if (!(await askConfirm("Delete product?", `Remove "${p.name}"?`, "Delete"))) return;
+        try {
+          await apiRequest(`/partner-workspace/products/${p.id}`, { method: "DELETE" });
+          closeProdView();
+          await refreshWorkspaceState(true);
+          toast("Product deleted");
+        } catch (err) { toast(err.message || "Failed to delete product"); }
+      };
+      $("#modalProdView").classList.add("open");
+    }
+    function closeProdView() { $("#modalProdView")?.classList.remove("open"); }
+
     function renderProducts() {
+      syncViewToggleIcons();
       const all = STATE.products;
-      const list = prodFilter === "all" ? all : all.filter((p) => (p.status || "active") === prodFilter);
+      const catSel = $("#prodCatFilter");
+      if (catSel) {
+        const cats = Array.from(new Set(all.map((p) => String(p.category || "").trim()).filter(Boolean)));
+        const cur = prodCatFilterVal;
+        catSel.innerHTML = `<option value="all">All categories</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+        catSel.value = cats.includes(cur) ? cur : "all";
+        prodCatFilterVal = catSel.value;
+      }
+
+      const q = prodSearchQuery.trim().toLowerCase();
+      const list = all.filter((p) => {
+        const st = p.status || "active";
+        if (prodFilter !== "all" && st !== prodFilter) return false;
+        if (prodCatFilterVal !== "all" && String(p.category || "").trim() !== prodCatFilterVal) return false;
+        if (q) {
+          const hay = `${p.name || ""} ${p.category || ""} ${p.sku || ""} ${p.desc || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const titleEl = $("#prodCountTitle");
+      if (titleEl) titleEl.textContent = `Marketplace products (${list.length})`;
+
       const box = $("#prodList");
+      box.className = prodListMode ? "hb-prod-list" : "hb-prod-gallery";
+
       if (!list.length) {
-        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${all.length ? "No matching products" : "No products yet"}</strong><span>${all.length ? "Try another status filter or add a new product" : "Add products with clear photos to link them into your ads"}</span></div>`;
+        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${all.length ? "No matching products" : "No products yet"}</strong><span>${all.length ? "Try clearing search or changing filters" : "Add products with clear photos to link them into your ads"}</span></div>`;
         return;
       }
+
       const linkedCounts = new Map();
       for (const a of STATE.ads) {
         if (a.productId) linkedCounts.set(String(a.productId), (linkedCounts.get(String(a.productId)) || 0) + 1);
       }
+
+      if (prodListMode) {
+        box.innerHTML = list.map((p) => {
+          const st = p.status || "active";
+          const stockQty = Number(p.stock ?? 0);
+          const links = linkedCounts.get(String(p.id)) || 0;
+          const stBadge = st === "active"
+            ? '<span class="badge b-live">Active</span>'
+            : (st === "out"
+                ? '<span class="badge b-draft" style="color:var(--danger);border-color:rgba(198,40,40,.35)">Out of stock</span>'
+                : '<span class="badge b-draft">Draft</span>');
+          return `
+            <article class="hb-prod-lrow">
+              <div class="hb-lthumb" style="background:var(--surface-2)">
+                ${p.image ? `<img src="${esc(p.image)}" loading="lazy" decoding="async" alt="${esc(p.name)}" />` : `<div class="ph">No<br>photo</div>`}
+              </div>
+              <div class="hb-lmain">
+                <div class="hb-ltitle">${esc(p.name)}</div>
+                <div class="hb-lsub">${esc(p.desc || p.category || "Marketplace product")}</div>
+                <div class="hb-lmeta">
+                  <span style="color:var(--orange);font-weight:750">${money(p.price)}</span>
+                  <span><b>${stockQty}</b> in stock</span>
+                  <span>${links} ad${links === 1 ? "" : "s"}</span>
+                </div>
+              </div>
+              <div class="hb-lside">
+                ${stBadge}
+                <div class="hb-lactions">
+                  <button type="button" class="btn btn-g btn-sm" data-viewprod="${p.id}">View</button>
+                  <button type="button" class="btn btn-g btn-sm" data-pedit="${p.id}">Edit</button>
+                  <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}" aria-label="Delete product">×</button>
+                </div>
+              </div>
+            </article>`;
+        }).join("");
+        return;
+      }
+
       box.innerHTML = list.map((p) => {
         const st = p.status || "active";
         const stockQty = Number(p.stock ?? 0);
@@ -2501,8 +2727,9 @@
               ${p.link && isValidUrl(p.link) ? `<a class="hb-ptag" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">Link ↗</a>` : ""}
             </div>
             <div class="hb-pcard-foot">
+              <button type="button" class="btn btn-g btn-sm" data-viewprod="${p.id}">View</button>
               <button type="button" class="btn btn-g btn-sm" data-pedit="${p.id}">Edit</button>
-              <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}">Delete</button>
+              <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}" aria-label="Delete product">×</button>
             </div>
           </div>
         </article>`;
@@ -2536,15 +2763,72 @@
     }
 
     function renderAds() {
+      syncViewToggleIcons();
       const allAds = STATE.ads;
-      const ads = adFilter === "all" ? allAds : allAds.filter((a) => getAdStatus(a) === adFilter);
+      const q = adSearchQuery.trim().toLowerCase();
+      const ads = allAds.filter((ad) => {
+        const st = getAdStatus(ad);
+        if (adFilter !== "all" && st !== adFilter) return false;
+        const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
+        const img = ad.image_url || p?.image || p?.image_url || null;
+        const kind = ad.video_url ? "video" : (img ? "image" : "text");
+        if (adMediaKindFilter !== "all" && kind !== adMediaKindFilter) return false;
+        if (q) {
+          const hay = `${ad.title || ""} ${ad.body || ""} ${p?.name || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
       const perfMap = getCampaignPerfMap();
       renderStats(allAds);
+
+      const titleEl = $("#adCountTitle");
+      if (titleEl) titleEl.textContent = `Adverts gallery (${ads.length})`;
+
       const box = $("#adList");
+      box.className = adListMode ? "hb-ad-list" : "hb-ad-gallery";
+
       if (!ads.length) {
-        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${allAds.length ? "No adverts in this filter" : "No ads yet"}</strong><span>${allAds.length ? "Try selecting All or another status pill" : "Create an ad with video or banner media and link a product"}</span></div>`;
+        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${allAds.length ? "No matching adverts" : "No ads yet"}</strong><span>${allAds.length ? "Try clearing search or switching media/status filters" : "Create an ad with video or banner media and link a product"}</span></div>`;
         return;
       }
+
+      if (adListMode) {
+        box.innerHTML = ads.map((ad) => {
+          const st = getAdStatus(ad);
+          const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
+          const perf = perfMap.get(String(ad.id));
+          const hasPerf = (st === "live" || st === "ended") && perf;
+          const img = ad.image_url || p?.image || p?.image_url || null;
+          const thumb = ad.video_url
+            ? `<video src="${esc(ad.video_url)}#t=0.4" muted playsinline webkit-playsinline preload="metadata"></video><span class="tag">▶ ${ad.duration || 15}s</span>`
+            : (img
+                ? `<img src="${esc(img)}" loading="lazy" decoding="async" alt="${esc(ad.title)}"><span class="tag">Banner</span>`
+                : `<div class="ph">Text<br>ad</div>`);
+          const meta = hasPerf
+            ? `<span><b>${compact(perf.v)}</b> views</span><span><b>${compact(perf.c)}</b> clicks</span><span><b>${fmt(perf.p)}</b> orders</span>`
+            : `<span><b>${ad.hours || 0}h</b></span><span>${money(ad.charge || 0)}</span>`;
+          return `
+            <article class="hb-ad-lrow">
+              <div class="hb-lthumb">${thumb}</div>
+              <div class="hb-lmain">
+                <div class="hb-ltitle">${esc(ad.title)}</div>
+                <div class="hb-lsub">${p?.name ? `Product: ${esc(p.name)}` : esc(ad.body || "No description")}</div>
+                <div class="hb-lmeta">${meta}<span>${st === "live" ? daysLeftText(ad.end) : when(ad.start)}</span></div>
+              </div>
+              <div class="hb-lside">
+                ${adStatusBadge(st)}
+                <div class="hb-lactions">
+                  <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">View</button>
+                  <button type="button" class="btn btn-g btn-sm" data-editad="${ad.id}">Edit</button>
+                  <button type="button" class="btn btn-d btn-sm" data-del="${ad.id}" aria-label="Delete ad">×</button>
+                </div>
+              </div>
+            </article>`;
+        }).join("");
+        return;
+      }
+
       box.innerHTML = ads.map((ad) => {
         const st = getAdStatus(ad);
         const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
@@ -2565,7 +2849,7 @@
           : `<span><b>${ad.hours || 0}h</b> slot</span><span><b>${money(ad.charge || 0)}</b></span>`;
         return `
           <article class="hb-reel-card">
-            <button type="button" class="hb-reel-stage" data-viewad="${ad.id}" aria-label="Preview ${esc(ad.title)}">
+            <div class="hb-reel-stage">
               ${stageMedia}
               <div class="hb-reel-scrim"></div>
               <div class="hb-reel-top">
@@ -2577,12 +2861,12 @@
                 <div class="hb-reel-ov-t">${esc(ad.title)}</div>
                 <div class="hb-reel-ov-m">${ovStat}</div>
               </div>
-            </button>
+            </div>
             <div class="hb-reel-body">
               <div class="hb-reel-sub">${p?.name ? `<strong>Product:</strong> ${esc(p.name)}` : esc(ad.body || "No description")}</div>
               <div class="hb-reel-kpis">${kpiLine}</div>
               <div class="hb-reel-actions">
-                <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">Preview</button>
+                <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">View</button>
                 <button type="button" class="btn btn-g btn-sm" data-editad="${ad.id}">Edit</button>
                 <button type="button" class="btn btn-d btn-sm" data-del="${ad.id}" aria-label="Delete ad">×</button>
               </div>
@@ -3338,6 +3622,32 @@
     $("#btnNewAd").onclick = () => openAd();
     $("#btnNewProd").onclick = () => openProdModal();
 
+    $("#adSearch")?.addEventListener("input", (e) => {
+      adSearchQuery = e.target.value || "";
+      renderAds();
+    });
+    $("#adMediaFilter")?.addEventListener("change", (e) => {
+      adMediaKindFilter = e.target.value || "all";
+      renderAds();
+    });
+    $("#adViewToggle")?.addEventListener("click", () => {
+      adListMode = !adListMode;
+      renderAds();
+    });
+
+    $("#prodSearch")?.addEventListener("input", (e) => {
+      prodSearchQuery = e.target.value || "";
+      renderProducts();
+    });
+    $("#prodCatFilter")?.addEventListener("change", (e) => {
+      prodCatFilterVal = e.target.value || "all";
+      renderProducts();
+    });
+    $("#prodViewToggle")?.addEventListener("click", () => {
+      prodListMode = !prodListMode;
+      renderProducts();
+    });
+
     $("#adFilters")?.addEventListener("click", (e) => {
       const b = e.target.closest("[data-adfilter]");
       if (!b) return;
@@ -3374,8 +3684,10 @@
     };
 
     $("#prodList").onclick = async (e) => {
+      const view = e.target.closest("[data-viewprod]");
       const ed = e.target.closest("[data-pedit]");
       const del = e.target.closest("[data-pdel]");
+      if (view) { openProdView(view.dataset.viewprod); return; }
       if (ed) { openProdModal(ed.dataset.pedit); return; }
       if (del) {
         const gone = STATE.products.find((x) => String(x.id) === String(del.dataset.pdel));
@@ -3603,6 +3915,8 @@
     /* Modal close & Dashboard events */
     $("#avClose")?.addEventListener("click", closeAdView);
     $("#modalAdView")?.addEventListener("click", (e) => { if (e.target === $("#modalAdView")) closeAdView(); });
+    $("#pvClose")?.addEventListener("click", closeProdView);
+    $("#modalProdView")?.addEventListener("click", (e) => { if (e.target === $("#modalProdView")) closeProdView(); });
     $$("[data-close]").forEach((b) => b.addEventListener("click", () => { adPreupload = null; $("#modalAd").classList.remove("open"); }));
     $$("[data-close-prod]").forEach((b) => b.addEventListener("click", () => $("#modalProd").classList.remove("open")));
     $("#pCancel")?.addEventListener("click", () => $("#modalProd").classList.remove("open"));
@@ -3612,6 +3926,7 @@
       if (e.key === "Escape") {
         adPreupload = null;
         closeAdView();
+        closeProdView();
         $$(".bd.open").forEach((m) => m.classList.remove("open"));
         $("#shell").classList.remove("side-open");
       }
