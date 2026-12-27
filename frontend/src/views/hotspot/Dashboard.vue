@@ -1228,7 +1228,7 @@
                 :src="resolveMediaUrl(galleryAd.video_url)"
                 class="w-full h-full object-contain"
                 autoplay
-                muted
+                :muted="feedMuted"
                 playsinline
                 webkit-playsinline
                 preload="auto"
@@ -1716,7 +1716,9 @@ const expandedDescAds = ref({})
 const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
-const feedMuted = ref(true)
+const feedMuted = ref(false)
+const feedUserMuted = ref(false)
+const feedAudioGesturePending = ref(false)
 const feedLoadingIds = ref({})
 const feedErrorIds = ref({})
 const feedPausedIds = ref({})
@@ -2175,7 +2177,7 @@ function feedCardBg(idx) {
 
 function setFeedVideoRef(adId, el) {
   if (el) {
-    el.defaultMuted = true
+    el.defaultMuted = false
     el.muted = feedMuted.value
     el.playsInline = true
     feedVideoEls.set(adId, el)
@@ -2213,10 +2215,52 @@ function feedVideoProgressPct(ad) {
   return Math.min(100, Math.round((cur / dur) * 100))
 }
 
+function playVideoPreferSound(el, ad) {
+  if (!el) return
+  el.defaultMuted = false
+  el.muted = feedMuted.value
+  try { el.volume = 1 } catch {}
+  void el.play().catch(() => {
+    // Browsers may block unmuted autoplay prior to first user interaction:
+    // keep playback moving muted temporarily, then restore sound immediately on first gesture.
+    if (!feedMuted.value) {
+      feedAudioGesturePending.value = true
+      el.muted = true
+      void el.play().catch(() => {
+        if (ad?.id) feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+      })
+    } else if (ad?.id) {
+      feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+    }
+  })
+}
+
+function unlockFeedSoundOnGesture() {
+  if (!feedAudioGesturePending.value || feedUserMuted.value) return
+  feedAudioGesturePending.value = false
+  feedMuted.value = false
+  const activeAd = filteredFeedAds.value[activeFeedIndex.value]
+  for (const [id, el] of feedVideoEls.entries()) {
+    try {
+      el.muted = false
+      el.volume = 1
+      if (activeAd && id === activeAd.id && el.paused && !feedUserPausedIds.value[id]) {
+        void el.play().catch(() => {})
+      }
+    } catch {}
+  }
+}
+
 function toggleFeedMute() {
-  feedMuted.value = !feedMuted.value
+  const nextMuted = !feedMuted.value
+  feedMuted.value = nextMuted
+  feedUserMuted.value = nextMuted
+  feedAudioGesturePending.value = false
   for (const el of feedVideoEls.values()) {
-    try { el.muted = feedMuted.value } catch {}
+    try {
+      el.muted = feedMuted.value
+      if (!feedMuted.value) el.volume = 1
+    } catch {}
   }
 }
 
@@ -2229,8 +2273,6 @@ function playActiveFeedVideo() {
   pauseFeedVideos(ad.id)
   const el = feedVideoEls.get(ad.id)
   if (!el) return
-  el.defaultMuted = true
-  el.muted = feedMuted.value
   if (el.error || el.networkState === 3) {
     retryFeedVideo(ad)
     return
@@ -2240,9 +2282,9 @@ function playActiveFeedVideo() {
     try { el.load() } catch {}
   }
   if (el.paused) {
-    void el.play().catch(() => {
-      feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
-    })
+    playVideoPreferSound(el, ad)
+  } else {
+    el.muted = feedMuted.value
   }
 }
 
@@ -2410,10 +2452,7 @@ function handleFeedMediaTap(ad, evt) {
       }
       if (el.paused) {
         feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: false }
-        el.muted = feedMuted.value
-        void el.play().catch(() => {
-          feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
-        })
+        playVideoPreferSound(el, ad)
         triggerPlayRipple(ad.id, false)
       } else {
         feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: true }
@@ -2455,12 +2494,8 @@ function retryFeedVideo(ad) {
   feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
   feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
   feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: false }
-  el.defaultMuted = true
-  el.muted = feedMuted.value
   try { el.load() } catch {}
-  void el.play().catch(() => {
-    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
-  })
+  playVideoPreferSound(el, ad)
 }
 
 function onFeedVideoCanPlay(ad, adIdx) {
@@ -2473,11 +2508,7 @@ function onFeedVideoCanPlay(ad, adIdx) {
   if (activeTab.value !== 'home' && !isDesktop) return
   const el = feedVideoEls.get(ad.id)
   if (!el || !el.paused) return
-  el.defaultMuted = true
-  el.muted = feedMuted.value
-  void el.play().catch(() => {
-    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
-  })
+  playVideoPreferSound(el, ad)
 }
 
 function onFeedVideoError(ad) {
@@ -3470,6 +3501,8 @@ onMounted(async () => {
   }
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  document.addEventListener('pointerdown', unlockFeedSoundOnGesture, { passive: true })
+  document.addEventListener('touchstart', unlockFeedSoundOnGesture, { passive: true })
 
   // Fetch social feed and marketplace immediately in parallel; Packages load when on WiFi.
   void loadSocialFeed().then(() => nextTick(() => playActiveFeedVideo()))
@@ -3514,6 +3547,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  document.removeEventListener('pointerdown', unlockFeedSoundOnGesture)
+  document.removeEventListener('touchstart', unlockFeedSoundOnGesture)
   if (pollTimer) clearInterval(pollTimer)
   if (liveUsageSyncTimer) clearInterval(liveUsageSyncTimer)
   if (countdownTimer) clearInterval(countdownTimer)
