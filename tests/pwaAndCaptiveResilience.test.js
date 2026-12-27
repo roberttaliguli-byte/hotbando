@@ -94,7 +94,7 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast, always returns network response from putIfOk, and bypasses video ranges
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v24'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v25'");
         expect(swSrc).toContain('/uploads/');
         expect(swSrc).toContain("headers.has('range')");
         expect(swSrc).toContain('return response;');

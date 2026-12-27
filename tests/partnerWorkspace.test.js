@@ -72,6 +72,9 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         const indexJs = fs.readFileSync(path.join(REPO_ROOT, 'index.js'), 'utf8');
         expect(indexJs).toContain("app.get(['/partner', '/partner/*'], serveSPA)");
 
+        expect(partnerVue).toContain('id="hb-partner-app"');
+        expect(partnerVue).toContain("return 'light'");
+        expect(partnerVue).toContain('#hb-partner-app .card.acct');
         expect(partnerVue).toContain('HotBando <span>Partner</span>');
         expect(partnerVue).toContain('Campaigns &amp; Ads');
         expect(partnerVue).toContain('Account &amp; Status');
