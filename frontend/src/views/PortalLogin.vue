@@ -56,9 +56,13 @@
         </button>
       </form>
 
-      <div class="mt-6 text-center">
-        <p class="text-sm text-white/50 mb-2">Don't have an account?</p>
-        <router-link to="/register" class="text-sm text-[#FF7A30] hover:underline font-medium">Register as Reseller / Franchiser / Partner</router-link>
+      <div class="mt-6 text-center space-y-2">
+        <p class="text-sm text-white/50">Want to promote your business &amp; products?</p>
+        <div class="flex items-center justify-center gap-4 text-sm">
+          <router-link to="/partner/signup" class="text-[#FF7A30] hover:underline font-semibold">Sign up for Partnership</router-link>
+          <span class="text-white/25">·</span>
+          <router-link to="/register" class="text-white/70 hover:text-white underline">Reseller / Franchiser</router-link>
+        </div>
       </div>
       <p class="text-center text-sm text-white/50 mt-4">
         WiFi user? <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">Login with phone</router-link>

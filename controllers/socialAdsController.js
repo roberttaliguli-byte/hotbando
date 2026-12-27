@@ -100,6 +100,13 @@ function formatAdForSocialFeed(ad, { likedSet, claimedCtaSet, commentsByAd }) {
     const rewardBytes = Math.max(0, Number(ad.reward_bytes || 0));
     const goldenBytes = cta.cta_tier === 'golden_orange' ? Math.max(0, Number(cta.golden_reward_bytes || 0)) : 0;
     const goldenMinutes = cta.cta_tier === 'golden_orange' ? Math.max(0, Number(cta.golden_reward_minutes || 0)) : 0;
+    let ctas = [];
+    if (ad.ctas_json) {
+        try {
+            const parsed = typeof ad.ctas_json === 'string' ? JSON.parse(ad.ctas_json) : ad.ctas_json;
+            if (Array.isArray(parsed)) ctas = parsed;
+        } catch {}
+    }
 
     return {
         id: ad.id,
@@ -112,6 +119,8 @@ function formatAdForSocialFeed(ad, { likedSet, claimedCtaSet, commentsByAd }) {
         reward_bytes: rewardBytes,
         reward_mb: Math.round(rewardBytes / (1024 * 1024)),
         sponsor_name: ad.company_name || ad.sponsor_name || 'HotBando Sponsor',
+        product_id: ad.product_id || null,
+        ctas,
         likes_count: Number(ad.likes_count || 0),
         comments_count: Number(ad.comments_count || 0),
         shares_count: Number(ad.shares_count || 0),

@@ -967,35 +967,97 @@
                 </button>
               </div>
 
-              <div class="pt-3 border-t border-white/10 space-y-2">
-                <button
-                  v-if="user?.id || store.isLoggedIn"
-                  type="button"
-                  data-testid="settings-logout-btn"
-                  :disabled="logoutBusy"
-                  class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale flex items-center justify-center gap-2 disabled:opacity-65"
-                  @click="logout"
-                >
-                  <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
-                  <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
-                </button>
-                <div v-else class="grid grid-cols-2 gap-2.5">
-                  <router-link
-                    to="/hotspot/login"
-                    data-testid="settings-login-btn"
-                    class="py-3 rounded-2xl glass-orange text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
+              <div class="pt-3 border-t border-white/10 space-y-3">
+                <!-- Logged-in customer Partnership & Content Management section -->
+                <div v-if="user?.id || store.isLoggedIn" class="space-y-2.5">
+                  <div class="rounded-2xl bg-white/[0.04] border border-white/15 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="text-xs font-extrabold text-white">{{ t('Ushirika na Maudhui (Partnership)', 'Partnership & Content') }}</p>
+                        <p class="text-[11px] text-white/60">
+                          {{ partnerSummary
+                            ? t(`Biashara: ${partnerSummary.name}`, `Business: ${partnerSummary.name}`)
+                            : t('Tangaza biashara yako na uuze bidhaa Soko', 'Promote your business & sell on Soko') }}
+                        </p>
+                      </div>
+                      <span
+                        v-if="partnerSummary"
+                        class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0"
+                        :class="partnerSummary.appStatus === 'approved'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                          : partnerSummary.appStatus === 'rejected'
+                            ? 'bg-red-500/20 text-red-300 border border-red-400/30'
+                            : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'"
+                      >
+                        {{ partnerStatusLabel }}
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2">
+                      <button
+                        v-if="!partnerSummary || partnerSummary.appStatus !== 'approved'"
+                        type="button"
+                        data-testid="settings-apply-partnership-btn"
+                        class="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-2"
+                        @click="openApplyPartnership"
+                      >
+                        <i class="fa-solid fa-handshake text-[#FF7A30]"></i>
+                        <span>{{ partnerSummary ? t('Hariri Ombi la Partnership', 'Edit Partnership Application') : 'Apply for Partnership' }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="settings-content-management-btn"
+                        class="w-full py-2.5 px-3 rounded-xl text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-2 shadow-lg"
+                        style="background: linear-gradient(135deg, #FF6A00 0%, #ea6a24 100%);"
+                        @click="openContentManagement"
+                      >
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>Content Management</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="settings-logout-btn"
+                    :disabled="logoutBusy"
+                    class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale flex items-center justify-center gap-2 disabled:opacity-65"
+                    @click="logout"
                   >
-                    <i class="fa-solid fa-right-to-bracket"></i>
-                    <span>{{ t('Ingia', 'Sign In') }}</span>
-                  </router-link>
-                  <router-link
-                    to="/hotspot/signup"
-                    data-testid="settings-signup-btn"
-                    class="py-3 rounded-2xl bg-white/10 border border-white/25 text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
-                  >
-                    <i class="fa-solid fa-user-plus"></i>
-                    <span>{{ t('Jisajili', 'Sign Up') }}</span>
-                  </router-link>
+                    <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
+                    <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
+                  </button>
+                </div>
+
+                <!-- Guest Auth Buttons + Partnership Links -->
+                <div v-else class="space-y-2.5">
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <router-link
+                      to="/hotspot/login"
+                      data-testid="settings-login-btn"
+                      class="py-3 rounded-2xl glass-orange text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
+                    >
+                      <i class="fa-solid fa-right-to-bracket"></i>
+                      <span>{{ t('Ingia', 'Sign In') }}</span>
+                    </router-link>
+                    <router-link
+                      to="/hotspot/signup"
+                      data-testid="settings-signup-btn"
+                      class="py-3 rounded-2xl bg-white/10 border border-white/25 text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
+                    >
+                      <i class="fa-solid fa-user-plus"></i>
+                      <span>{{ t('Jisajili', 'Sign Up') }}</span>
+                    </router-link>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 pt-1 text-[11px] text-white/65">
+                    <router-link to="/partner/login" data-testid="settings-partner-login-link" class="hover:text-[#FF7A30] underline font-semibold">
+                      Sign in for Partnership
+                    </router-link>
+                    <router-link to="/partner/signup" data-testid="settings-partner-signup-link" class="hover:text-[#FF7A30] underline font-semibold">
+                      Sign up for Partnership
+                    </router-link>
+                  </div>
                 </div>
               </div>
             </div>
@@ -3323,6 +3385,34 @@ function handleVisibilityChange() {
 
 const pendingRewardMB = ref(0)
 const redeemingRewards = ref(false)
+const partnerSummary = ref(null)
+
+const partnerStatusLabel = computed(() => {
+  const s = partnerSummary.value?.appStatus
+  if (s === 'approved') return 'Approved'
+  if (s === 'rejected') return 'Rejected'
+  if (s === 'info') return 'Info Required'
+  return 'Pending'
+})
+
+async function loadPartnerSummary() {
+  if (!store.isLoggedIn && !user.value?.id) {
+    partnerSummary.value = null
+    return
+  }
+  try {
+    const r = await apiGet('/partner-workspace/state')
+    partnerSummary.value = r?.partner || null
+  } catch {}
+}
+
+function openApplyPartnership() {
+  router.push('/partner?onboard=1')
+}
+
+function openContentManagement() {
+  router.push('/partner')
+}
 
 async function loadPendingRewards() {
   try {
@@ -3359,6 +3449,7 @@ watch(
       void loadPendingRewards()
       if (!packages.value.length) void loadPackages()
     }
+    if (store.isLoggedIn) void loadPartnerSummary()
     void loadSocialFeed({ silent: true })
     if (store.onWifi && store.isLoggedIn) {
       void refreshConnectionStatus({ background: true })
@@ -3388,6 +3479,7 @@ onMounted(async () => {
     void loadPendingRewards()
     void loadSokoOrders()
   }
+  if (store.isLoggedIn) void loadPartnerSummary()
   await loadData()
 
   countdownTimer = setInterval(() => {

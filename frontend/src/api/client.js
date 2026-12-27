@@ -25,11 +25,14 @@ function isMutation(config) {
 }
 
 function isAuthEndpoint(url = '') {
-  return /\/(?:login|register|logout)(?:\?.*)?$/.test(url)
+  return /\/(?:login|register|register-or-apply|logout)(?:\?.*)?$/.test(url)
 }
 
 function installInterceptors(instance) {
   instance.interceptors.request.use(async (config) => {
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type']
+    }
     if (isMutation(config)) {
       const token = await fetchCsrfToken()
       if (token) {
@@ -66,7 +69,7 @@ function installInterceptors(instance) {
       }
 
       const p = window.location.pathname
-      if (status === 401 && !p.startsWith('/login') && !p.startsWith('/hotspot')) {
+      if (status === 401 && !p.startsWith('/login') && !p.startsWith('/hotspot') && !p.startsWith('/partner')) {
         window.location.href = '/login'
       }
       return Promise.reject(err)
@@ -108,16 +111,20 @@ export function hotspotPost(url, data, config) {
 }
 
 
-export function apiGet(url) {
-  return api.get(url).then(r => r.data)
+export function apiGet(url, config) {
+  return api.get(url, config).then(r => r.data)
 }
 
-export function apiPost(url, data) {
-  return api.post(url, data).then(r => r.data)
+export function apiPost(url, data, config) {
+  return api.post(url, data, config).then(r => r.data)
 }
 
-export function apiPut(url, data) {
-  return api.put(url, data).then(r => r.data)
+export function apiPut(url, data, config) {
+  return api.put(url, data, config).then(r => r.data)
+}
+
+export function apiDelete(url, config) {
+  return api.delete(url, config).then(r => r.data)
 }
 
 export default api

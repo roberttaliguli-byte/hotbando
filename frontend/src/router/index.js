@@ -15,20 +15,23 @@ const routes = [
   { path: '/partners', name: 'website-partners', component: () => import('../views/website/Partners.vue') },
   { path: '/contact', name: 'website-contact', component: () => import('../views/website/Contact.vue') },
 
-  // Single unified login for all portals
+  // Unified login + embedded HotBando Partner Workspace
   { path: '/login', name: 'portal-login', component: () => import('../views/PortalLogin.vue') },
   { path: '/register', name: 'partner-register', component: () => import('../views/PartnerRegister.vue') },
-  { path: '/partner/register', redirect: '/register' },
+  { path: '/partner/register', redirect: '/partner/signup' },
+  { path: '/partner', name: 'partner-workspace', component: () => import('../views/partner/PartnerWorkspace.vue') },
+  { path: '/partner/login', name: 'partner-login', component: () => import('../views/partner/PartnerWorkspace.vue') },
+  { path: '/partner/signup', name: 'partner-signup', component: () => import('../views/partner/PartnerWorkspace.vue') },
+  { path: '/partner/apply', redirect: '/partner?onboard=1' },
   { path: '/admin/login', redirect: '/login' },
-  { path: '/sponsor/login', redirect: '/login' },
+  { path: '/sponsor/login', redirect: '/partner/login' },
   { path: '/bank/login', redirect: '/login' },
   { path: '/franchise/login', redirect: '/login' },
   { path: '/reseller/login', redirect: '/login' },
   { path: '/apply/reseller', name: 'reseller-apply', component: () => import('../views/PartnerRegister.vue') },
   { path: '/apply/status', name: 'reseller-apply-status', component: () => import('../views/ResellerApplyStatus.vue') },
   { path: '/investor/login', redirect: '/login' },
-  { path: '/partner/login', redirect: '/login' },
-  { path: '/partners/login', redirect: '/login' },
+  { path: '/partners/login', redirect: '/partner/login' },
 
   // Legacy EJS URLs now redirect to their Vue equivalents.
   { path: '/admin/vouchers', redirect: '/admin/packages' },

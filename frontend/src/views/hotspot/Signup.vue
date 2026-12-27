@@ -36,6 +36,25 @@
         <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? t('Inasajili...', 'Registering...') : t('Jisajili Sasa', 'Register Now') }}</button>
       </form>
       <p class="text-center text-sm text-white/50 mt-4">{{ t('Tayari una akaunti?', 'Already have an account?') }} <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">{{ t('Ingia Hapa', 'Sign In') }}</router-link></p>
+
+      <!-- Partnership Entry Point below main Sign Up card -->
+      <div class="mt-5 pt-4 border-t border-white/10 text-center space-y-2" data-testid="signup-partnership-box">
+        <p class="text-xs text-white/55">
+          {{ t('Unataka kutangaza biashara au kuuza bidhaa zako?', 'Want to advertise your business or sell products?') }}
+        </p>
+        <router-link
+          to="/partner/signup"
+          data-testid="signup-partnership-link"
+          class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-[#FF6A00]/12 border border-[#FF6A00]/35 text-[#FF7A30] hover:bg-[#FF6A00]/20 text-xs font-extrabold transition"
+        >
+          <i class="fa-solid fa-rocket"></i>
+          <span>Sign up for Partnership</span>
+        </router-link>
+        <p class="text-[11px] text-white/45">
+          <router-link to="/partner/login" class="hover:text-[#FF7A30] underline">Sign in for Partnership</router-link>
+        </p>
+      </div>
+
       <p class="text-center text-xs text-white/45 mt-3">
         <router-link to="/hotspot/dashboard" class="hover:text-white underline">{{ t('Rudi kwenye App', 'Back to App') }}</router-link>
       </p>

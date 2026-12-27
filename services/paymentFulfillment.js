@@ -219,6 +219,38 @@ async function fulfillClickPesaPayment({ orderReference, amount, currency, provi
   } else if (purpose === 'sponsor_deposit' && userId) {
     await creditWallet(userId, tx.amount, orderReference, 'Sponsor deposit via ClickPesa', executor);
     result = { message: 'Fedha zimeongezwa kwenye wallet!' };
+  } else if (purpose === 'partner_ad_publish' && userId && extra.ad_id) {
+    const adId = parseInt(extra.ad_id, 10);
+    const [adRows] = await executor.execute(
+      'SELECT id, schedule_start, expires_at, sponsor_id FROM ads WHERE id = ? LIMIT 1 FOR UPDATE',
+      [adId]
+    );
+    if (adRows.length) {
+      const ad = adRows[0];
+      const [ppRows] = await executor.execute(
+        'SELECT status FROM partner_profiles WHERE user_id = ? LIMIT 1',
+        [ad.sponsor_id || userId]
+      );
+      const [uRows] = await executor.execute('SELECT role FROM users WHERE id = ? LIMIT 1', [ad.sponsor_id || userId]);
+      const partnerApproved = ppRows?.[0]?.status === 'approved' || ['admin', 'super_admin'].includes(uRows?.[0]?.role);
+      const startMs = ad.schedule_start ? new Date(ad.schedule_start).getTime() : Date.now();
+      const endMs = ad.expires_at ? new Date(ad.expires_at).getTime() : Date.now() + 24 * 3600 * 1000;
+      const nowMs = Date.now();
+      const activeNow = partnerApproved && startMs <= nowMs && endMs > nowMs ? 1 : 0;
+      await executor.execute(
+        `UPDATE ads
+         SET payment_status = 'paid',
+             payment_method = COALESCE(?, payment_method),
+             payment_order_reference = ?,
+             paid_at = NOW(),
+             approved = ?,
+             is_active = ?,
+             updated_at = NOW()
+         WHERE id = ?`,
+        [extra.method || 'clickpesa', orderReference, partnerApproved ? 1 : 0, activeNow, adId]
+      );
+    }
+    result = { message: 'Malipo ya tangazo yamekamilika!' };
   }
 
   // Update transaction

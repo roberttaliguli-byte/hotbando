@@ -397,6 +397,7 @@ app.use('/api/reseller', resellerRoutes);
 app.use('/api/clickpesa', clickpesaRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/partners', partnerRoutes);
+app.use('/api/partner-workspace', require('./routes/partnerWorkspace'));
 app.use('/api/reseller-applications', require('./routes/resellerApplications'));
 app.use('/api/reseller-portal', require('./routes/resellerPortal'));
 

@@ -1004,4 +1004,88 @@ router.put('/soko/products/:id', async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════════════════════════
+// PARTNER WORKSPACE APPLICATIONS (Content Partners: Ads + Soko)
+// ═══════════════════════════════════════════════════════════════
+
+router.get('/partner-applications', async (_req, res) => {
+  try {
+    const [rows] = await db.execute(
+      `SELECT pp.*, u.role AS user_role,
+              (SELECT COUNT(*) FROM ads a WHERE a.sponsor_id = pp.user_id AND a.deleted_at IS NULL) AS ads_count,
+              (SELECT COUNT(*) FROM soko_products p WHERE p.partner_id = pp.user_id) AS products_count
+       FROM partner_profiles pp
+       JOIN users u ON u.id = pp.user_id
+       ORDER BY FIELD(pp.status, 'pending', 'info', 'approved', 'rejected'), pp.enrolled_at DESC`
+    );
+    res.json({ success: true, applications: rows || [] });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put('/partner-applications/:id/status', async (req, res) => {
+  const conn = await db.getConnection();
+  try {
+    const id = parseInt(req.params.id, 10);
+    const { status, admin_note } = req.body || {};
+    if (!['pending', 'approved', 'info', 'rejected'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status' });
+    }
+
+    await conn.beginTransaction();
+    const [rows] = await conn.execute('SELECT * FROM partner_profiles WHERE id = ? LIMIT 1 FOR UPDATE', [id]);
+    if (!rows.length) {
+      await conn.rollback();
+      return res.status(404).json({ success: false, message: 'Partner application not found' });
+    }
+    const profile = rows[0];
+    const reviewerId = req.session?.admin_user?.id || null;
+
+    await conn.execute(
+      `UPDATE partner_profiles
+       SET status = ?, admin_note = COALESCE(?, admin_note), reviewed_by = ?, reviewed_at = NOW()
+       WHERE id = ?`,
+      [status, admin_note !== undefined ? String(admin_note).trim() : null, reviewerId, id]
+    );
+
+    if (status === 'approved') {
+      await conn.execute(
+        `UPDATE ads
+         SET approved = 1,
+             is_active = CASE
+               WHEN (schedule_start IS NULL OR schedule_start <= NOW())
+                AND (expires_at IS NULL OR expires_at > NOW()) THEN 1
+               ELSE 0
+             END,
+             updated_at = NOW()
+         WHERE sponsor_id = ? AND deleted_at IS NULL AND (payment_status = 'paid' OR paid_at IS NOT NULL)`,
+        [profile.user_id]
+      );
+      await conn.execute(
+        `UPDATE soko_products SET is_active = 1, updated_at = NOW()
+         WHERE partner_id = ? AND status = 'active'`,
+        [profile.user_id]
+      );
+    } else if (status === 'rejected') {
+      await conn.execute(
+        'UPDATE ads SET approved = 0, is_active = 0, updated_at = NOW() WHERE sponsor_id = ? AND deleted_at IS NULL',
+        [profile.user_id]
+      );
+      await conn.execute(
+        'UPDATE soko_products SET is_active = 0, updated_at = NOW() WHERE partner_id = ?',
+        [profile.user_id]
+      );
+    }
+
+    await conn.commit();
+    res.json({ success: true, message: `Partner status updated to ${status}` });
+  } catch (error) {
+    try { await conn.rollback(); } catch {}
+    res.status(500).json({ success: false, message: error.message });
+  } finally {
+    conn.release();
+  }
+});
+
 module.exports = router;

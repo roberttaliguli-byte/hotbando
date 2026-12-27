@@ -23,6 +23,50 @@
       </div>
     </div>
 
+    <!-- Content Partner Workspace Applications (Ads & Soko) -->
+    <div class="section-card">
+      <div class="section-header flex items-center justify-between gap-3">
+        <div>
+          <h3 class="section-title"><i class="fas fa-handshake" style="color: #FF7A30"></i> Content Partner Applications (Ads &amp; Soko)</h3>
+          <p class="text-xs" style="color: #6b7280">Businesses promoting adverts and Soko commodities through the Partner Workspace</p>
+        </div>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-orange-500/15 text-orange-300 font-semibold">{{ contentPartners.length }}</span>
+      </div>
+      <div class="section-body space-y-2">
+        <div
+          v-for="cp in contentPartners"
+          :key="cp.id"
+          class="p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style="background: #0a0a0f; border: 1px solid var(--border)"
+        >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-semibold text-white text-sm">{{ cp.business_name }}</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/75 font-mono">{{ cp.account_code }}</span>
+              <span
+                class="text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                :class="cp.status === 'approved' ? 'bg-green-500/15 text-green-300' : cp.status === 'rejected' ? 'bg-red-500/15 text-red-300' : cp.status === 'info' ? 'bg-blue-500/15 text-blue-300' : 'bg-yellow-500/15 text-yellow-300'"
+              >{{ cp.status.toUpperCase() }}</span>
+            </div>
+            <p class="text-xs mt-1" style="color: #9ca3af">
+              {{ cp.contact_person }} &bull; {{ cp.phone }} &bull; {{ cp.email }} &bull; {{ cp.partnership_type }} ({{ cp.business_category }})
+            </p>
+            <p class="text-[11px] mt-0.5" style="color: #6b7280">
+              Ads: {{ cp.ads_count || 0 }} &bull; Products: {{ cp.products_count || 0 }} &bull; City: {{ cp.city || '—' }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 shrink-0">
+            <button @click="updateContentPartnerStatus(cp, 'approved')" class="btn btn-sm text-xs bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30">Approve</button>
+            <button @click="updateContentPartnerStatus(cp, 'info')" class="btn btn-sm text-xs bg-blue-600/20 text-blue-300 border border-blue-500/30 hover:bg-blue-600/30">Request Info</button>
+            <button @click="updateContentPartnerStatus(cp, 'rejected')" class="btn btn-sm text-xs bg-red-600/20 text-red-300 border border-red-500/30 hover:bg-red-600/30">Reject</button>
+          </div>
+        </div>
+        <div v-if="!contentPartners.length" class="text-center py-6 text-xs" style="color: #6b7280">
+          No Content Partner applications yet
+        </div>
+      </div>
+    </div>
+
     <!-- Filter Bar -->
     <div class="section-card p-4">
       <div class="flex flex-wrap gap-2 items-center">
@@ -179,6 +223,7 @@ import { adminGet, adminPost, adminPut } from '../../api/client'
 const statusFilter = ref('')
 const typeFilter = ref('')
 const applications = ref([])
+const contentPartners = ref([])
 const appStats = ref({})
 const viewApp = ref(null)
 const adminNote = ref('')
@@ -215,10 +260,27 @@ async function loadAll() {
     const params = new URLSearchParams()
     if (statusFilter.value) params.set('status', statusFilter.value)
     if (typeFilter.value) params.set('business_type', typeFilter.value)
-    const r = await adminGet('/business/applications?' + params.toString())
+    const [r, cp] = await Promise.all([
+      adminGet('/business/applications?' + params.toString()),
+      adminGet('/business/partner-applications').catch(() => ({ applications: [] }))
+    ])
     applications.value = r.applications || []
     appStats.value = r.stats || {}
+    contentPartners.value = cp.applications || []
   } catch (e) { console.error(e) }
+}
+
+async function updateContentPartnerStatus(cp, status) {
+  try {
+    const admin_note = status === 'info' || status === 'rejected'
+      ? window.prompt(`Optional reviewer note for ${cp.business_name}:`, cp.admin_note || '')
+      : undefined
+    await adminPut('/business/partner-applications/' + cp.id + '/status', { status, admin_note })
+    showToast(`Partner "${cp.business_name}" marked as ${status}`)
+    await loadAll()
+  } catch (e) {
+    showToast('Failed: ' + (e.response?.data?.message || e.message), 'error')
+  }
 }
 
 async function moveStage(newStatus) {
