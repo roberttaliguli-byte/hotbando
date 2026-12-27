@@ -647,6 +647,7 @@ app.get(['/sponsor', '/sponsor/*'], serveSPA);
 app.get(['/bank', '/bank/*'], serveSPA);
 app.get(['/reseller', '/reseller/*'], serveSPA);
 app.get(['/investor', '/investor/*'], serveSPA);
+app.get(['/app', '/app/*'], serveSPA);
 app.get(['/login'], serveSPA);
 app.get(['/register', '/partner/register', '/partners/register'], serveSPA);
 app.get(['/services', '/pricing', '/about', '/partners', '/contact'], serveSPA);
