@@ -1085,6 +1085,201 @@
   </style>
 </head>
 <body>
+  <style id="hb-gallery-ui">
+    .hb-gfilters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .hb-fpill {
+      height: 28px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+      border: 1px solid var(--line-2); background: var(--surface); color: var(--muted);
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    .hb-fpill:hover { color: var(--ink); border-color: var(--muted-2); }
+    .hb-fpill.on { background: var(--orange-soft); border-color: var(--orange); color: var(--orange); }
+
+    /* Ads visual gallery matching HotBando Customer Recommended Ads */
+    .hb-ad-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 760px) { .hb-ad-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } }
+    @media (max-width: 390px) { .hb-ad-gallery { gap: 8px; } }
+
+    .hb-reel-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+      overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow);
+      transition: border-color .15s, box-shadow .18s, transform .15s;
+    }
+    .hb-reel-card:hover { border-color: var(--line-2); box-shadow: 0 10px 26px -14px rgba(10,10,12,.25); }
+
+    .hb-reel-stage {
+      position: relative; aspect-ratio: 9 / 11; width: 100%; background: #0d0d12;
+      overflow: hidden; cursor: pointer; display: block; text-align: left;
+    }
+    .hb-reel-stage video, .hb-reel-stage img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .hb-reel-ph {
+      width: 100%; height: 100%; display: grid; place-items: center; text-align: center;
+      padding: 16px; color: rgba(255,255,255,.55); font-size: 12px; font-weight: 600;
+      background: radial-gradient(circle at 50% 35%, rgba(255,106,0,.22), #0d0d12 72%);
+    }
+    .hb-reel-scrim {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(0,0,0,.42) 0%, transparent 32%, transparent 52%, rgba(0,0,0,.84) 100%);
+    }
+    .hb-reel-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none;
+    }
+    .hb-media-tag {
+      font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 999px;
+      background: rgba(10,10,12,.68); color: #fff; backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.16);
+    }
+    .hb-reel-play {
+      position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+      width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+      background: rgba(255,106,0,.92); color: #fff; font-size: 13px; padding-left: 2px;
+      box-shadow: 0 8px 20px rgba(0,0,0,.42); pointer-events: none;
+      transition: transform .15s;
+    }
+    .hb-reel-stage:hover .hb-reel-play { transform: translate(-50%, -50%) scale(1.06); }
+    .hb-reel-ov {
+      position: absolute; left: 9px; right: 9px; bottom: 8px; color: #fff; pointer-events: none;
+      display: grid; gap: 3px;
+    }
+    .hb-reel-ov-t {
+      font-size: 12.5px; font-weight: 750; letter-spacing: -.015em; line-height: 1.2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(0,0,0,.6);
+    }
+    .hb-reel-ov-m {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 10px; font-weight: 600; color: rgba(255,255,255,.85);
+    }
+    .hb-reel-body { padding: 10px; display: grid; gap: 8px; flex: 1; align-content: space-between; }
+    .hb-reel-sub {
+      font-size: 11.5px; color: var(--muted); line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hb-reel-sub strong { color: var(--ink-2); font-weight: 650; }
+    .hb-reel-kpis {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .hb-reel-kpis b { color: var(--ink); font-weight: 700; }
+    .hb-reel-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+    .hb-reel-actions .btn { min-width: 0; padding: 0 8px; font-size: 11.5px; height: 30px; }
+
+    /* Structured Marketplace Products Gallery */
+    .hb-prod-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 760px) { .hb-prod-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } }
+    @media (max-width: 440px) { .hb-prod-gallery { grid-template-columns: 1fr; } }
+
+    .hb-pcard {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+      overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow);
+      transition: border-color .15s, box-shadow .18s;
+    }
+    .hb-pcard:hover { border-color: var(--line-2); box-shadow: 0 10px 26px -14px rgba(10,10,12,.22); }
+    .hb-pcard-media {
+      position: relative; aspect-ratio: 4 / 3; width: 100%; background: var(--surface-2);
+      border-bottom: 1px solid var(--line); overflow: hidden; display: grid; place-items: center;
+    }
+    .hb-pcard-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hb-pcard-ph {
+      display: grid; place-items: center; gap: 4px; color: var(--muted-2); text-align: center;
+      font-size: 11px; font-weight: 600;
+    }
+    .hb-pcard-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .hb-pcat {
+      font-size: 10px; font-weight: 700; text-transform: capitalize;
+      padding: 3px 8px; border-radius: 999px; background: rgba(12,12,16,.72); color: #fff;
+      backdrop-filter: blur(6px);
+    }
+    .hb-pcard-body { padding: 12px; display: grid; gap: 7px; flex: 1; align-content: space-between; }
+    .hb-pcard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .hb-pcard-name {
+      font-size: 14px; font-weight: 750; letter-spacing: -.02em; line-height: 1.25; color: var(--ink);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .hb-pcard-price { font-size: 15px; font-weight: 800; color: var(--orange); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .hb-pcard-meta { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: center; font-size: 11px; color: var(--muted); }
+    .hb-stock-dot { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
+    .hb-stock-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+    .hb-stock-dot.low::before { background: var(--orange); }
+    .hb-stock-dot.out::before { background: var(--danger); }
+    .hb-pcard-desc {
+      font-size: 12px; color: var(--muted); line-height: 1.35;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .hb-pcard-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+    .hb-ptag {
+      font-size: 10px; font-weight: 650; padding: 2px 7px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+    }
+    .hb-ptag.linked { background: var(--orange-soft); border-color: rgba(255,106,0,.25); color: var(--orange); }
+    .hb-pcard-foot { display: flex; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+    .hb-pcard-foot .btn { flex: 1; height: 30px; font-size: 12px; }
+
+    /* Customer-feed style Ad Preview modal (#modalAdView) */
+    .modal.avm { width: min(100%, 490px); max-height: 94dvh; }
+    .hb-pv-stage {
+      position: relative; width: 100%; aspect-ratio: 9 / 12.5; max-height: 48vh; min-height: 250px;
+      background: #08080c; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.08);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hb-pv-stage video, .hb-pv-stage img {
+      width: 100%; height: 100%; object-fit: contain; display: block; background: #000;
+    }
+    .hb-pv-loader, .hb-pv-err {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; background: rgba(8,8,12,.78); color: #fff; font-size: 12px; font-weight: 600; z-index: 4; padding: 16px; text-align: center;
+    }
+    .hb-pv-loader[hidden], .hb-pv-err[hidden] { display: none; }
+    .hb-pv-spin {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2.5px solid rgba(255,255,255,.2); border-top-color: var(--orange);
+      animation: hbspin .8s linear infinite;
+    }
+    @keyframes hbspin { to { transform: rotate(360deg); } }
+    .hb-pv-topbar {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 5;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+    }
+    .hb-pv-chip {
+      pointer-events: auto; display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      background: rgba(12,12,16,.72); color: #fff; border: 1px solid rgba(255,255,255,.16);
+      backdrop-filter: blur(8px);
+    }
+    .hb-pv-chip.live { background: rgba(27,127,58,.86); border-color: rgba(130,235,165,.45); }
+    .hb-pv-overlay {
+      position: relative; background: #101016; color: #fff; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.08); display: grid; gap: 8px;
+    }
+    .hb-pv-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .hb-pv-av {
+      width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none;
+      background: linear-gradient(145deg, #FF8A3D, #F25C00); color: #fff; font-size: 11px; font-weight: 800;
+    }
+    .hb-pv-brand-txt { min-width: 0; flex: 1; }
+    .hb-pv-brand-txt strong { display: block; font-size: 12px; font-weight: 750; color: #fff; line-height: 1.2; }
+    .hb-pv-brand-txt span { display: block; font-size: 11px; color: rgba(255,255,255,.72); margin-top: 1px; line-height: 1.3; }
+    .hb-pv-cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .hb-pv-prod {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 9px;
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); font-size: 11px; color: #fff;
+      min-width: 0; flex: 1;
+    }
+    .hb-pv-prod img { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; flex: none; }
+    .hb-pv-prod span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hb-pv-cta-btn {
+      display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 9px;
+      background: var(--orange); color: #fff; font-size: 11.5px; font-weight: 750; text-decoration: none;
+      white-space: nowrap;
+    }
+    .hb-pv-cta-btn:hover { background: var(--orange-h); text-decoration: none; color: #fff; }
+  </style>
   <!-- Loader after partnership / payment -->
   <div class="loader" id="loader" aria-live="polite">
     <div class="arch" id="loaderArch" aria-hidden="true">
@@ -1279,10 +1474,18 @@
         <section id="screen-ads" class="screen">
           <div class="stats" id="stats"></div>
           <div class="toolbar">
-            <h2>Your ads</h2>
+            <h2>Adverts gallery</h2>
             <button type="button" class="btn btn-p btn-sm" id="btnNewAd">+ New ad</button>
           </div>
-          <div id="adList" class="list"></div>
+          <div class="hb-gfilters" id="adFilters">
+            <button type="button" class="hb-fpill on" data-adfilter="all">All</button>
+            <button type="button" class="hb-fpill" data-adfilter="live">Live</button>
+            <button type="button" class="hb-fpill" data-adfilter="scheduled">Scheduled</button>
+            <button type="button" class="hb-fpill" data-adfilter="draft">Drafts</button>
+            <button type="button" class="hb-fpill" data-adfilter="unpaid">Unpaid</button>
+            <button type="button" class="hb-fpill" data-adfilter="ended">Ended</button>
+          </div>
+          <div id="adList" class="hb-ad-gallery"></div>
         </section>
 
         <!-- PRODUCTS -->
@@ -1291,8 +1494,14 @@
             <h2>Marketplace products</h2>
             <button type="button" class="btn btn-p btn-sm" id="btnNewProd">+ Add product</button>
           </div>
-          <p class="hint" style="margin-bottom:10px">Products you can link from ads. Create new or manage existing.</p>
-          <div id="prodList" class="list"></div>
+          <p class="hint" style="margin-bottom:8px">Structured product catalog ready to link into any HotBando ad campaign.</p>
+          <div class="hb-gfilters" id="prodFilters">
+            <button type="button" class="hb-fpill on" data-pfilter="all">All</button>
+            <button type="button" class="hb-fpill" data-pfilter="active">Active</button>
+            <button type="button" class="hb-fpill" data-pfilter="draft">Draft</button>
+            <button type="button" class="hb-fpill" data-pfilter="out">Out of stock</button>
+          </div>
+          <div id="prodList" class="hb-prod-gallery"></div>
         </section>
 
         <!-- ACCOUNT -->
@@ -1667,6 +1876,8 @@
     let adStep = 1;
     let pStep = 1;
     let prodMode = "none";
+    let adFilter = "all";
+    let prodFilter = "all";
     let currentNav = "dashboard";
     let pendingPayAdId = null;
     let paymentPollTimer = null;
@@ -2237,29 +2448,65 @@
     }
 
     function renderProducts() {
-      const list = STATE.products;
+      const all = STATE.products;
+      const list = prodFilter === "all" ? all : all.filter((p) => (p.status || "active") === prodFilter);
       const box = $("#prodList");
       if (!list.length) {
-        box.innerHTML = `<div class="empty"><strong>No products</strong><span>Add products to link them in ads</span></div>`;
+        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${all.length ? "No matching products" : "No products yet"}</strong><span>${all.length ? "Try another status filter or add a new product" : "Add products with clear photos to link them into your ads"}</span></div>`;
         return;
       }
-      box.innerHTML = list.map((p) => `
-        <article class="item">
-          <div class="item-top">
-            <div class="media-row" style="flex:1;min-width:0">
-              ${p.image ? `<img class="media-thumb" src="${esc(p.image)}" loading="lazy" decoding="async" alt="" />` : `<div class="media-thumb vid">□</div>`}
-              <div style="min-width:0">
-                <div class="item-t">${esc(p.name)}</div>
-                <div class="item-m"><span>${money(p.price)}</span><span>${p.stock ?? 0} in stock</span></div>
-              </div>
+      const linkedCounts = new Map();
+      for (const a of STATE.ads) {
+        if (a.productId) linkedCounts.set(String(a.productId), (linkedCounts.get(String(a.productId)) || 0) + 1);
+      }
+      box.innerHTML = list.map((p) => {
+        const st = p.status || "active";
+        const stockQty = Number(p.stock ?? 0);
+        const stBadge = st === "active"
+          ? '<span class="badge b-live">Active</span>'
+          : (st === "out"
+              ? '<span class="badge b-draft" style="color:var(--danger);border-color:rgba(198,40,40,.35)">Out of stock</span>'
+              : '<span class="badge b-draft">Draft</span>');
+        const stockCls = stockQty <= 0 ? "out" : (stockQty <= 5 ? "low" : "");
+        const stockLabel = stockQty <= 0 ? "Out of stock" : `${stockQty} in stock`;
+        const links = linkedCounts.get(String(p.id)) || 0;
+        const linkCountTag = links
+          ? `<span class="hb-ptag linked">Linked in ${links} ad${links === 1 ? "" : "s"}</span>`
+          : `<span class="hb-ptag">Ready to link</span>`;
+        return `
+        <article class="hb-pcard">
+          <div class="hb-pcard-media">
+            ${p.image
+              ? `<img src="${esc(p.image)}" loading="lazy" decoding="async" alt="${esc(p.name)}" />`
+              : `<div class="hb-pcard-ph"><svg width="26" height="26" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 5.5L8 3l5 2.5v5L8 13l-5-2.5v-5z"/><path d="M8 8v5M3 5.5L8 8l5-2.5"/></svg><span>No photo</span></div>`}
+            <div class="hb-pcard-top">
+              <span class="hb-pcat">${esc(p.category || "product")}</span>
+              ${stBadge}
             </div>
           </div>
-          ${p.desc ? `<p class="item-b">${esc(p.desc)}</p>` : ""}
-          <div class="actions">
-            <button type="button" class="btn btn-g btn-sm" data-pedit="${p.id}">Edit</button>
-            <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}">Delete</button>
+          <div class="hb-pcard-body">
+            <div>
+              <div class="hb-pcard-head">
+                <h3 class="hb-pcard-name">${esc(p.name)}</h3>
+              </div>
+              <div class="hb-pcard-price">${money(p.price)}</div>
+              <div class="hb-pcard-meta" style="margin-top:4px">
+                <span class="hb-stock-dot ${stockCls}">${stockLabel}</span>
+                ${p.sku ? `<span>SKU: ${esc(p.sku)}</span>` : ""}
+              </div>
+            </div>
+            ${p.desc ? `<p class="hb-pcard-desc">${esc(p.desc)}</p>` : ""}
+            <div class="hb-pcard-tags">
+              ${linkCountTag}
+              ${p.link && isValidUrl(p.link) ? `<a class="hb-ptag" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">Link ↗</a>` : ""}
+            </div>
+            <div class="hb-pcard-foot">
+              <button type="button" class="btn btn-g btn-sm" data-pedit="${p.id}">Edit</button>
+              <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}">Delete</button>
+            </div>
           </div>
-        </article>`).join("");
+        </article>`;
+      }).join("");
     }
 
     /* Ads + Ad Modal (3 steps matching DOC-20261227-WA0009) */
@@ -2280,15 +2527,6 @@
         <div class="stat"><div class="stat-n">${money(spent)}</div><div class="stat-l">Paid</div></div>`;
     }
 
-    function adThumb(ad, product) {
-      if (ad.video_url) {
-        return `<div class="ad-thumb"><video src="${esc(ad.video_url)}" muted playsinline preload="none"></video><span class="play">▶</span></div>`;
-      }
-      const img = ad.image_url || product?.image || product?.image_url || null;
-      if (img) return `<div class="ad-thumb"><img src="${esc(img)}" loading="lazy" decoding="async" alt=""></div>`;
-      return `<div class="ad-thumb"><div class="ph">No<br>media</div></div>`;
-    }
-
     function adStatusBadge(st) {
       if (st === "live") return '<span class="badge b-live">Live</span>';
       if (st === "scheduled") return '<span class="badge b-draft" style="color:var(--orange);border-color:rgba(255,106,0,.35)">Scheduled</span>';
@@ -2298,12 +2536,13 @@
     }
 
     function renderAds() {
-      const ads = STATE.ads;
+      const allAds = STATE.ads;
+      const ads = adFilter === "all" ? allAds : allAds.filter((a) => getAdStatus(a) === adFilter);
       const perfMap = getCampaignPerfMap();
-      renderStats(ads);
+      renderStats(allAds);
       const box = $("#adList");
       if (!ads.length) {
-        box.innerHTML = `<div class="empty"><strong>No ads yet</strong><span>Create an ad and link a marketplace product</span></div>`;
+        box.innerHTML = `<div class="empty" style="grid-column:1 / -1"><strong>${allAds.length ? "No adverts in this filter" : "No ads yet"}</strong><span>${allAds.length ? "Try selecting All or another status pill" : "Create an ad with video or banner media and link a product"}</span></div>`;
         return;
       }
       box.innerHTML = ads.map((ad) => {
@@ -2311,22 +2550,41 @@
         const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
         const perf = perfMap.get(String(ad.id));
         const hasPerf = (st === "live" || st === "ended") && perf;
-        const meta = hasPerf
-          ? `<span><b>${compact(perf.v)}</b>views</span><span><b>${compact(perf.c)}</b>clicks</span><span><b>${fmt(perf.p)}</b>bought</span>`
-          : `<span><b>${ad.hours || 0}h</b></span><span>${money(ad.charge || 0)}</span>`;
+        const img = ad.image_url || p?.image || p?.image_url || null;
+        const mediaTag = ad.video_url ? `▶ Video · ${ad.duration || 15}s` : (img ? "Banner" : "Text ad");
+        const stageMedia = ad.video_url
+          ? `<video src="${esc(ad.video_url)}#t=0.4" muted playsinline webkit-playsinline preload="metadata"></video>`
+          : (img
+              ? `<img src="${esc(img)}" loading="lazy" decoding="async" alt="${esc(ad.title)}">`
+              : `<div class="hb-reel-ph">${esc(ad.title || "Ad")}</div>`);
+        const ovStat = hasPerf
+          ? `<span>${compact(perf.v)} views · ${compact(perf.c)} clicks</span><span>${st === "live" ? daysLeftText(ad.end) : "Ended"}</span>`
+          : `<span>${ad.hours || 0}h · ${money(ad.charge || 0)}</span><span>${st === "live" ? daysLeftText(ad.end) : when(ad.start)}</span>`;
+        const kpiLine = hasPerf
+          ? `<span><b>${compact(perf.v)}</b> views</span><span><b>${fmt(perf.p)}</b> orders</span>`
+          : `<span><b>${ad.hours || 0}h</b> slot</span><span><b>${money(ad.charge || 0)}</b></span>`;
         return `
-          <article class="ad-row">
-            ${adThumb(ad, p)}
-            <div class="ad-main">
-              <div class="ad-title">${esc(ad.title)}</div>
-              <div class="ad-sub">${esc(p?.name ? "Product: " + p.name : (ad.body || "No product linked"))}</div>
-              <div class="ad-meta">${meta}<span>${st === "live" ? daysLeftText(ad.end) : when(ad.start)}</span></div>
-            </div>
-            <div class="ad-side">
-              ${adStatusBadge(st)}
-              <div class="actions">
-                <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">View</button>
-                <button type="button" class="btn btn-d btn-sm" data-del="${ad.id}">Delete</button>
+          <article class="hb-reel-card">
+            <button type="button" class="hb-reel-stage" data-viewad="${ad.id}" aria-label="Preview ${esc(ad.title)}">
+              ${stageMedia}
+              <div class="hb-reel-scrim"></div>
+              <div class="hb-reel-top">
+                <span class="hb-media-tag">${mediaTag}</span>
+                ${adStatusBadge(st)}
+              </div>
+              ${ad.video_url ? '<div class="hb-reel-play" aria-hidden="true">▶</div>' : ''}
+              <div class="hb-reel-ov">
+                <div class="hb-reel-ov-t">${esc(ad.title)}</div>
+                <div class="hb-reel-ov-m">${ovStat}</div>
+              </div>
+            </button>
+            <div class="hb-reel-body">
+              <div class="hb-reel-sub">${p?.name ? `<strong>Product:</strong> ${esc(p.name)}` : esc(ad.body || "No description")}</div>
+              <div class="hb-reel-kpis">${kpiLine}</div>
+              <div class="hb-reel-actions">
+                <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">Preview</button>
+                <button type="button" class="btn btn-g btn-sm" data-editad="${ad.id}">Edit</button>
+                <button type="button" class="btn btn-d btn-sm" data-del="${ad.id}" aria-label="Delete ad">×</button>
               </div>
             </div>
           </article>`;
@@ -2604,42 +2862,79 @@
       const st = getAdStatus(ad);
       const live = st === "live";
       const cta0 = Array.isArray(ad.ctas) && ad.ctas[0] ? ad.ctas[0] : {};
-      const media = ad.video_url
-        ? `<div class="avm-media"><video src="${esc(ad.video_url)}" controls playsinline preload="metadata"></video></div>`
+      const brandName = STATE.partner?.name || STATE.user?.name || "HotBando Partner";
+      const brandInitial = brandName.trim().charAt(0).toUpperCase() || "P";
+
+      const stageContent = ad.video_url
+        ? `<video id="avPreviewVid" src="${esc(ad.video_url)}" controls playsinline webkit-playsinline preload="auto" autoplay muted></video>
+           <div class="hb-pv-loader" id="avVidLoader"><div class="hb-pv-spin"></div><span>Loading video preview…</span></div>
+           <div class="hb-pv-err" id="avVidErr" hidden><span>Could not stream video preview</span><button type="button" class="btn btn-p btn-sm" id="avVidRetry">Retry video</button></div>`
         : (ad.image_url
-            ? `<div class="avm-media"><img src="${esc(ad.image_url)}" alt=""></div>`
-            : (p?.image ? `<div class="avm-media"><img src="${esc(p.image)}" alt=""></div>` : `<div class="avm-media"><div class="ph">No media</div></div>`));
+            ? `<img src="${esc(ad.image_url)}" alt="${esc(ad.title)}">`
+            : (p?.image ? `<img src="${esc(p.image)}" alt="${esc(ad.title)}">` : `<div class="hb-reel-ph">${esc(ad.title)}</div>`));
 
       $("#adViewBody").innerHTML = `
-        <div class="avm-top">
-          ${media}
-          <div style="min-width:0">
-            <h4 class="avm-title">${esc(ad.title)}</h4>
-            <div class="avm-sub">${esc(ad.body || "—")}</div>
-            <div class="avm-badges">
-              <span class="avm-pill ${live ? "live" : ""}">${live ? "Live" : esc(st.charAt(0).toUpperCase() + st.slice(1))}</span>
-              <span class="avm-pill">${ad.hours || 0}h</span>
-              <span class="avm-pill">${money(ad.charge || 0)}</span>
-            </div>
+        <div class="hb-pv-stage">
+          ${stageContent}
+          <div class="hb-pv-topbar">
+            <span class="hb-pv-chip ${live ? "live" : ""}">${live ? "Live on Customer Feed" : esc(st.charAt(0).toUpperCase() + st.slice(1))}</span>
+            <span class="hb-pv-chip">${ad.video_url ? `${ad.duration || 15}s · 15 MB reward` : `${ad.hours || 0}h`}</span>
           </div>
         </div>
-        <div class="avm-grid">
-          <div class="avm-box"><span class="avm-k">Schedule</span><div class="avm-v">${when(ad.start)} → ${when(ad.end)}</div></div>
-          <div class="avm-box"><span class="avm-k">Status</span><div class="avm-v">${live ? daysLeftText(ad.end) : (ad.paidAt ? esc(st) : "Not published")}</div></div>
-          <div class="avm-box"><span class="avm-k">Product</span><div class="avm-v ${p ? "" : "muted"}">${p ? esc(p.name) : "No product linked"}</div></div>
-          <div class="avm-box"><span class="avm-k">Link</span><div class="avm-v ${cta0.url ? "" : "muted"}">${cta0.url && isValidUrl(cta0.url) ? `<a href="${esc(cta0.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--orange);font-weight:700">${esc(cta0.label || "Open link")}</a>` : "No link"}</div></div>
+
+        <div class="hb-pv-overlay">
+          <div class="hb-pv-brand">
+            <div class="hb-pv-av">${esc(brandInitial)}</div>
+            <div class="hb-pv-brand-txt">
+              <strong>@${esc(brandName)} · ${esc(ad.title)}</strong>
+              <span>${esc(ad.body || "Sponsored HotBando campaign")}</span>
+            </div>
+          </div>
+          ${(p || (cta0.url && isValidUrl(cta0.url))) ? `
+            <div class="hb-pv-cta-row">
+              ${p ? `<div class="hb-pv-prod">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}<span><strong>${esc(p.name)}</strong> · ${money(p.price)}</span></div>` : ""}
+              ${cta0.url && isValidUrl(cta0.url) ? `<a class="hb-pv-cta-btn" href="${esc(cta0.url)}" target="_blank" rel="noopener noreferrer">${esc(cta0.label || "Learn more")} ↗</a>` : ""}
+            </div>` : ""}
         </div>
+
         <div class="avm-stats">
           <div class="avm-stat"><b>${compact(t.v)}</b><span>Views</span></div>
           <div class="avm-stat"><b>${compact(t.c)}</b><span>Clicks</span></div>
           <div class="avm-stat"><b>${fmt(t.p)}</b><span>Bought</span></div>
           <div class="avm-stat"><b>${moneyC(t.rev)}</b><span>Revenue</span></div>
+        </div>
+
+        <div class="avm-grid">
+          <div class="avm-box"><span class="avm-k">Schedule</span><div class="avm-v">${when(ad.start)} → ${when(ad.end)}</div></div>
+          <div class="avm-box"><span class="avm-k">Remaining / Budget</span><div class="avm-v">${live ? daysLeftText(ad.end) : money(ad.charge || 0)} (${ad.hours || 0}h)</div></div>
         </div>`;
 
       $("#adViewActions").innerHTML = `
         <button type="button" class="btn btn-g" id="avEdit">Edit</button>
-        ${!ad.paidAt ? `<button type="button" class="btn btn-p" id="avPublish">Publish</button>` : ""}
+        ${!ad.paidAt ? `<button type="button" class="btn btn-p" id="avPublish">Publish &amp; pay</button>` : ""}
         <button type="button" class="btn btn-d" id="avDelete">Delete</button>`;
+
+      const vid = $("#avPreviewVid");
+      const loaderEl = $("#avVidLoader");
+      const errEl = $("#avVidErr");
+      if (vid) {
+        const hideLoader = () => { if (loaderEl) loaderEl.hidden = true; };
+        const showErr = () => {
+          if (loaderEl) loaderEl.hidden = true;
+          if (errEl) errEl.hidden = false;
+        };
+        vid.addEventListener("loadeddata", hideLoader, { once: true });
+        vid.addEventListener("canplay", hideLoader);
+        vid.addEventListener("playing", hideLoader);
+        vid.addEventListener("waiting", () => { if (loaderEl && (!errEl || errEl.hidden)) loaderEl.hidden = false; });
+        vid.addEventListener("error", showErr);
+        $("#avVidRetry")?.addEventListener("click", () => {
+          if (errEl) errEl.hidden = true;
+          if (loaderEl) loaderEl.hidden = false;
+          vid.load();
+          vid.play().catch(() => {});
+        });
+      }
 
       $("#avEdit").onclick = () => { closeAdView(); openAd(ad.id); };
       const pub = $("#avPublish");
@@ -2656,7 +2951,13 @@
       };
       $("#modalAdView").classList.add("open");
     }
-    function closeAdView() { $("#modalAdView")?.classList.remove("open"); }
+    function closeAdView() {
+      const vid = $("#avPreviewVid");
+      if (vid) {
+        try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch {}
+      }
+      $("#modalAdView")?.classList.remove("open");
+    }
 
     /* Account Card (exact DOC-20261227-WA0009 layout + real status & edit button) */
     function renderAccount() {
@@ -3037,9 +3338,27 @@
     $("#btnNewAd").onclick = () => openAd();
     $("#btnNewProd").onclick = () => openProdModal();
 
+    $("#adFilters")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-adfilter]");
+      if (!b) return;
+      adFilter = b.dataset.adfilter;
+      $$("#adFilters [data-adfilter]").forEach((x) => x.classList.toggle("on", x === b));
+      renderAds();
+    });
+
+    $("#prodFilters")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pfilter]");
+      if (!b) return;
+      prodFilter = b.dataset.pfilter;
+      $$("#prodFilters [data-pfilter]").forEach((x) => x.classList.toggle("on", x === b));
+      renderProducts();
+    });
+
     $("#adList").onclick = async (e) => {
       const view = e.target.closest("[data-viewad]");
+      const ed = e.target.closest("[data-editad]");
       const del = e.target.closest("[data-del]");
+      if (ed) { openAd(ed.dataset.editad); return; }
       if (view) { openAdView(view.dataset.viewad); return; }
       if (del) {
         const gone = STATE.ads.find((a) => String(a.id) === String(del.dataset.del));
@@ -3292,6 +3611,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         adPreupload = null;
+        closeAdView();
         $$(".bd.open").forEach((m) => m.classList.remove("open"));
         $("#shell").classList.remove("side-open");
       }
