@@ -1662,6 +1662,7 @@
     };
 
     let csrfToken = null;
+    let csrfPromise = null;
     let regStep = 1;
     let adStep = 1;
     let pStep = 1;
@@ -1677,12 +1678,17 @@
     /* API & Upload Infrastructure */
     async function ensureCsrf(force = false) {
       if (csrfToken && !force) return csrfToken;
-      const res = await fetch("/api/csrf", { credentials: "include" });
-      if (res.ok) {
-        const d = await res.json().catch(() => ({}));
-        if (d.csrfToken) csrfToken = d.csrfToken;
-      }
-      return csrfToken;
+      if (csrfPromise && !force) return csrfPromise;
+      csrfPromise = fetch("/api/csrf", { credentials: "include" })
+        .then(async (res) => {
+          if (res.ok) {
+            const d = await res.json().catch(() => ({}));
+            if (d.csrfToken) csrfToken = d.csrfToken;
+          }
+          return csrfToken;
+        })
+        .finally(() => { csrfPromise = null; });
+      return csrfPromise;
     }
 
     async function apiRequest(url, opts = {}, retry = false) {
@@ -1709,46 +1715,98 @@
       return data;
     }
 
-    function xhrUpload(url, method, formData, onProgress, retry = false) {
+    function xhrUpload(url, method, formData, onProgress, retry = false, opts = {}) {
       return new Promise(async (resolve, reject) => {
         const tok = await ensureCsrf(retry).catch(() => null);
         const xhr = new XMLHttpRequest();
+        const totalTimeout = opts.timeoutMs || 300000;
+        const stallTimeout = opts.stallMs || 0;
+        let stallTimer = null;
+        let settled = false;
+
+        const clearStall = () => {
+          if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+        };
+        const bumpStall = () => {
+          if (!stallTimeout || settled) return;
+          clearStall();
+          stallTimer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            try { xhr.abort(); } catch {}
+            reject(new Error("Upload stalled — retrying"));
+          }, stallTimeout);
+        };
+
         xhr.open(method, "/api" + url, true);
         xhr.withCredentials = true;
-        xhr.timeout = 300000;
+        xhr.timeout = totalTimeout;
         if (tok) xhr.setRequestHeader("X-CSRF-TOKEN", tok);
+        bumpStall();
+
         xhr.upload.onprogress = (ev) => {
+          bumpStall();
           if (ev.lengthComputable && onProgress) onProgress(Math.round((ev.loaded / ev.total) * 100));
         };
         xhr.onload = () => {
+          clearStall();
+          if (settled) return;
+          settled = true;
           let data = {};
           try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
           if (xhr.status === 403 && !retry && String(data.error || data.message || "").toLowerCase().includes("csrf")) {
-            xhrUpload(url, method, formData, onProgress, true).then(resolve, reject);
+            xhrUpload(url, method, formData, onProgress, true, opts).then(resolve, reject);
             return;
           }
           if (xhr.status === 413) { reject(new Error("File exceeds upload limit")); return; }
           if (xhr.status >= 200 && xhr.status < 300) resolve(data);
           else reject(new Error(data.message || data.error || ("Upload failed (" + xhr.status + ")")));
         };
-        xhr.ontimeout = () => reject(new Error("Upload timed out — check your connection and try again"));
-        xhr.onerror = () => reject(new Error("Network error during upload"));
+        xhr.ontimeout = () => {
+          clearStall();
+          if (settled) return;
+          settled = true;
+          reject(new Error("Upload timed out — check your connection and try again"));
+        };
+        xhr.onerror = () => {
+          clearStall();
+          if (settled) return;
+          settled = true;
+          reject(new Error("Network error during upload"));
+        };
         xhr.send(formData);
       });
     }
 
-    async function optimizeImageFile(file, maxDim = 1440, quality = 0.82) {
+    async function optimizeImageFile(file, maxDim = 1280, quality = 0.8) {
       if (!file || !file.type || !file.type.startsWith("image/")) return file;
-      if (file.type === "image/gif" || file.size <= 350 * 1024) return file;
+      if (file.type === "image/gif" || file.size <= 220 * 1024) return file;
+      let objectUrl = "";
       try {
-        const bitmap = await createImageBitmap(file);
-        const w = bitmap.width || 1, h = bitmap.height || 1;
+        let src = null, w = 1, h = 1;
+        if (typeof createImageBitmap === "function") {
+          try {
+            const bm = await createImageBitmap(file);
+            src = bm; w = bm.width || 1; h = bm.height || 1;
+          } catch {}
+        }
+        if (!src) {
+          objectUrl = URL.createObjectURL(file);
+          src = await new Promise((res, rej) => {
+            const img = new Image();
+            img.onload = () => res(img);
+            img.onerror = rej;
+            img.src = objectUrl;
+          });
+          w = src.naturalWidth || src.width || 1;
+          h = src.naturalHeight || src.height || 1;
+        }
         const scale = Math.min(1, maxDim / Math.max(w, h));
         const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
         const canvas = document.createElement("canvas");
         canvas.width = tw; canvas.height = th;
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, tw, th);
-        if (typeof bitmap.close === "function") bitmap.close();
+        canvas.getContext("2d").drawImage(src, 0, 0, tw, th);
+        if (typeof src.close === "function") src.close();
         const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", quality))
           || await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
         if (!blob || blob.size >= file.size) return file;
@@ -1757,28 +1815,60 @@
         return new File([blob], base + ext, { type: blob.type });
       } catch {
         return file;
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
       }
     }
 
+    function fileUploadFingerprint(file, chunkBytes) {
+      const raw = `${file.name || "media"}|${file.size}|${file.lastModified || 0}|${chunkBytes}`;
+      let h = 2166136261;
+      for (let i = 0; i < raw.length; i++) {
+        h ^= raw.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `f_${file.size.toString(36)}_${(h >>> 0).toString(36)}`;
+    }
+
     async function uploadMediaChunked(file, onProgress, isCancelled) {
-      const CHUNK_BYTES = 512 * 1024;
-      const CONCURRENCY = 3;
+      const CHUNK_BYTES = 192 * 1024;
+      const CONCURRENCY = 2;
       const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
-      const uploadId = "u_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+      const uploadId = fileUploadFingerprint(file, CHUNK_BYTES);
       const loadedPerChunk = new Array(totalChunks).fill(0);
+
+      await ensureCsrf().catch(() => null);
+
+      let alreadyUploaded = new Set();
+      try {
+        const st = await apiRequest(`/partner-workspace/uploads/status?uploadId=${encodeURIComponent(uploadId)}`);
+        if (Array.isArray(st.uploaded)) {
+          alreadyUploaded = new Set(st.uploaded.filter((i) => Number.isInteger(i) && i >= 0 && i < totalChunks));
+          for (const i of alreadyUploaded) {
+            const start = i * CHUNK_BYTES;
+            loadedPerChunk[i] = Math.min(file.size, start + CHUNK_BYTES) - start;
+          }
+        }
+      } catch {}
 
       const reportProgress = () => {
         const totalLoaded = loadedPerChunk.reduce((a, b) => a + b, 0);
         const pct = Math.min(99, Math.round((totalLoaded / Math.max(1, file.size)) * 100));
-        if (onProgress) onProgress(pct);
+        if (onProgress) onProgress(pct, totalLoaded);
       };
+      reportProgress();
+
+      const pending = [];
+      for (let i = 0; i < totalChunks; i++) {
+        if (!alreadyUploaded.has(i)) pending.push(i);
+      }
 
       const sendOneChunk = async (idx) => {
         if (isCancelled && isCancelled()) throw new Error("Upload cancelled");
         const start = idx * CHUNK_BYTES;
         const end = Math.min(file.size, start + CHUNK_BYTES);
         const slice = file.slice(start, end);
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 5; attempt++) {
           if (isCancelled && isCancelled()) throw new Error("Upload cancelled");
           try {
             const fd = new FormData();
@@ -1786,23 +1876,27 @@
             fd.append("index", String(idx));
             fd.append("chunk", slice, "chunk.bin");
             await xhrUpload("/partner-workspace/uploads/chunk", "POST", fd, (p) => {
-              loadedPerChunk[idx] = Math.round(((end - start) * p) / 100);
+              // Cap unconfirmed socket progress at 85% until server HTTP 200 ACK arrives
+              const capped = Math.min(85, p);
+              loadedPerChunk[idx] = Math.round(((end - start) * capped) / 100);
               reportProgress();
-            });
+            }, false, { stallMs: 30000, timeoutMs: 60000 });
             loadedPerChunk[idx] = end - start;
             reportProgress();
             return;
           } catch (err) {
-            if (attempt === 2) throw err;
-            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+            loadedPerChunk[idx] = 0;
+            reportProgress();
+            if (attempt === 4) throw err;
+            await new Promise((r) => setTimeout(r, Math.min(4000, 700 * (attempt + 1))));
           }
         }
       };
 
       let cursor = 0;
-      const workers = Array.from({ length: Math.min(CONCURRENCY, totalChunks) }, async () => {
-        while (cursor < totalChunks) {
-          const idx = cursor++;
+      const workers = Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
+        while (cursor < pending.length) {
+          const idx = pending[cursor++];
           await sendOneChunk(idx);
         }
       });
@@ -1813,7 +1907,7 @@
         method: "POST",
         body: { uploadId, totalChunks, filename: file.name || "video.mp4", mime: file.type || "" }
       });
-      if (onProgress) onProgress(100);
+      if (onProgress) onProgress(100, file.size);
       return done;
     }
 
@@ -1827,22 +1921,26 @@
     }
 
     function startAdBackgroundPreupload(file) {
-      if (!file || adMediaIsImage || file.size <= 768 * 1024) {
+      if (!file || file.size <= 384 * 1024) {
         adPreupload = null;
         return;
       }
       const token = Symbol("preupload");
-      const state = { token, mediaUrl: "", duration: 15, error: null, done: false, pct: 0, promise: null };
+      const totalMb = (file.size / 1048576).toFixed(1);
+      const state = { token, mediaUrl: "", duration: 15, error: null, done: false, pct: 0, onTick: null, promise: null };
       adPreupload = state;
-      showProgress("adVideo", 2, true);
-      $("#adVideoInfo").textContent = "Uploading video (" + (file.size / 1048576).toFixed(1) + " MB)…";
+      showProgress("adVideo", 1, true);
+      $("#adVideoInfo").textContent = `Uploading 0% (0.0 / ${totalMb} MB)…`;
 
       state.promise = uploadMediaChunked(
         file,
-        (pct) => {
+        (pct, loadedBytes) => {
           if (adPreupload?.token !== token) return;
           state.pct = pct;
           showProgress("adVideo", pct, true);
+          const sentMb = ((loadedBytes || 0) / 1048576).toFixed(1);
+          $("#adVideoInfo").textContent = `Uploading ${pct}% (${sentMb} / ${totalMb} MB)…`;
+          if (typeof state.onTick === "function") state.onTick(pct);
         },
         () => adPreupload?.token !== token
       ).then((res) => {
@@ -1851,13 +1949,14 @@
         state.duration = res.duration || 15;
         state.done = true;
         showProgress("adVideo", 100, false);
-        $("#adVideoInfo").textContent = "Video uploaded · Ready to save";
+        $("#adVideoInfo").textContent = "Uploaded · Ready to save";
+        if (typeof state.onTick === "function") state.onTick(100);
         return state;
       }).catch((err) => {
         if (adPreupload?.token !== token) return null;
         state.error = err;
         showProgress("adVideo", 0, false);
-        $("#adVideoInfo").textContent = "Upload paused — will retry on save";
+        $("#adVideoInfo").textContent = "Upload paused — tap Save to resume";
         return null;
       });
     }
@@ -2420,10 +2519,13 @@
           if (adMediaIsImage) {
             setBtn("Optimizing image…");
             singleMediaFile = await optimizeImageFile(adMediaFile);
-          } else if (adMediaFile.size > 768 * 1024) {
+          }
+          if (singleMediaFile && (!adMediaIsImage || singleMediaFile.size > 384 * 1024) && singleMediaFile.size > 384 * 1024) {
             if (adPreupload && adPreupload.promise) {
               setBtn(adPreupload.done ? "Finalizing…" : `Uploading ${adPreupload.pct || 0}%`);
+              adPreupload.onTick = (pct) => setBtn(pct >= 100 ? "Saving ad…" : `Uploading ${pct}%`);
               await adPreupload.promise;
+              adPreupload.onTick = null;
             }
             if (adPreupload && adPreupload.done && adPreupload.mediaUrl) {
               uploadedMediaUrl = adPreupload.mediaUrl;
@@ -2431,10 +2533,10 @@
               singleMediaFile = null;
             } else {
               const token = Symbol("retry_chunk");
-              adPreupload = { token, mediaUrl: "", duration: 15, done: false, pct: 0 };
-              showProgress("adVideo", 2, true);
+              adPreupload = { token, mediaUrl: "", duration: 15, done: false, pct: 0, onTick: null };
+              showProgress("adVideo", 1, true);
               const resUp = await uploadMediaChunked(
-                adMediaFile,
+                singleMediaFile,
                 (pct) => { showProgress("adVideo", pct, true); setBtn(`Uploading ${pct}%`); },
                 () => false
               );

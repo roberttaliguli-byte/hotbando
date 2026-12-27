@@ -17,6 +17,7 @@ server {
 # HTTPS: serve HotBando securely
 server {
     listen 443 ssl;
+    http2 on;
     server_name __TLS_HOSTS__;
 
     ssl_certificate /etc/letsencrypt/live/__TLS_DOMAIN__/fullchain.pem;
@@ -27,12 +28,13 @@ server {
     ssl_session_timeout 10m;
 
     client_max_body_size 100M;
+    client_body_buffer_size 512k;
     client_body_timeout 300s;
 
     location / {
         proxy_pass http://app:3000;
         proxy_http_version 1.1;
-        proxy_request_buffering off;
+        proxy_request_buffering on;
 
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

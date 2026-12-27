@@ -391,6 +391,11 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
             .attach('chunk', Buffer.from('00000018667479706d703432', 'hex'), 'c0.bin');
         expect(c1.status).toBe(200);
 
+        const st = await request(app)
+            .get('/api/partner-workspace/uploads/status?uploadId=chunk_test_42');
+        expect(st.status).toBe(200);
+        expect(st.body.uploaded).toEqual([0]);
+
         const c2 = await request(app)
             .post('/api/partner-workspace/uploads/chunk')
             .field('uploadId', 'chunk_test_42')

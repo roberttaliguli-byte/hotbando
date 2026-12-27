@@ -11,6 +11,7 @@ router.post('/register-or-apply', authRateLimit, partnerWorkspaceController.regi
 router.get('/state', partnerWorkspaceController.getState);
 router.get('/analytics', partnerWorkspaceController.getAnalytics);
 
+router.get('/uploads/status', partnerWorkspaceController.getChunkUploadStatus);
 router.post('/uploads/chunk', chunkUpload.single('chunk'), partnerWorkspaceController.uploadMediaChunk);
 router.post('/uploads/complete', partnerWorkspaceController.completeMediaUpload);
 

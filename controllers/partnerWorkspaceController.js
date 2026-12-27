@@ -701,6 +701,33 @@ exports.getAnalytics = async (req, res) => {
     }
 };
 
+exports.getChunkUploadStatus = async (req, res) => {
+    try {
+        const user = currentAnySessionUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Authentication required' });
+
+        const rawId = String(req.query?.uploadId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+        if (!rawId || rawId.length < 8) {
+            return res.status(400).json({ success: false, message: 'Invalid uploadId' });
+        }
+        const dir = path.join(AD_CHUNK_ROOT, `${user.id}_${rawId}`);
+        if (!fs.existsSync(dir)) {
+            return res.json({ success: true, uploaded: [] });
+        }
+        const files = fs.readdirSync(dir);
+        const uploaded = files
+            .map((name) => /^part_(\d+)$/.exec(name))
+            .filter(Boolean)
+            .map((m) => parseInt(m[1], 10))
+            .filter((n) => Number.isInteger(n) && n >= 0)
+            .sort((a, b) => a - b);
+        res.json({ success: true, uploaded });
+    } catch (error) {
+        logger.error('Partner chunk status error', { error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to check upload status' });
+    }
+};
+
 exports.uploadMediaChunk = async (req, res) => {
     try {
         const user = currentAnySessionUser(req);
@@ -711,7 +738,7 @@ exports.uploadMediaChunk = async (req, res) => {
         if (!rawId || rawId.length < 8) {
             return res.status(400).json({ success: false, message: 'Invalid uploadId' });
         }
-        if (!Number.isInteger(index) || index < 0 || index > 500) {
+        if (!Number.isInteger(index) || index < 0 || index > 2000) {
             return res.status(400).json({ success: false, message: 'Invalid chunk index' });
         }
         if (!req.file || !req.file.buffer) {
@@ -737,7 +764,7 @@ exports.completeMediaUpload = async (req, res) => {
         const totalChunks = parseInt(req.body?.totalChunks, 10);
         const filename = String(req.body?.filename || 'video.mp4');
         const mime = String(req.body?.mime || '').toLowerCase();
-        if (!rawId || !Number.isInteger(totalChunks) || totalChunks <= 0 || totalChunks > 500) {
+        if (!rawId || !Number.isInteger(totalChunks) || totalChunks <= 0 || totalChunks > 2000) {
             return res.status(400).json({ success: false, message: 'Invalid chunked upload metadata' });
         }
 
