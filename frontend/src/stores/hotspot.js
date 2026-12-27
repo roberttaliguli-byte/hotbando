@@ -37,8 +37,9 @@ export const useHotspotStore = defineStore('hotspot', {
       return this.init(params)
     },
     async loadSession(params) {
+      const hasCaptiveParams = !!(params && (params.routerID || params.routerid || params.router_id || params.mac || params.ip || params.handoff))
       try {
-        const r = await hotspotGet('/session', { params })
+        const r = await hotspotGet('/session', { params, timeout: hasCaptiveParams ? 8000 : 4000 })
         this.mac = r.mac || ''
         this.routerID = r.routerID || ''
         this.ssidshow = r.ssidshow || ''

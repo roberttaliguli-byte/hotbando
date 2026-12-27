@@ -216,6 +216,13 @@ router.beforeEach(async (to) => {
   const hotspotAuthRoutes = ['hotspot-dashboard', 'hotspot-subscribe', 'hotspot-ads']
   if (hotspotAuthRoutes.includes(to.name)) {
     const hotspot = useHotspotStore()
+    const hasCaptiveParams = !!(to.query?.routerID || to.query?.routerid || to.query?.router_id || to.query?.mac || to.query?.ip || to.query?.handoff)
+    // Open /hotspot/dashboard immediately when launched normally (e.g. installed PWA)
+    // so /api/hotspot/session never blocks first paint on a blank screen.
+    if (to.name === 'hotspot-dashboard' && !hotspot.initialized && !hasCaptiveParams) {
+      void hotspot.init(to.query)
+      return
+    }
     await hotspot.init(to.query)
     if (!hotspot.onWifi && hotspot.portalRedirectHint && hotspot.tryGatewayRebound()) {
       return false

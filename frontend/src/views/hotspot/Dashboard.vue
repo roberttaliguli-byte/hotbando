@@ -819,8 +819,9 @@
                 </button>
               </div>
 
-              <div class="pt-3 border-t border-white/10">
+              <div class="pt-3 border-t border-white/10 space-y-2">
                 <button
+                  v-if="user?.id || store.isLoggedIn"
                   type="button"
                   data-testid="settings-logout-btn"
                   :disabled="logoutBusy"
@@ -830,6 +831,15 @@
                   <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
                   <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
                 </button>
+                <router-link
+                  v-else
+                  to="/hotspot/login"
+                  data-testid="settings-login-btn"
+                  class="w-full py-3 rounded-2xl glass-orange text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-2"
+                >
+                  <i class="fa-solid fa-right-to-bracket"></i>
+                  <span>{{ t('Ingia au Fungua Akaunti', 'Sign In or Register') }}</span>
+                </router-link>
               </div>
             </div>
           </div>
@@ -1363,7 +1373,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
 import { apiGet, apiPost, hotspotGet, hotspotPost } from '../../api/client'
@@ -1377,8 +1387,8 @@ const store = useHotspotStore()
 const { lang, toggleLanguage: toggleSharedLang, formatRemainingLifetime } = useHotspotI18n()
 
 // Core dashboard state (synced strictly from backend)
-const loading = ref(true)
-const hasLoaded = ref(false)
+const loading = ref(false)
+const hasLoaded = ref(true)
 const loadError = ref(null)
 const user = ref(null)
 const remainingSeconds = ref(0)
@@ -1929,8 +1939,20 @@ function truncatedDesc(text) {
 async function loadSocialFeed({ silent = false } = {}) {
   if (!silent && !feedAds.value.length) feedLoading.value = true
   try {
-    const res = await hotspotGet('/social-feed', { timeout: 6000 })
-    feedAds.value = Array.isArray(res?.recommendedAds) ? res.recommendedAds : []
+    let res = null
+    if (store.onWifi && store.isLoggedIn) {
+      try {
+        res = await hotspotGet('/social-feed', { timeout: 6000 })
+      } catch {
+        res = null
+      }
+    }
+    if (!res) {
+      res = await apiGet('/app/feed')
+    }
+    feedAds.value = Array.isArray(res?.recommendedAds)
+      ? res.recommendedAds
+      : (Array.isArray(res?.ads) ? res.ads : [])
     lastFeedFetchAt = Date.now()
     recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
     cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
@@ -2691,9 +2713,10 @@ async function refreshConnectionStatus({ background = false } = {}) {
 
 async function loadData({ background = false, retriesRemaining = 1 } = {}) {
   if (loadPromise) return loadPromise
-  // Installed PWA can open off-WiFi without a hotspot session. Show the same app
-  // shell/feed instead of blocking on session-only account data.
-  if (!store.isLoggedIn && !store.onWifi) {
+  // Installed PWA can open before session finishes or off-WiFi without a hotspot
+  // session. Render the feed/packages immediately and wait for the reactive
+  // store watcher once signed-in session state is ready.
+  if (!store.isLoggedIn) {
     hasLoaded.value = true
     loading.value = false
     loadError.value = null
@@ -2812,20 +2835,31 @@ async function redeemNormalRewards() {
   }
 }
 
-onMounted(async () => {
-  await store.init()
+watch(
+  () => [store.initialized, store.onWifi, store.user?.id],
+  ([initDone]) => {
+    if (!initDone) return
+    if (store.isLoggedIn) {
+      void loadData({ background: true })
+      void loadPendingRewards()
+    }
+    if (store.onWifi) {
+      void loadSocialFeed({ silent: true })
+      void refreshConnectionStatus({ background: true })
+    }
+  }
+)
 
-  if (!store.user || !store.user.id) {
-    loading.value = false
-    router.replace('/hotspot/login')
-    return
+onMounted(async () => {
+  if (!store.initialized) {
+    void store.init()
   }
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  // Fetch core account state and social ad feed in parallel on open, then warm
-  // secondary tabs (packages, soko) smoothly right after initial paint.
+  // Fetch social ad feed, packages, and account state in parallel without blocking initial render.
   void loadSocialFeed()
+  void loadPackages()
   void loadPendingRewards()
   await loadData()
   deferredInitTimer = setTimeout(() => {

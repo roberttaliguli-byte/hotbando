@@ -27,7 +27,7 @@ function queryMode() {
 }
 
 function initialMode() {
-  return queryMode() || readStoredMode() || (systemPrefersLight() ? 'light' : 'dark')
+  return queryMode() || readStoredMode() || 'dark'
 }
 
 export const useThemeStore = defineStore('theme', () => {

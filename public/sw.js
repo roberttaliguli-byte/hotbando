@@ -1,11 +1,11 @@
-// HotBando PWA worker: the installed app opens on /app and works anywhere,
-// even without a connection. Captive-portal probes and session APIs always
-// go to the network so HotBando WiFi verification is never stale.
-const CACHE = 'hotbando-app-v15';
+// HotBando PWA worker: the installed app opens on /hotspot/dashboard immediately
+// and works anywhere. Captive-portal probes and session APIs always go to the
+// network so HotBando WiFi verification is never stale.
+const CACHE = 'hotbando-app-v16';
 const APP_SHELL = [
-  '/app',
-  '/',
   '/hotspot/dashboard',
+  '/',
+  '/app',
   '/manifest.json',
   '/logo.png',
   '/hotbando-logo.png',
@@ -61,23 +61,33 @@ async function handleApi(request, url) {
   }
 }
 
-async function handleNavigate(request) {
+async function handleNavigate(event, request) {
   const cache = await caches.open(CACHE);
-  try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      await putIfOk(cache, '/app', response);
-      await putIfOk(cache, request, response);
-    }
-    return response;
-  } catch (_) {
-    return (await cache.match(request))
-      || (await cache.match('/app'))
-      || new Response(
-        '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HotBando</title></head><body style="background:#0a0a0f;color:#fff;font-family:sans-serif;text-align:center;padding:48px 20px"><h2>HotBando App</h2><p style="color:#a1a1aa">Hakuna mtandao kwa sasa. Fungua tena ukiwa na intaneti.</p></body></html>',
-        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-      );
+  const cached = (await cache.match(request))
+    || (await cache.match('/hotspot/dashboard'))
+    || (await cache.match('/app'));
+  const networkFetch = fetch(request)
+    .then(async (response) => {
+      if (response && response.ok) {
+        await putIfOk(cache, '/hotspot/dashboard', response);
+        await putIfOk(cache, request, response);
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    event.waitUntil(networkFetch);
+    return cached;
   }
+
+  const response = await networkFetch;
+  if (response) return response;
+
+  return new Response(
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HotBando</title></head><body style="background:#0a0a0f;color:#fff;font-family:sans-serif;text-align:center;padding:48px 20px"><h2>HotBando App</h2><p style="color:#a1a1aa">Hakuna mtandao kwa sasa. Fungua tena ukiwa na intaneti.</p></body></html>',
+    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
 }
 
 self.addEventListener('fetch', (event) => {
@@ -96,7 +106,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (BYPASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
   if (event.request.mode === 'navigate') {
-    event.respondWith(handleNavigate(event.request));
+    event.respondWith(handleNavigate(event, event.request));
     return;
   }
   if (STATIC_PATTERN.test(url.pathname)) {
@@ -128,13 +138,13 @@ self.addEventListener('push', (event) => {
     icon: '/logo.png',
     badge: '/logo.png',
     vibrate: [200, 100, 200],
-    data: { url: data.url || '/app' }
+    data: { url: data.url || '/hotspot/dashboard' }
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || '/app';
+  const url = event.notification.data?.url || '/hotspot/dashboard';
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
     for (const client of clients) {
       if (client.url.includes(self.location.host) && 'focus' in client) return client.focus();

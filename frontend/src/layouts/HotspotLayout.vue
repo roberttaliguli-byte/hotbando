@@ -1,5 +1,5 @@
 <template>
-  <div v-if="!store.initialized" class="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
+  <div v-if="!store.initialized && !isFullscreenAuth" class="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
     <div class="text-center">
       <img src="/logo.png" class="h-14 mx-auto mb-4" alt="HotBando">
       <div class="w-8 h-8 border-2 border-brand-500/30 border-t-brand-500 rounded-full animate-spin mx-auto"></div>
@@ -101,7 +101,7 @@ onMounted(async () => {
   }
   if (store.isLoggedIn && store.onWifi && authRedirectRoutes.includes(route.name)) {
     router.replace('/hotspot/dashboard')
-  } else if (!store.isLoggedIn && route.name && authRoutes.includes(route.name)) {
+  } else if (!store.isLoggedIn && route.name && route.name !== 'hotspot-dashboard' && authRoutes.includes(route.name)) {
     router.replace({ path: '/hotspot/login', query: route.query })
   }
 })

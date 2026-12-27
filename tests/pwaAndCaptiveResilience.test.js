@@ -16,14 +16,14 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         const publicManifest = JSON.parse(fs.readFileSync(publicManifestPath, 'utf8'));
 
         expect(frontendManifest).toEqual(publicManifest);
-        expect(frontendManifest.id).toBe('/app');
-        expect(frontendManifest.start_url).toBe('/app');
+        expect(frontendManifest.id).toBe('/hotspot/dashboard');
+        expect(frontendManifest.start_url).toBe('/hotspot/dashboard');
         expect(frontendManifest.scope).toBe('/');
         expect(frontendManifest.display).toBe('standalone');
 
         const shortcutUrls = (frontendManifest.shortcuts || []).map((s) => s.url);
         expect(shortcutUrls).toEqual(
-            expect.arrayContaining(['/app', '/app?tab=bundles', '/app?tab=rewards', '/hotspot/dashboard'])
+            expect.arrayContaining(['/hotspot/dashboard', '/hotspot/dashboard?tab=feed', '/hotspot/subscribe', '/hotspot/ads'])
         );
 
         for (const icon of frontendManifest.icons || []) {
@@ -74,6 +74,32 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         for (const block of [onMounted, visibilityHandler, pollTimer]) {
             expect(block).not.toMatch(/hotspotPost|toggleConnection|connect\(/);
         }
+    });
+
+    test('installed PWA renders /hotspot/dashboard immediately without black-to-white blank flash or session stall', () => {
+        const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'frontend/index.html'), 'utf8');
+        const themeSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/stores/theme.js'), 'utf8');
+        const routerSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
+        const layoutSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/layouts/HotspotLayout.vue'), 'utf8');
+        const dashSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        const swSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/sw.js'), 'utf8');
+
+        // Frame 1 uses dark canvas matching manifest (#0a0a0f) and defers tailwind.js
+        expect(indexHtml).toContain('data-theme="dark"');
+        expect(indexHtml).toContain('class="hb-boot-shell"');
+        expect(indexHtml).toContain('<script defer src="/vendor/js/tailwind.js"></script>');
+        expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
+
+        // Service worker serves cached navigation shell fast and revalidates in background
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v16'");
+        expect(swSrc).toContain('event.waitUntil(networkFetch)');
+
+        // /hotspot/dashboard never stalls or redirects away on PWA startup
+        expect(routerSrc).toContain("if (to.name === 'hotspot-dashboard' && !hotspot.initialized && !hasCaptiveParams)");
+        expect(layoutSrc).toContain('!store.initialized && !isFullscreenAuth');
+        expect(layoutSrc).toContain("route.name !== 'hotspot-dashboard' && authRoutes.includes(route.name)");
+        expect(dashSrc).not.toMatch(/onMounted\(async \(\) => \{[\s\S]{0,200}router\.replace\('\/hotspot\/login'\)/);
+        expect(dashSrc).toContain("apiGet('/app/feed')");
     });
 });
 
