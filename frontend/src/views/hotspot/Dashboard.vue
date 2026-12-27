@@ -704,10 +704,28 @@
                 {{ userInitials }}
               </div>
               <div class="flex-1 min-w-0">
-                <h3 class="font-extrabold text-base leading-tight truncate">{{ user?.name || store.user?.name || 'Mteja wa HotBando' }}</h3>
-                <p class="text-xs text-white/85 truncate">{{ user?.phone_number || store.user?.phone_number || '—' }}</p>
-                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                <h3 class="font-extrabold text-base leading-tight truncate">{{ user?.name || store.user?.name || t('Mgeni wa HotBando', 'HotBando Guest') }}</h3>
+                <p class="text-xs text-white/85 truncate">
+                  {{ user?.phone_number || store.user?.phone_number || t('Ingia au fungua akaunti yako', 'Sign in or create an account') }}
+                </p>
+                <div v-if="user?.id || store.isLoggedIn" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
                   <span class="bg-white/20 px-2 py-0.5 rounded-full">{{ balancePillLabel }}</span>
+                </div>
+                <div v-else class="mt-2 flex flex-wrap items-center gap-2">
+                  <router-link
+                    to="/hotspot/login"
+                    data-testid="profile-login-btn"
+                    class="px-3 py-1 rounded-full bg-white text-[#1a0a02] text-[11px] font-extrabold shadow"
+                  >
+                    {{ t('Ingia', 'Sign In') }}
+                  </router-link>
+                  <router-link
+                    to="/hotspot/signup"
+                    data-testid="profile-signup-btn"
+                    class="px-3 py-1 rounded-full bg-black/25 border border-white/40 text-white text-[11px] font-extrabold"
+                  >
+                    {{ t('Jisajili', 'Sign Up') }}
+                  </router-link>
                 </div>
               </div>
               <button
@@ -831,15 +849,24 @@
                   <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
                   <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
                 </button>
-                <router-link
-                  v-else
-                  to="/hotspot/login"
-                  data-testid="settings-login-btn"
-                  class="w-full py-3 rounded-2xl glass-orange text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-2"
-                >
-                  <i class="fa-solid fa-right-to-bracket"></i>
-                  <span>{{ t('Ingia au Fungua Akaunti', 'Sign In or Register') }}</span>
-                </router-link>
+                <div v-else class="grid grid-cols-2 gap-2.5">
+                  <router-link
+                    to="/hotspot/login"
+                    data-testid="settings-login-btn"
+                    class="py-3 rounded-2xl glass-orange text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
+                  >
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>{{ t('Ingia', 'Sign In') }}</span>
+                  </router-link>
+                  <router-link
+                    to="/hotspot/signup"
+                    data-testid="settings-signup-btn"
+                    class="py-3 rounded-2xl bg-white/10 border border-white/25 text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-1.5"
+                  >
+                    <i class="fa-solid fa-user-plus"></i>
+                    <span>{{ t('Jisajili', 'Sign Up') }}</span>
+                  </router-link>
+                </div>
               </div>
             </div>
           </div>
@@ -1936,7 +1963,35 @@ function truncatedDesc(text) {
   return clean.slice(0, FEED_DESC_LIMIT).trimEnd()
 }
 
+function ensureDeviceToken() {
+  if (typeof window === 'undefined' || !window.localStorage) return ''
+  let token = window.localStorage.getItem('hb_app_device_token')
+  if (!token || !/^[a-zA-Z0-9_-]{8,64}$/.test(token)) {
+    const rand = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
+    token = `hb_${rand}`.slice(0, 48)
+    try { window.localStorage.setItem('hb_app_device_token', token) } catch (_) {}
+  }
+  return token
+}
+
+function readCachedFeed() {
+  try {
+    const raw = localStorage.getItem('hb_app_cache_feed')
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 async function loadSocialFeed({ silent = false } = {}) {
+  if (!feedAds.value.length) {
+    const cached = readCachedFeed()
+    if (cached.length) feedAds.value = cached
+  }
   if (!silent && !feedAds.value.length) feedLoading.value = true
   try {
     let res = null
@@ -1950,14 +2005,20 @@ async function loadSocialFeed({ silent = false } = {}) {
     if (!res) {
       res = await apiGet('/app/feed')
     }
-    feedAds.value = Array.isArray(res?.recommendedAds)
+    const nextAds = Array.isArray(res?.recommendedAds)
       ? res.recommendedAds
       : (Array.isArray(res?.ads) ? res.ads : [])
+    if (nextAds.length || !feedAds.value.length) {
+      feedAds.value = nextAds
+    }
+    if (nextAds.length) {
+      try { localStorage.setItem('hb_app_cache_feed', JSON.stringify(nextAds.slice(0, 60))) } catch (_) {}
+    }
     lastFeedFetchAt = Date.now()
     recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
     cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
   } catch {
-    if (!silent || !feedAds.value.length) feedAds.value = []
+    if (!feedAds.value.length) feedAds.value = readCachedFeed()
   } finally {
     feedLoading.value = false
   }
@@ -2072,6 +2133,14 @@ async function claimFeedWatchReward(ad, { reloadInBackground = true } = {}) {
   if (feedClaimBusyId.value === ad.id) return false
   feedClaimBusyId.value = ad.id
   try {
+    if (!store.onWifi) {
+      const r = await apiPost(`/app/feed/${ad.id}/click`, { device_token: ensureDeviceToken() })
+      feedClaimedIds.value = { ...feedClaimedIds.value, [ad.id]: true }
+      fireConfetti()
+      await loadPendingRewards()
+      showToast(r?.message || t(`+${r?.credited_mb || ad.reward_mb || 0} MB zimehifadhiwa! Zitabadilika ukiunganisha WiFi.`, `+${r?.credited_mb || ad.reward_mb || 0} MB saved! Converts on HotBando WiFi.`))
+      return true
+    }
     const r = await hotspotPost('/complete-ad', {
       ad_id: ad.id,
       watched_duration: Math.ceil(feedWatchSeconds.value[ad.id] || 0)
@@ -2132,6 +2201,22 @@ async function handleAdCta(ad) {
   if (ctaBusyId.value === ad.id) return
   ctaBusyId.value = ad.id
   try {
+    if (!store.onWifi) {
+      openExternalTarget(ad.cta_type, ad.cta_target)
+      try {
+        const res = await apiPost(`/app/feed/${ad.id}/click`, { device_token: ensureDeviceToken() })
+        if (res?.success) {
+          feedClaimedIds.value = { ...feedClaimedIds.value, [ad.id]: true }
+          fireConfetti()
+          await loadPendingRewards()
+          showToast(res.message || 'Zawadi imehifadhiwa!')
+        }
+      } catch (e) {
+        const msg = e.response?.data?.message
+        if (msg) showToast(msg)
+      }
+      return
+    }
     const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {}, { timeout: 8000 })
     if (res?.success) {
       ctaBusyId.value = null
@@ -2166,6 +2251,14 @@ async function openAdsGallery() {
   galleryView.value = 'grid'
   galleryLoading.value = true
   try {
+    if (!store.onWifi || !store.isLoggedIn) {
+      const res = await apiGet('/app/feed')
+      galleryAds.value = Array.isArray(res?.ads) ? res.ads : []
+      galleryWindow.value = { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0, allWatched: false, preparingMessage: '' }
+      galleryAdsWatched.value = 0
+      galleryAdsRemaining.value = galleryAds.value.length
+      return
+    }
     const res = await hotspotGet('/ads-list')
     galleryAds.value = Array.isArray(res?.ads) ? res.ads : []
     const rw = res?.recommendationWindow || {}
@@ -2181,7 +2274,7 @@ async function openAdsGallery() {
     galleryAdsWatched.value = Number(res?.adsWatchedToday || 0)
     galleryAdsRemaining.value = Number(res?.adsRemaining || 0)
   } catch {
-    galleryAds.value = []
+    galleryAds.value = feedAds.value.slice()
   } finally {
     galleryLoading.value = false
   }
@@ -2213,7 +2306,7 @@ async function playGalleryAd(ad) {
   galleryView.value = 'player'
 
   try {
-    const r = await hotspotGet('/get-ad', { params: { ad_id: ad.id } })
+    const r = store.onWifi ? await hotspotGet('/get-ad', { params: { ad_id: ad.id } }) : null
     const fetched = r?.ad || ad
     galleryAd.value = fetched
     galleryRequiredSeconds.value = Number(fetched.duration || 15)
@@ -2260,6 +2353,17 @@ async function claimGalleryReward() {
   galleryMsg.value = ''
   galleryErr.value = false
   try {
+    if (!store.onWifi) {
+      const res = await apiPost(`/app/feed/${galleryAd.value.id}/click`, { device_token: ensureDeviceToken() })
+      galleryClaimed.value = true
+      galleryCompleting.value = false
+      feedClaimedIds.value = { ...feedClaimedIds.value, [galleryAd.value.id]: true }
+      fireConfetti()
+      await loadPendingRewards()
+      galleryMsg.value = res?.message || `+${res?.credited_mb || galleryAd.value.reward_mb || 0} MB zimehifadhiwa!`
+      setTimeout(() => { backToGalleryGrid() }, 900)
+      return
+    }
     const res = await hotspotPost('/complete-ad', {
       ad_id: galleryAd.value.id,
       watched_duration: Math.ceil(galleryWatchedSeconds.value)
@@ -2343,15 +2447,21 @@ async function toggleAdLike(ad, evt) {
   ad.likes_count = Math.max(0, prevCount + (ad.liked_by_me ? 1 : -1))
   if (ad.liked_by_me) spawnFloatingHearts(evt, 5)
   try {
-    const res = await hotspotPost(`/social-feed/${ad.id}/like`, {})
+    const res = store.onWifi
+      ? await hotspotPost(`/social-feed/${ad.id}/like`, {})
+      : await apiPost(`/app/feed/${ad.id}/like`, {})
     if (res?.success) {
       ad.liked_by_me = res.liked
-      ad.likes_count = res.likesCount
+      ad.likes_count = Number(res.likesCount ?? res.likes_count ?? ad.likes_count)
     }
-  } catch {
+  } catch (e) {
     ad.liked_by_me = prevLiked
     ad.likes_count = prevCount
-    showToast('Imeshindikana kuhifadhi like.')
+    if (e.response?.status === 401) {
+      showToast(t('Ingia kwenye akaunti kwanza kupenda video.', 'Sign in first to like videos.'))
+    } else {
+      showToast('Imeshindikana kuhifadhi like.')
+    }
   }
 }
 
@@ -2361,7 +2471,9 @@ async function openAdComments(ad) {
   activeSheet.value = 'comments'
   commentsLoading.value = true
   try {
-    const res = await hotspotGet(`/social-feed/${ad.id}/comments`)
+    const res = store.onWifi
+      ? await hotspotGet(`/social-feed/${ad.id}/comments`)
+      : await apiGet(`/app/feed/${ad.id}/comments`)
     activeAdComments.value = Array.isArray(res?.comments) ? res.comments : []
   } catch {
     activeAdComments.value = []
@@ -2378,19 +2490,28 @@ async function postAdComment() {
   if (!txt || !activeCommentAd.value || commentBusy.value) return
   commentBusy.value = true
   try {
-    const res = await hotspotPost(`/social-feed/${activeCommentAd.value.id}/comments`, { comment_text: txt })
+    const res = store.onWifi
+      ? await hotspotPost(`/social-feed/${activeCommentAd.value.id}/comments`, { comment_text: txt })
+      : await apiPost(`/app/feed/${activeCommentAd.value.id}/comments`, { comment_text: txt })
     if (res?.success && res.comment) {
       activeAdComments.value = [res.comment, ...activeAdComments.value]
-      activeCommentAd.value.comments_count = res.commentsCount
+      const nextCount = typeof res.commentsCount === 'number'
+        ? res.commentsCount
+        : Number(activeCommentAd.value.comments_count || 0) + 1
+      activeCommentAd.value.comments_count = nextCount
       const targetInFeed = feedAds.value.find(item => item.id === activeCommentAd.value.id)
-      if (targetInFeed) targetInFeed.comments_count = res.commentsCount
+      if (targetInFeed) targetInFeed.comments_count = nextCount
       newCommentText.value = ''
       replyTargetAuthor.value = ''
       if (commentsListEl.value) commentsListEl.value.scrollTop = 0
       showToast('Maoni yako yametumwa!')
     }
-  } catch {
-    showToast('Imeshindikana kutuma maoni.')
+  } catch (e) {
+    if (e.response?.status === 401) {
+      showToast(t('Ingia kwenye akaunti kwanza uandike maoni.', 'Sign in first to post a comment.'))
+    } else {
+      showToast('Imeshindikana kutuma maoni.')
+    }
   } finally {
     commentBusy.value = false
   }
@@ -2416,11 +2537,13 @@ function fallbackCopyText(text) {
 async function shareAd(ad) {
   const shareUrl = `${window.location.origin}/hotspot?ref_ad=${ad.id}`
   ad.shares_count = Number(ad.shares_count || 0) + 1
-  hotspotPost(`/social-feed/${ad.id}/share`, {}).then((res) => {
-    if (res?.success && typeof res.sharesCount === 'number') {
-      ad.shares_count = res.sharesCount
-    }
-  }).catch(() => {})
+  if (store.onWifi) {
+    hotspotPost(`/social-feed/${ad.id}/share`, {}).then((res) => {
+      if (res?.success && typeof res.sharesCount === 'number') {
+        ad.shares_count = res.sharesCount
+      }
+    }).catch(() => {})
+  }
 
   let sharedNatively = false
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -2715,8 +2838,15 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
   if (loadPromise) return loadPromise
   // Installed PWA can open before session finishes or off-WiFi without a hotspot
   // session. Render the feed/packages immediately and wait for the reactive
-  // store watcher once signed-in session state is ready.
-  if (!store.isLoggedIn) {
+  // store watcher once signed-in / WiFi session state is ready.
+  if (!store.isLoggedIn || !store.onWifi) {
+    user.value = store.user || null
+    const freeBytes = Number(user.value?.free_bytes || 0)
+    freeMB.value = (freeBytes / (1024 * 1024)).toFixed(2)
+    paidActive.value = false
+    paidMB.value = '0.00'
+    hasActiveBalance.value = freeBytes > 0
+    connected.value = false
     hasLoaded.value = true
     loading.value = false
     loadError.value = null
@@ -2815,7 +2945,7 @@ const redeemingRewards = ref(false)
 
 async function loadPendingRewards() {
   try {
-    const r = await apiGet('/app/rewards')
+    const r = await apiGet(`/app/rewards?device_token=${encodeURIComponent(ensureDeviceToken())}`)
     pendingRewardMB.value = Number(r.pending_mb || 0)
   } catch (_) {}
 }
@@ -2839,6 +2969,7 @@ watch(
   () => [store.initialized, store.onWifi, store.user?.id],
   ([initDone]) => {
     if (!initDone) return
+    user.value = store.user || null
     if (store.isLoggedIn) {
       void loadData({ background: true })
       void loadPendingRewards()
@@ -2956,11 +3087,23 @@ async function logout() {
   try {
     await hotspotPost('/logout').catch(() => {})
   } finally {
+    const wasOnWifi = store.onWifi
     await store.logout()
+    user.value = null
+    freeMB.value = '0.00'
+    paidMB.value = '0.00'
+    remainingSeconds.value = 0
+    paidActive.value = false
+    hasActiveBalance.value = false
+    connected.value = false
     localStorage.removeItem('hotbando_session')
     sessionStorage.removeItem('hotbando_user')
     logoutBusy.value = false
-    router.replace('/hotspot/login')
+    if (wasOnWifi) {
+      router.replace('/hotspot/login')
+    } else {
+      showToast(t('Umetoka kwenye akaunti yako.', 'Signed out of your account.'))
+    }
   }
 }
 </script>

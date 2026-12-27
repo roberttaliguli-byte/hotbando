@@ -155,8 +155,9 @@ router.post('/feed/:adId/like', async (req, res) => {
             await db.execute('INSERT IGNORE INTO ad_likes (ad_id, user_id, created_at) VALUES (?, ?, NOW())', [adId, user.id]);
             await db.execute('UPDATE ads SET likes_count = COALESCE(likes_count, 0) + 1 WHERE id = ?', [adId]);
         }
-        const [{ total }] = await db.execute('SELECT COUNT(*) AS total FROM ad_likes WHERE ad_id = ?', [adId]);
-        res.json({ success: true, liked: !existing.length, likes_count: Number(total || 0) });
+        const [[likeRow]] = await db.execute('SELECT COUNT(*) AS total FROM ad_likes WHERE ad_id = ?', [adId]);
+        const likesTotal = Number(likeRow?.total || 0);
+        res.json({ success: true, liked: !existing.length, likes_count: likesTotal, likesCount: likesTotal });
     } catch (error) {
         console.error('❌ App like error:', error);
         res.status(500).json({ success: false, message: 'Imeshindikana kusasisha kupenda.' });
@@ -172,7 +173,15 @@ router.get('/feed/:adId/comments', async (req, res) => {
              WHERE c.ad_id = ? ORDER BY c.created_at DESC LIMIT 50`,
             [adId]
         );
-        res.json({ success: true, comments: rows || [] });
+        const comments = (rows || []).map((c) => ({
+            id: c.id,
+            author: c.author_name || 'Mteja',
+            author_name: c.author_name || 'Mteja',
+            text: c.comment_text,
+            comment_text: c.comment_text,
+            created_at: c.created_at
+        }));
+        res.json({ success: true, comments });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Imeshindikana kupakia maoni.' });
     }
@@ -187,9 +196,14 @@ router.post('/feed/:adId/comments', async (req, res) => {
         if (!text) return res.status(400).json({ success: false, message: 'Andika maoni kwanza.' });
         const [ads] = await db.execute(`SELECT id FROM ads a WHERE a.id = ? AND ${LIVE_ADS_WHERE} LIMIT 1`, [adId]);
         if (!ads.length) return res.status(404).json({ success: false, message: 'Ofa haipatikani.' });
-        await db.execute('INSERT INTO ad_comments (ad_id, user_id, comment_text, created_at) VALUES (?, ?, ?, NOW())', [adId, user.id, text]);
+        const [ins] = await db.execute('INSERT INTO ad_comments (ad_id, user_id, comment_text, created_at) VALUES (?, ?, ?, NOW())', [adId, user.id, text]);
         await db.execute('UPDATE ads SET comments_count = COALESCE(comments_count, 0) + 1 WHERE id = ?', [adId]);
-        res.json({ success: true, comment: { author: user.name || 'Wewe', text, created_at: new Date().toISOString() } });
+        const [[cntRow]] = await db.execute('SELECT COUNT(*) AS total FROM ad_comments WHERE ad_id = ?', [adId]);
+        res.json({
+            success: true,
+            commentsCount: Number(cntRow?.total || 1),
+            comment: { id: ins?.insertId || Date.now(), author: user.name || 'Wewe', text, created_at: new Date().toISOString() }
+        });
     } catch (error) {
         console.error('❌ App comment error:', error);
         res.status(500).json({ success: false, message: 'Imeshindikana kutuma maoni.' });

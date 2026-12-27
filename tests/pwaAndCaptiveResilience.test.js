@@ -84,22 +84,36 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         const dashSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
         const swSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/sw.js'), 'utf8');
 
-        // Frame 1 uses dark canvas matching manifest (#0a0a0f) and defers tailwind.js
+        // Frame 1 uses dark canvas matching manifest (#0a0a0f) and only shows app boot splash in app/standalone mode
         expect(indexHtml).toContain('data-theme="dark"');
         expect(indexHtml).toContain('class="hb-boot-shell"');
-        expect(indexHtml).toContain('<script defer src="/vendor/js/tailwind.js"></script>');
+        expect(indexHtml).toContain('hb-app-boot');
+        expect(indexHtml).toContain('<script src="/vendor/js/tailwind.js"></script>');
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v16'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v17'");
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
 
-        // /hotspot/dashboard never stalls or redirects away on PWA startup
+        // /hotspot/dashboard never stalls or redirects away on PWA startup, exposes login/signup on Account UI, and keeps social feed working off-WiFi
         expect(routerSrc).toContain("if (to.name === 'hotspot-dashboard' && !hotspot.initialized && !hasCaptiveParams)");
         expect(layoutSrc).toContain('!store.initialized && !isFullscreenAuth');
         expect(layoutSrc).toContain("route.name !== 'hotspot-dashboard' && authRoutes.includes(route.name)");
         expect(dashSrc).not.toMatch(/onMounted\(async \(\) => \{[\s\S]{0,200}router\.replace\('\/hotspot\/login'\)/);
         expect(dashSrc).toContain("apiGet('/app/feed')");
+        expect(dashSrc).toContain('data-testid="settings-login-btn"');
+        expect(dashSrc).toContain('data-testid="settings-signup-btn"');
+        expect(dashSrc).toContain("apiPost(`/app/feed/${ad.id}/like`");
+        expect(dashSrc).toContain("apiPost(`/app/feed/${activeCommentAd.value.id}/comments`");
+
+        const loginSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Login.vue'), 'utf8');
+        const signupSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Signup.vue'), 'utf8');
+        const storeSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/stores/hotspot.js'), 'utf8');
+        expect(loginSrc).not.toContain('Unganisha kwenye HotBando WiFi');
+        expect(signupSrc).not.toContain('Unganisha kwenye HotBando WiFi');
+        expect(loginSrc).toContain('handleLogin');
+        expect(signupSrc).toContain('handleRegister');
+        expect(storeSrc).toContain("hotspotGet('/session', { timeout: 4000 })");
     });
 });
 

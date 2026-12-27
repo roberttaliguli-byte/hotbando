@@ -77,8 +77,25 @@ export const useHotspotStore = defineStore('hotspot', {
         }
         return r
       } catch (e) {
-        if (e.response?.status === 401) this.user = null
-        return null
+        if (e.response?.status === 401) {
+          this.user = null
+          return null
+        }
+        try {
+          const s = await hotspotGet('/session', { timeout: 4000 })
+          this.mac = s.mac || this.mac
+          this.routerID = s.routerID || this.routerID
+          this.ssidshow = s.ssidshow || this.ssidshow
+          this.location = s.location || this.location
+          this.onWifi = !!s.onWifi
+          this.identityStatus = s.identityStatus || this.identityStatus
+          this.portalRedirectHint = s.portalRedirectHint || this.portalRedirectHint
+          this.user = s.user || null
+          this.initialized = true
+          return s
+        } catch {
+          return null
+        }
       }
     },
     async logout() {

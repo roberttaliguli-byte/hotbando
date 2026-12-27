@@ -204,7 +204,7 @@ router.beforeEach(async (to) => {
     }
     const cleanQuery = stripHandoffFromQuery(to.query) || to.query
     if (hotspot.isLoggedIn) {
-      return hotspot.onWifi ? '/hotspot/dashboard' : { path: '/hotspot', query: cleanQuery }
+      return '/hotspot/dashboard'
     }
     if (to.query.handoff) return { name: to.name, query: cleanQuery, replace: true }
     return  // allow
