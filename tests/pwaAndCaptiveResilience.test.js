@@ -94,7 +94,8 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v20'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v21'");
+        expect(swSrc).toContain('/hot-bando-logo.png');
         expect(swSrc).toContain('/api/app/soko/products');
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
 
@@ -103,9 +104,15 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(routerSrc).toContain('ensurePortalVendorAssets');
         expect(layoutSrc).toContain('!store.initialized && !isFullscreenAuth');
         expect(layoutSrc).toContain("route.name !== 'hotspot-dashboard' && authRoutes.includes(route.name)");
+        expect(layoutSrc).toContain('v-if="isPublic"');
         expect(dashSrc).not.toMatch(/onMounted\(async \(\) => \{[\s\S]{0,200}router\.replace\('\/hotspot\/login'\)/);
         expect(dashSrc).toContain("apiGet('/app/feed')");
         expect(dashSrc).toContain("apiGet('/app/soko/products')");
+        expect(dashSrc).toContain('playActiveFeedVideo');
+        expect(dashSrc).toContain('toggleFeedMute');
+        expect(dashSrc).toContain('hb-panel-bg');
+        expect(dashSrc).toContain('hb-video-stage');
+        expect(dashSrc).toContain('data-testid="social-online-pill"');
         expect(dashSrc).toContain('data-testid="settings-login-btn"');
         expect(dashSrc).toContain('data-testid="settings-signup-btn"');
         expect(dashSrc).toContain("apiPost(`/app/feed/${ad.id}/like`");

@@ -202,6 +202,7 @@ router.get('/session', async (req, res) => {
         req.session.portalIdentityVerified = identityVerified;
         req.session.userAgent = req.headers['user-agent'];
 
+        res.set('Cache-Control', 'no-store, private');
         res.json({
             mac: req.session.mac || '',
             routerID: req.session.routerID || '',
@@ -281,6 +282,7 @@ router.get('/packages', async (req, res) => {
         const [packages] = await db.execute(
             'SELECT id, name, description, price, duration_hours FROM packages WHERE is_active = 1 ORDER BY duration_hours ASC'
         );
+        res.set('Cache-Control', 'no-store, private');
         res.json({ packages });
     } catch (error) {
         console.error('❌ API packages error:', error);
@@ -542,6 +544,7 @@ router.get('/notifications', async (req, res) => {
              FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 10`,
             [user.id]
         );
+        res.set('Cache-Control', 'no-store, private');
         res.json({ notifications: rows });
     } catch (error) {
         console.error('Hotspot notifications error:', error);
@@ -557,6 +560,7 @@ router.post('/notifications/read', async (req, res) => {
             'UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE user_id = ? AND is_read = 0',
             [user.id]
         );
+        res.set('Cache-Control', 'no-store, private');
         res.json({ success: true });
     } catch (error) {
         console.error('Hotspot mark notifications read error:', error);

@@ -75,7 +75,7 @@
       </div>
 
       <!-- Slide-Down Search Overlay (matched to reference next_highbrid/index.html) -->
-      <div id="searchOverlay" class="search-overlay glass-dark rounded-b-[28px] px-5 pt-10 pb-5" :class="{ open: searchOpen }">
+      <div id="searchOverlay" class="search-overlay hb-video-stage glass-dark rounded-b-[28px] px-5 pt-10 pb-5" :class="{ open: searchOpen }">
         <div class="flex items-center gap-3">
           <div class="flex-1 flex items-center gap-2.5 bg-white/10 border border-white/20 rounded-2xl px-3.5 py-2.5">
             <i class="fa-solid fa-magnifying-glass text-white/70 text-xs"></i>
@@ -127,7 +127,7 @@
       </div>
 
       <!-- =================== TAB 1: HOME (REAL SOCIAL RECOMMENDED ADS FEED) =================== -->
-      <div id="tab-home" class="tab-page" :class="{ active: activeTab === 'home' }">
+      <div id="tab-home" class="tab-page hb-video-stage" :class="{ active: activeTab === 'home' }">
         <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between gap-2">
           <button
             v-if="store.onWifi && store.isLoggedIn"
@@ -140,19 +140,39 @@
             <i class="fa-solid fa-wifi text-xs text-white relative z-10"></i>
             <span id="balanceText" class="relative z-10 text-[12px] font-bold tracking-tight text-white">{{ balancePillLabel }}</span>
           </button>
-          <span v-else class="w-9 shrink-0"></span>
-
-          <h1 class="text-[17px] font-extrabold tracking-tight text-white text-shadow-md truncate">Hot Bando Wifi</h1>
-
-          <button
-            type="button"
-            aria-label="Tafuta"
-            data-testid="feed-search-btn"
-            class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
-            @click="openSearch"
+          <span
+            v-else
+            data-testid="social-online-pill"
+            class="glass-orb rounded-full px-3 py-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-white"
           >
-            <i class="fa-solid fa-magnifying-glass text-xs relative z-10"></i>
-          </button>
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>{{ store.onWifi ? 'WiFi' : 'Online' }}</span>
+          </span>
+
+          <h1 class="text-[17px] font-extrabold tracking-tight text-white text-shadow-md truncate">
+            {{ store.onWifi ? 'Hot Bando Wifi' : 'HotBando' }}
+          </h1>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              :aria-label="feedMuted ? 'Washa sauti' : 'Zima sauti'"
+              data-testid="feed-mute-btn"
+              class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
+              @click="toggleFeedMute"
+            >
+              <i class="fa-solid text-xs relative z-10" :class="feedMuted ? 'fa-volume-xmark' : 'fa-volume-high'"></i>
+            </button>
+            <button
+              type="button"
+              aria-label="Tafuta"
+              data-testid="feed-search-btn"
+              class="tap-scale glass-orb w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
+              @click="openSearch"
+            >
+              <i class="fa-solid fa-magnifying-glass text-xs relative z-10"></i>
+            </button>
+          </div>
         </div>
 
         <!-- Following | For You Switcher (restored from next_highbrid/index.html) -->
@@ -187,7 +207,7 @@
         <div
           v-if="adRewardsEnabled && recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
           data-testid="ad-cooldown-card"
-          class="h-full flex items-center justify-center p-5 bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04] overflow-y-auto"
+          class="h-full flex items-center justify-center p-5 hb-panel-bg overflow-y-auto"
         >
           <div class="glass-card rounded-3xl p-5 max-w-sm w-full text-center space-y-3.5 my-auto">
             <div class="w-14 h-14 rounded-2xl glass-orange mx-auto flex items-center justify-center text-2xl text-white">
@@ -263,7 +283,7 @@
         <!-- Honest Empty State when DB has no live approved ads -->
         <div
           v-else-if="!feedLoading && !filteredFeedAds.length"
-          class="h-full flex items-center justify-center p-6 bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]"
+          class="h-full flex items-center justify-center p-6 hb-panel-bg"
         >
           <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-3">
             <i class="fa-solid fa-bullhorn text-3xl text-orange-300"></i>
@@ -292,15 +312,18 @@
             class="feed-item flex flex-col"
             :style="{ background: feedCardBg(adIdx) }"
           >
-            <!-- Flexible Video / Poster Stage (sits cleanly above bottom caption & controls so nothing steps on each other) -->
+            <!-- Flexible Video / Poster Stage (autoplays muted like TikTok, tap to play/pause, double-tap to like) -->
             <div class="feed-media-stage" @click="handleFeedMediaTap(ad, $event)">
               <video
                 v-if="ad.is_video && ad.video_url"
                 :ref="el => setFeedVideoRef(ad.id, el)"
                 :src="resolveMediaUrl(ad.video_url)"
                 class="feed-media-el"
+                :autoplay="adIdx === activeFeedIndex"
+                :muted="feedMuted"
+                loop
                 playsinline
-                controls
+                webkit-playsinline
                 :preload="adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'"
                 @loadedmetadata="onFeedVideoMetadata(ad, $event)"
                 @play="onFeedVideoPlay(ad)"
@@ -319,6 +342,16 @@
                 <i class="fa-solid fa-play text-[90px] text-white/60"></i>
               </div>
 
+              <!-- Subtle paused indicator on active paused video -->
+              <div
+                v-if="ad.is_video && ad.video_url && feedPausedIds[ad.id] && playRippleAdId !== ad.id"
+                class="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
+              >
+                <div class="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                  <i class="fa-solid fa-play text-white text-2xl ml-1"></i>
+                </div>
+              </div>
+
               <!-- Tap Play/Pause Ripple Indicator (matched to reference UI) -->
               <div v-if="playRippleAdId === ad.id" class="play-ripple">
                 <div class="w-16 h-16 rounded-full glass-dark flex items-center justify-center">
@@ -326,7 +359,7 @@
                 </div>
               </div>
 
-              <!-- Clear Video Time Tracker Ratio Pill + Live Progress Bar (only in WiFi ad-rewards mode) -->
+              <!-- Clear Video Time Tracker Ratio Pill (only in WiFi ad-rewards mode) -->
               <div
                 v-if="adRewardsEnabled"
                 data-testid="feed-watch-ratio"
@@ -338,12 +371,13 @@
                 <i class="fa-solid text-[10px]" :class="isFeedAdWatched(ad) ? 'fa-circle-check text-emerald-100' : 'fa-clock text-orange-300'"></i>
                 <span>{{ feedWatchedClamped(ad) }}s / {{ feedRequiredSeconds(ad) }}s · {{ feedWatchRatioPct(ad) }}%</span>
               </div>
-              <div v-if="adRewardsEnabled" class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-20 overflow-hidden">
+              <!-- Subtle bottom playback progress bar (works both in normal TikTok feed and reward mode) -->
+              <div v-if="adRewardsEnabled || (ad.is_video && ad.video_url)" class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-20 overflow-hidden">
                 <div
                   data-testid="feed-watch-progress-bar"
                   class="h-full transition-all duration-200 ease-out"
-                  :class="isFeedAdWatched(ad) ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#FF7A30] to-amber-300'"
-                  :style="{ width: feedWatchRatioPct(ad) + '%' }"
+                  :class="adRewardsEnabled && isFeedAdWatched(ad) ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#FF7A30] to-amber-300'"
+                  :style="{ width: (adRewardsEnabled ? feedWatchRatioPct(ad) : feedVideoProgressPct(ad)) + '%' }"
                 ></div>
               </div>
             </div>
@@ -505,7 +539,7 @@
 
       <!-- =================== TAB 2: PACKAGES & ORANGE TUMIA VOCHA (Available ONLY on HotBando WiFi) =================== -->
       <div v-if="store.onWifi" id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
+        <div class="h-full flex flex-col page-orbs hb-panel-bg">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Hot Bando Bundles</p>
@@ -612,7 +646,7 @@
 
       <!-- =================== TAB 3: SOKO (Browsable anytime; purchase requires Sign In / Sign Up) =================== -->
       <div id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko', 'hb-desktop-soko-default': !store.onWifi }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
+        <div class="h-full flex flex-col page-orbs hb-panel-bg">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">Soko Halisi &amp; Zawadi</p>
@@ -627,9 +661,9 @@
           </div>
 
           <div class="flex-1 overflow-y-auto smooth-scroll no-scrollbar px-4 pb-28 space-y-3">
-            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-[#1a0e09]/95">
+            <div class="sticky top-0 z-20 -mx-4 px-4 py-2 hb-soko-sticky">
               <div class="flex gap-1.5">
-                <label class="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-2.5 h-9">
+                <label class="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-2.5 h-9 hb-soko-input-box">
                   <i class="fa-solid fa-magnifying-glass text-white/50 text-[10px]"></i>
                   <input
                     v-model="sokoSearch"
@@ -638,7 +672,7 @@
                     class="w-full min-w-0 bg-transparent outline-none text-[11px] text-white placeholder:text-white/45"
                   />
                 </label>
-                <select v-model="sokoCategory" class="max-w-[110px] rounded-lg border border-white/15 bg-[#2b140b] px-2 text-[10px] text-white outline-none">
+                <select v-model="sokoCategory" class="max-w-[110px] rounded-lg border border-white/15 hb-soko-select px-2 text-[10px] text-white outline-none">
                   <option value="all">Zote</option>
                   <option v-for="cat in sokoCategories" :key="cat" :value="cat">{{ cat }}</option>
                 </select>
@@ -698,7 +732,7 @@
 
       <!-- =================== TAB 4: SETTING (NO ROUTER/MAC INFO SHOWN; LIFETIME & CONNECT ONLY ON WIFI) =================== -->
       <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting', 'hb-desktop-left-always': !store.onWifi }">
-        <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
+        <div class="h-full flex flex-col page-orbs hb-panel-bg">
           <div class="px-5 pt-8 pb-3 flex items-center justify-between">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90">{{ t('Akaunti & Mtandao', 'Account & Network') }}</p>
@@ -812,17 +846,23 @@
               </div>
             </div>
             <div v-else data-testid="offwifi-mode-card" class="glass-card rounded-3xl p-4 space-y-2.5">
-              <div class="flex items-start gap-3 text-xs text-white/85">
-                <i class="fa-solid fa-wifi text-[#FF7A30] mt-0.5 text-sm"></i>
-                <span>{{ t('Uko nje ya HotBando WiFi — tazama matangazo kama kawaida. Unganisha na HotBando WiFi kufungua vifurushi, muda wa intaneti, na zawadi za MB.', 'You are outside HotBando WiFi — browse the social feed freely. Connect to HotBando WiFi to unlock packages, lifetime balance, and MB rewards.') }}</span>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs font-extrabold text-emerald-400">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  <span>{{ t('Mtandaoni · Social Media & Soko', 'Online · Social Media & Market') }}</span>
+                </div>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white/75">Social Mode</span>
               </div>
+              <p class="text-xs text-white/75 leading-relaxed">
+                {{ t('Tazama video na vinjari bidhaa za Soko popote. Ukiwa kwenye HotBando WiFi, gusa hapa chini kufungua vifurushi na zawadi za MB.', 'Watch videos and browse Market products anywhere. When on HotBando WiFi, tap below to unlock bundles and MB rewards.') }}
+              </p>
               <button
                 type="button"
                 class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold text-white flex items-center justify-center gap-2 tap-scale"
                 @click="store.retrySession()"
               >
-                <i class="fa-solid fa-arrows-rotate text-[11px] text-[#FF7A30]"></i>
-                <span>{{ t('Kagua Muunganisho wa WiFi', 'Check WiFi Connection') }}</span>
+                <i class="fa-solid fa-wifi text-[11px] text-[#FF7A30]"></i>
+                <span>{{ t('Kagua HotBando WiFi', 'Check HotBando WiFi') }}</span>
               </button>
             </div>
 
@@ -998,6 +1038,13 @@
         <div v-if="replyTargetAuthor" class="flex items-center justify-between text-[11px] text-orange-200 bg-white/5 px-3 py-1.5 rounded-xl mb-2">
           <span>{{ t('Unamjibu', 'Replying to') }} <b>@{{ replyTargetAuthor }}</b></span>
           <button type="button" class="text-white/60 hover:text-white" @click="replyTargetAuthor = ''">{{ t('Futa', 'Clear') }}</button>
+        </div>
+        <div v-if="!store.isLoggedIn" class="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#FF7A30]/12 border border-[#FF7A30]/30 px-3 py-2 text-[11px]">
+          <span class="text-white/80">{{ t('Ingia au jisajili uweze kuandika maoni:', 'Sign in or register to comment:') }}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <router-link to="/hotspot/login" class="px-2.5 py-1 rounded-lg glass-orange text-white font-bold">{{ t('Ingia', 'Sign In') }}</router-link>
+            <router-link to="/hotspot/signup" class="px-2.5 py-1 rounded-lg bg-white/15 border border-white/20 text-white font-bold">{{ t('Jisajili', 'Sign Up') }}</router-link>
+          </div>
         </div>
         <div class="flex items-center gap-2 pt-2 border-t border-white/10">
           <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
@@ -1572,6 +1619,9 @@ const expandedDescAds = ref({})
 const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
+const feedMuted = ref(true)
+const feedPausedIds = ref({})
+const feedVideoTimes = ref({})
 const playRippleAdId = ref(null)
 const playRipplePaused = ref(false)
 let lastTapTime = 0
@@ -1976,8 +2026,7 @@ function onFeedScroll() {
     const nextIdx = Math.max(0, Math.round(scroller.scrollTop / scroller.clientHeight))
     if (nextIdx !== activeFeedIndex.value) {
       activeFeedIndex.value = nextIdx
-      const activeAd = filteredFeedAds.value[nextIdx]
-      pauseFeedVideos(activeAd ? activeAd.id : null)
+      void nextTick(() => playActiveFeedVideo())
     }
   })
 }
@@ -2049,6 +2098,35 @@ function feedWatchRatioPct(ad) {
   if (!ad) return 0
   const req = feedRequiredSeconds(ad)
   return Math.min(100, Math.round((Number(feedWatchSeconds.value[ad.id] || 0) / Math.max(1, req)) * 100))
+}
+
+function feedVideoProgressPct(ad) {
+  if (!ad) return 0
+  const dur = Math.max(1, Number(feedEffectiveDuration(ad) || 15))
+  const cur = Number(feedVideoTimes.value[ad.id] || 0)
+  return Math.min(100, Math.round((cur / dur) * 100))
+}
+
+function toggleFeedMute() {
+  feedMuted.value = !feedMuted.value
+  for (const el of feedVideoEls.values()) {
+    try { el.muted = feedMuted.value } catch {}
+  }
+}
+
+function playActiveFeedVideo() {
+  if (typeof window === 'undefined') return
+  const isDesktop = window.innerWidth >= 980
+  if (activeTab.value !== 'home' && !isDesktop) return
+  const ad = filteredFeedAds.value[activeFeedIndex.value]
+  if (!ad || !ad.is_video || !ad.video_url) return
+  pauseFeedVideos(ad.id)
+  const el = feedVideoEls.get(ad.id)
+  if (!el) return
+  el.muted = feedMuted.value
+  if (el.paused) {
+    void el.play().catch(() => {})
+  }
 }
 
 function onFeedVideoMetadata(ad, evt) {
@@ -2221,18 +2299,27 @@ function handleFeedMediaTap(ad, evt) {
 }
 
 function onFeedVideoPlay(ad) {
-  if (ad?.id) pauseFeedVideos(ad.id)
+  if (ad?.id) {
+    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: false }
+    pauseFeedVideos(ad.id)
+  }
   void startFeedAdWatch(ad)
 }
 
 function onFeedVideoPause(ad) {
-  if (ad?.id) triggerPlayRipple(ad.id, true)
+  if (ad?.id) {
+    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+    triggerPlayRipple(ad.id, true)
+  }
 }
 
 function onFeedVideoProgress(ad) {
   const el = feedVideoEls.get(ad.id)
   if (!el) return
   const tSec = Number(el.currentTime || 0)
+  if (ad?.id) {
+    feedVideoTimes.value = { ...feedVideoTimes.value, [ad.id]: tSec }
+  }
   const startedAt = Number(feedWatchStartedAt.value[ad.id] || Date.now())
   const wallElapsed = Math.max(0, (Date.now() - startedAt) / 1000) + 0.35
   const verifiedSec = Math.min(tSec, wallElapsed)
@@ -2580,15 +2667,16 @@ async function toggleAdLike(ad, evt) {
 async function openAdComments(ad) {
   activeCommentAd.value = ad
   replyTargetAuthor.value = ''
+  activeAdComments.value = Array.isArray(ad?.recent_comments) ? ad.recent_comments : []
   activeSheet.value = 'comments'
-  commentsLoading.value = true
+  commentsLoading.value = !activeAdComments.value.length
   try {
     const res = store.onWifi
       ? await hotspotGet(`/social-feed/${ad.id}/comments`)
       : await apiGet(`/app/feed/${ad.id}/comments`)
-    activeAdComments.value = Array.isArray(res?.comments) ? res.comments : []
+    if (Array.isArray(res?.comments)) activeAdComments.value = res.comments
   } catch {
-    activeAdComments.value = []
+    if (!activeAdComments.value.length) activeAdComments.value = []
   } finally {
     commentsLoading.value = false
     void nextTick(() => {
@@ -3148,6 +3236,13 @@ watch(
   }
 )
 
+watch(
+  () => [filteredFeedAds.value.length, activeFeedIndex.value, activeTab.value],
+  () => {
+    void nextTick(() => playActiveFeedVideo())
+  }
+)
+
 onMounted(async () => {
   if (!store.initialized) {
     void store.init()
@@ -3156,7 +3251,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
   // Fetch social feed and marketplace immediately in parallel; Packages load when on WiFi.
-  void loadSocialFeed()
+  void loadSocialFeed().then(() => nextTick(() => playActiveFeedVideo()))
   void loadSokoProducts()
   if (store.onWifi) void loadPackages()
   if (store.onWifi && store.isLoggedIn) {
@@ -3460,6 +3555,25 @@ async function logout() {
 
 .page-bg { background: radial-gradient(circle at 25% 10%, var(--hb-app-stage-1) 0%, transparent 60%); }
 
+.hb-panel-bg {
+  background: linear-gradient(180deg, #321409 0%, #1d0c05 52%, #110603 100%);
+  color: #fff;
+}
+.hb-soko-sticky {
+  background: rgba(24, 11, 5, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hb-soko-select {
+  background-color: #2b140b;
+  color: #fff;
+}
+
+/* Keep the full-bleed TikTok video stage dark with crisp white ink in BOTH light and dark themes */
+.hb-video-stage {
+  color: #fff;
+}
+
 /* ===== Premium Light Mode for Customer App ===== */
 :root[data-theme="light"] .stage {
   background:
@@ -3473,36 +3587,78 @@ async function logout() {
   color: var(--hb-app-ink);
   border-color: var(--hb-app-glass-border);
 }
-:root[data-theme="light"] .glass-card,
-:root[data-theme="light"] .glass-dark,
-:root[data-theme="light"] .glass-orb,
-:root[data-theme="light"] .glass-orange-soft {
+:root[data-theme="light"] .hb-panel-bg {
+  background: linear-gradient(180deg, #FFF9F5 0%, #F7F5F2 55%, #EFE6DC 100%);
+  color: var(--hb-app-ink);
+}
+:root[data-theme="light"] .hb-soko-sticky {
+  background: rgba(255, 250, 246, 0.95);
+  border-bottom-color: var(--hb-app-line);
+}
+:root[data-theme="light"] .hb-soko-input-box {
+  background: #FFFFFF !important;
+  border-color: var(--hb-border) !important;
+}
+:root[data-theme="light"] .hb-soko-input-box input,
+:root[data-theme="light"] .hb-soko-input-box i {
+  color: var(--hb-app-ink) !important;
+}
+:root[data-theme="light"] .hb-soko-select {
+  background-color: #FFFFFF !important;
+  color: var(--hb-app-ink) !important;
+  border-color: var(--hb-border) !important;
+}
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .glass-card,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .glass-dark,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .glass-orb {
   background: var(--hb-app-glass);
   border-color: var(--hb-app-glass-border);
   box-shadow: var(--hb-app-glass-shadow);
   color: var(--hb-app-ink);
 }
-:root[data-theme="light"] .app-shell .text-white { color: var(--hb-app-ink) !important; }
-:root[data-theme="light"] .app-shell .text-white\/40 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/50 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/55 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/60 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/65 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/70 { color: var(--hb-app-muted) !important; }
-:root[data-theme="light"] .app-shell .text-white\/75 { color: var(--hb-app-ink) !important; }
-:root[data-theme="light"] .app-shell .text-white\/80 { color: var(--hb-app-ink) !important; }
-:root[data-theme="light"] .app-shell .text-white\/85 { color: var(--hb-app-ink) !important; }
-:root[data-theme="light"] .app-shell .text-white\/90 { color: var(--hb-app-ink) !important; }
-:root[data-theme="light"] .app-shell .border-white\/10,
-:root[data-theme="light"] .app-shell .border-white\/15,
-:root[data-theme="light"] .app-shell .border-white\/20,
-:root[data-theme="light"] .app-shell .border-white\/25 { border-color: var(--hb-app-line) !important; }
-:root[data-theme="light"] .app-shell .bg-white\/10,
-:root[data-theme="light"] .app-shell .bg-white\/15,
-:root[data-theme="light"] .app-shell .bg-white\/20 { background-color: var(--hb-app-chip) !important; }
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/40,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/45,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/50,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/55,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/60,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/65,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/70 { color: var(--hb-app-muted) !important; }
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/75,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/80,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/85,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .text-white\/90 { color: var(--hb-app-ink) !important; }
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .border-white\/10,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .border-white\/15,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .border-white\/20,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .border-white\/25 { border-color: var(--hb-app-line) !important; }
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .bg-white\/5,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .bg-white\/10,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .bg-white\/15,
+:root[data-theme="light"] .app-shell :where(#tab-packages, #tab-soko, #tab-setting, #buySheet, #cartSheet, #notifSheet, #commentsSheet) .bg-white\/20 { background-color: var(--hb-app-chip) !important; }
 :root[data-theme="light"] .app-shell .text-orange-300 { color: var(--hb-brand) !important; }
 :root[data-theme="light"] .app-shell .text-orange-200 { color: var(--hb-brand-deep) !important; }
 :root[data-theme="light"] .app-shell .bg-orange-300 { background-color: var(--hb-brand) !important; }
+:root[data-theme="light"] .switch-track { background: rgba(29, 23, 19, 0.18); }
+
+/* Video stage overlays keep crisp white ink over black video even in light mode */
+:root[data-theme="light"] .app-shell .hb-video-stage .text-white,
+:root[data-theme="light"] .app-shell .hb-video-stage .text-white\/75,
+:root[data-theme="light"] .app-shell .hb-video-stage .text-white\/80,
+:root[data-theme="light"] .app-shell .hb-video-stage .text-white\/85,
+:root[data-theme="light"] .app-shell .hb-video-stage .text-white\/90 { color: #FFFFFF !important; }
+:root[data-theme="light"] .app-shell .hb-video-stage .text-orange-200,
+:root[data-theme="light"] .app-shell .hb-video-stage .text-orange-300 { color: #FDBA74 !important; }
+:root[data-theme="light"] .app-shell .hb-video-stage .glass-orb {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(240, 138, 75, 0.18) 60%, rgba(20, 10, 4, 0.45) 100%) !important;
+  border-color: rgba(255, 226, 204, 0.4) !important;
+  color: #FFFFFF !important;
+}
+:root[data-theme="light"] .app-shell .hb-video-stage.glass-dark {
+  background: linear-gradient(160deg, rgba(32, 15, 7, 0.94) 0%, rgba(16, 7, 3, 0.97) 100%) !important;
+  border-color: rgba(255, 200, 160, 0.28) !important;
+  color: #FFFFFF !important;
+}
 
 /* Brand-filled controls keep crisp white ink */
 :root[data-theme="light"] .app-shell .glass-orange,

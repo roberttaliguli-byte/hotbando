@@ -1,17 +1,17 @@
 <template>
-  <div v-if="!store.initialized && !isFullscreenAuth" class="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
+  <div v-if="!store.initialized && !isFullscreenAuth" class="min-h-screen flex items-center justify-center" style="background: var(--hb-canvas, #0a0a0f)">
     <div class="text-center">
       <img src="/logo.png" class="h-14 mx-auto mb-4" alt="HotBando">
       <div class="w-8 h-8 border-2 border-brand-500/30 border-t-brand-500 rounded-full animate-spin mx-auto"></div>
     </div>
   </div>
 
-  <div v-else-if="isPublic || isFullscreenAuth" class="min-h-screen bg-[#0a0a0f] relative">
-    <div class="absolute top-4 right-4 z-20"><ThemeToggle compact /></div>
+  <div v-else-if="isPublic || isFullscreenAuth" class="min-h-screen relative" style="background: var(--hb-canvas, #0a0a0f)">
+    <div v-if="isPublic" class="absolute top-4 right-4 z-20"><ThemeToggle compact /></div>
     <router-view />
   </div>
 
-  <div v-else class="min-h-screen bg-[#0a0a0f] relative">
+  <div v-else class="min-h-screen relative" style="background: var(--hb-canvas, #0a0a0f)">
     <div class="ig-app">
       <div class="absolute top-3 right-3 z-20"><ThemeToggle compact /></div>
       <main class="ig-main">
