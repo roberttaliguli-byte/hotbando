@@ -92,7 +92,7 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v17'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v18'");
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
 
         // /hotspot/dashboard never stalls or redirects away on PWA startup, exposes login/signup on Account UI, and keeps social feed working off-WiFi
@@ -114,6 +114,18 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(loginSrc).toContain('handleLogin');
         expect(signupSrc).toContain('handleRegister');
         expect(storeSrc).toContain("hotspotGet('/session', { timeout: 4000 })");
+
+        // Off-WiFi hides Packages/Soko/Lifetime UI and shows plain social feed; WiFi Connect prompts Login/Signup if unauthenticated; rewards unlock when balance/lifetime depletes
+        expect(dashSrc).toContain('v-if="store.onWifi" id="tab-packages"');
+        expect(dashSrc).toContain('v-if="store.onWifi" id="tab-soko"');
+        expect(dashSrc).toContain('data-testid="settings-lifetime-card"');
+        expect(dashSrc).toContain('v-if="store.onWifi && store.isLoggedIn" data-testid="settings-lifetime-card"');
+        expect(dashSrc).toContain('data-testid="wifi-auth-required-box"');
+        expect(dashSrc).toContain('data-testid="wifi-connect-login-btn"');
+        expect(dashSrc).toContain('data-testid="wifi-connect-signup-btn"');
+        expect(dashSrc).toContain('const adRewardsEnabled = computed');
+        expect(dashSrc).toContain('if (adRewardsEnabled.value)');
+        expect(dashSrc).toContain('data-testid="normal-social-cta-btn"');
     });
 });
 

@@ -6,8 +6,8 @@
       <!-- Mandatory App Install Gate right after Login / Signup -->
       <MandatoryInstallGate />
 
-      <!-- Pending reward credits earned in the normal (off-WiFi) app -->
-      <div v-if="pendingRewardMB > 0" class="mx-4 mt-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 flex items-center gap-3 text-xs text-white">
+      <!-- Pending reward credits earned in the normal (off-WiFi) app — redeemable only on HotBando WiFi -->
+      <div v-if="store.onWifi && store.isLoggedIn && pendingRewardMB > 0" class="mx-4 mt-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 flex items-center gap-3 text-xs text-white">
         <i class="fa-solid fa-gift text-emerald-400 text-base"></i>
         <span class="flex-1">{{ t(`Zawadi zako za Normal Mode: ${pendingRewardMB} MB ziko tayari kubadilishwa kuwa intaneti.`, `Normal Mode rewards: ${pendingRewardMB} MB ready to convert into internet.`) }}</span>
         <button
@@ -130,6 +130,7 @@
       <div id="tab-home" class="tab-page" :class="{ active: activeTab === 'home' }">
         <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between gap-2">
           <button
+            v-if="store.onWifi && store.isLoggedIn"
             id="balancePill"
             type="button"
             class="tap-scale glass-orange cta-shimmer signal-ring rounded-full px-3 py-1.5 flex items-center gap-1.5"
@@ -139,6 +140,7 @@
             <i class="fa-solid fa-wifi text-xs text-white relative z-10"></i>
             <span id="balanceText" class="relative z-10 text-[12px] font-bold tracking-tight text-white">{{ balancePillLabel }}</span>
           </button>
+          <span v-else class="w-9 shrink-0"></span>
 
           <h1 class="text-[17px] font-extrabold tracking-tight text-white text-shadow-md truncate">Hot Bando Wifi</h1>
 
@@ -181,9 +183,9 @@
           </div>
         </div>
 
-        <!-- Cooldown Screen: 500MB limit reached or wave complete -> wait 20 minutes (earned Free Data stays usable!) -->
+        <!-- Cooldown Screen: only in WiFi ad-rewards mode when 500MB wave limit is reached -->
         <div
-          v-if="recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
+          v-if="adRewardsEnabled && recommendationWindow.cooldownActive && cooldownSecondsLeft > 0"
           data-testid="ad-cooldown-card"
           class="h-full flex items-center justify-center p-5 bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04] overflow-y-auto"
         >
@@ -244,7 +246,7 @@
               </p>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 pt-1">
+            <div v-if="store.onWifi" class="grid grid-cols-2 gap-2 pt-1">
               <button type="button" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold tap-scale" @click="switchTab('packages')">
                 {{ t('Nunua Kifurushi', 'Buy Package') }}
               </button>
@@ -267,9 +269,11 @@
             <i class="fa-solid fa-bullhorn text-3xl text-orange-300"></i>
             <h3 class="text-base font-extrabold text-white">{{ t('Hakuna Matangazo kwa Sasa', 'No Ads Available Right Now') }}</h3>
             <p class="text-xs text-white/75 leading-relaxed">
-              {{ t('Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.', 'No matching sponsor ads right now. You can buy a package or visit the Market.') }}
+              {{ store.onWifi
+                ? t('Wadhamini bado hawajaweka tangazo jipya linaloendana na utafutaji wako. Unaweza kununua kifurushi au kutembelea Soko.', 'No matching sponsor ads right now. You can buy a package or visit the Market.')
+                : t('Hakuna machapisho mapya kwa sasa. Jaribu kuvuta tena baada ya muda mfupi.', 'No matching posts right now. Try refreshing shortly.') }}
             </p>
-            <div class="flex gap-2 justify-center">
+            <div v-if="store.onWifi" class="flex gap-2 justify-center">
               <button type="button" class="tap-scale glass-orange px-4 py-2.5 rounded-xl text-xs font-bold" @click="openAdsGallery">
                 see available ads
               </button>
@@ -322,8 +326,9 @@
                 </div>
               </div>
 
-              <!-- Clear Video Time Tracker Ratio Pill + Live Progress Bar -->
+              <!-- Clear Video Time Tracker Ratio Pill + Live Progress Bar (only in WiFi ad-rewards mode) -->
               <div
+                v-if="adRewardsEnabled"
                 data-testid="feed-watch-ratio"
                 class="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums backdrop-blur-md border transition-colors duration-200"
                 :class="isFeedAdWatched(ad)
@@ -333,7 +338,7 @@
                 <i class="fa-solid text-[10px]" :class="isFeedAdWatched(ad) ? 'fa-circle-check text-emerald-100' : 'fa-clock text-orange-300'"></i>
                 <span>{{ feedWatchedClamped(ad) }}s / {{ feedRequiredSeconds(ad) }}s · {{ feedWatchRatioPct(ad) }}%</span>
               </div>
-              <div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-20 overflow-hidden">
+              <div v-if="adRewardsEnabled" class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15 z-20 overflow-hidden">
                 <div
                   data-testid="feed-watch-progress-bar"
                   class="h-full transition-all duration-200 ease-out"
@@ -356,7 +361,7 @@
                   </div>
                   <span class="text-[11px] font-bold text-orange-200">@{{ ad.sponsor_name }}</span>
                 </div>
-                <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white/15 text-white">
+                <span v-if="adRewardsEnabled" class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white/15 text-white">
                   +{{ ad.reward_mb }} MB
                 </span>
               </div>
@@ -375,8 +380,8 @@
                 </button>
               </p>
 
-              <!-- Green Buttons APPEAR & SHAKE ONLY AFTER the ad finishes; Orange Golden Action stays available for Offer actions -->
-              <div class="flex flex-wrap items-center gap-2 pt-1">
+              <!-- Reward CTAs appear ONLY on HotBando WiFi when balance/lifetime ran out (otherwise normal social media view) -->
+              <div v-if="adRewardsEnabled" class="flex flex-wrap items-center gap-2 pt-1">
                 <div
                   v-if="!isFeedAdWatched(ad)"
                   class="inline-flex items-center gap-1.5 bg-black/55 border border-white/15 text-white/90 text-[11px] font-semibold px-3 py-1.5 rounded-full tabular-nums"
@@ -458,6 +463,17 @@
                   </span>
                 </button>
               </div>
+              <div v-else-if="ad.cta_target" class="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="normal-social-cta-btn"
+                  class="tap-scale bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs px-4 py-2 rounded-full flex items-center gap-2"
+                  @click="openExternalTarget(ad.cta_type, ad.cta_target)"
+                >
+                  <i :class="ctaIconClass(ad.cta_type)"></i>
+                  <span>{{ ad.cta_label || t('Tembelea', 'Visit') }}</span>
+                </button>
+              </div>
             </div>
 
             <!-- Right-Side Real DB Likes, Comments & Share Stack (pushed higher so it never crowds bottom content) -->
@@ -487,8 +503,8 @@
         </div>
       </div>
 
-      <!-- =================== TAB 2: PACKAGES & ORANGE TUMIA VOCHA =================== -->
-      <div id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
+      <!-- =================== TAB 2: PACKAGES & ORANGE TUMIA VOCHA (Available ONLY on HotBando WiFi) =================== -->
+      <div v-if="store.onWifi" id="tab-packages" class="tab-page page-bg" :class="{ active: activeTab === 'packages' }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
@@ -594,8 +610,8 @@
         </div>
       </div>
 
-      <!-- =================== TAB 3: SOKO (100% REAL DB COMMODITIES & ORDERS) =================== -->
-      <div id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko' }">
+      <!-- =================== TAB 3: SOKO (Available ONLY on HotBando WiFi) =================== -->
+      <div v-if="store.onWifi" id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko' }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
@@ -680,8 +696,8 @@
         </div>
       </div>
 
-      <!-- =================== TAB 4: SETTING (NO ROUTER/MAC INFO SHOWN; SEE AVAILABLE ADS RESTORED) =================== -->
-      <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting' }">
+      <!-- =================== TAB 4: SETTING (NO ROUTER/MAC INFO SHOWN; LIFETIME & CONNECT ONLY ON WIFI) =================== -->
+      <div id="tab-setting" class="tab-page page-bg" :class="{ active: activeTab === 'setting', 'hb-desktop-left-always': !store.onWifi }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-5 pt-8 pb-3 flex items-center justify-between">
             <div>
@@ -740,22 +756,54 @@
               </button>
             </div>
 
-            <!-- WiFi connect switch is only relevant on HotBando WiFi -->
-            <div v-if="store.onWifi" class="glass-card rounded-3xl p-4 space-y-3">
+            <!-- WiFi connect switch & Auth gate (available ONLY on HotBando WiFi) -->
+            <div v-if="store.onWifi" data-testid="wifi-connect-card" class="glass-card rounded-3xl p-4 space-y-3">
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <p class="text-sm font-bold">Hot Bando Wifi</p>
                   <p id="connStatusText" class="text-xs font-medium" :class="connected ? 'text-emerald-300' : 'text-amber-300'">
-                    {{ connected ? t('● Imeunganishwa mtandaoni', '● Connected online') : (connectionStatusKnown ? t('○ Haijaunganishwa • Gusa kuunganisha', '○ Disconnected • Tap to connect') : t('◌ Inakagua muunganisho...', '◌ Checking connection...')) }}
+                    {{ !store.isLoggedIn
+                      ? t('○ Ingia au jisajili kwanza kuunganisha WiFi', '○ Sign in or register first to connect WiFi')
+                      : (connected
+                        ? t('● Imeunganishwa mtandaoni', '● Connected online')
+                        : (connectionStatusKnown ? t('○ Haijaunganishwa • Gusa kuunganisha', '○ Disconnected • Tap to connect') : t('◌ Inakagua muunganisho...', '◌ Checking connection...'))) }}
                   </p>
                 </div>
                 <div
                   id="connSwitch"
+                  data-testid="wifi-connect-switch"
                   class="switch-track shrink-0"
-                  :class="{ on: connected, 'opacity-60 pointer-events-none': connBusy }"
+                  :class="{ on: connected && store.isLoggedIn, 'opacity-60 pointer-events-none': connBusy }"
                   @click="toggleConnection"
                 >
                   <div class="switch-thumb"></div>
+                </div>
+              </div>
+
+              <!-- Unauthenticated user connected to WiFi clicking Connect: must Log In or Register first -->
+              <div
+                v-if="!store.isLoggedIn"
+                data-testid="wifi-auth-required-box"
+                class="rounded-2xl bg-[#FF7A30]/12 border border-[#FF7A30]/35 p-3 space-y-2.5"
+              >
+                <p class="text-[11px] text-white/85 leading-relaxed">
+                  {{ t('Ili kuunganishwa na intaneti au kupata zawadi za MB, lazima uingie (kama tayari una akaunti) au ujisajili kwanza.', 'To connect to internet or earn MB rewards, sign in (if already registered) or create an account first.') }}
+                </p>
+                <div class="grid grid-cols-2 gap-2">
+                  <router-link
+                    to="/hotspot/login"
+                    data-testid="wifi-connect-login-btn"
+                    class="py-2 rounded-xl glass-orange text-white text-xs font-extrabold text-center tap-scale"
+                  >
+                    {{ t('Ingia', 'Sign In') }}
+                  </router-link>
+                  <router-link
+                    to="/hotspot/signup"
+                    data-testid="wifi-connect-signup-btn"
+                    class="py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-extrabold text-center tap-scale"
+                  >
+                    {{ t('Jisajili Kwanza', 'Register First') }}
+                  </router-link>
                 </div>
               </div>
 
@@ -763,13 +811,23 @@
                 {{ connMsg }}
               </div>
             </div>
-            <div v-else class="glass-card rounded-3xl p-4 flex items-center gap-3 text-xs text-white/80">
-              <i class="fa-solid fa-wifi text-[#FF7A30]"></i>
-              <span>{{ t('Unganisha HotBando WiFi kuona muunganisho, kununua kifurushi na kutumia intaneti.', 'Connect to HotBando WiFi to manage connection, buy packages, and use internet.') }}</span>
+            <div v-else data-testid="offwifi-mode-card" class="glass-card rounded-3xl p-4 space-y-2.5">
+              <div class="flex items-start gap-3 text-xs text-white/85">
+                <i class="fa-solid fa-wifi text-[#FF7A30] mt-0.5 text-sm"></i>
+                <span>{{ t('Uko nje ya HotBando WiFi — tazama matangazo kama kawaida. Unganisha na HotBando WiFi kufungua vifurushi, muda wa intaneti, na zawadi za MB.', 'You are outside HotBando WiFi — browse the social feed freely. Connect to HotBando WiFi to unlock packages, lifetime balance, and MB rewards.') }}</span>
+              </div>
+              <button
+                type="button"
+                class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold text-white flex items-center justify-center gap-2 tap-scale"
+                @click="store.retrySession()"
+              >
+                <i class="fa-solid fa-arrows-rotate text-[11px] text-[#FF7A30]"></i>
+                <span>{{ t('Kagua Muunganisho wa WiFi', 'Check WiFi Connection') }}</span>
+              </button>
             </div>
 
-            <!-- Balance Card with live countdown, consistent lifetime & RADIUS freshness -->
-            <div class="balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
+            <!-- Balance Card with live countdown (shown ONLY when on HotBando WiFi AND authenticated) -->
+            <div v-if="store.onWifi && store.isLoggedIn" data-testid="settings-lifetime-card" class="balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
               <div class="flex items-center justify-between">
                 <p class="text-white/85 text-xs font-medium">{{ t('Uhai wa Intaneti', 'Internet Lifetime') }}</p>
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20">
@@ -826,8 +884,8 @@
                 <ThemeToggle />
               </div>
 
-              <!-- Restored Available Ads row matching UI_UX-DESIGN/next_highbrid/index.html -->
-              <div class="flex items-center justify-between pt-3 border-t border-white/10">
+              <!-- Restored Available Ads row (only when on HotBando WiFi and authenticated, when earning rewards) -->
+              <div v-if="store.onWifi && store.isLoggedIn && adRewardsEnabled" class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
                   <p class="text-sm font-bold">{{ t('Matangazo Yanayopatikana', 'Available Ads') }}</p>
                   <p class="text-xs text-white/60">{{ t('Tazama matangazo upate MB bure', 'Watch ads to earn free MB') }}</p>
@@ -874,8 +932,12 @@
       </div>
 
       <!-- =================== FLOATING BOTTOM NAV =================== -->
-      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40">
-        <nav id="bottomNav" class="glass-orange-soft rounded-full px-1.5 py-1.5 grid grid-cols-4 items-stretch relative gap-1">
+      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40" :class="{ 'hb-offwifi-desktop-hide': !store.onWifi }">
+        <nav
+          id="bottomNav"
+          class="glass-orange-soft rounded-full px-1.5 py-1.5 grid items-stretch relative gap-1"
+          :class="navTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-4'"
+        >
           <div id="navIndicator" :style="navIndicatorStyle"></div>
           <button
             v-for="tab in navTabs"
@@ -1558,12 +1620,27 @@ let lastSokoFetchAt = 0
 let lastNotifFetchAt = 0
 let heartSeq = 0
 
-const navTabs = computed(() => [
-  { key: 'home', label: t('Nyumbani', 'Home'), icon: 'fa-solid fa-house' },
-  { key: 'packages', label: t('Vifurushi', 'Packages'), icon: 'fa-solid fa-gift' },
-  { key: 'soko', label: t('Soko', 'Market'), icon: 'fa-solid fa-bag-shopping' },
-  { key: 'setting', label: t('Akaunti', 'Setting'), icon: 'fa-solid fa-gear' }
-])
+const adRewardsEnabled = computed(() =>
+  !!store.onWifi &&
+  !!store.isLoggedIn &&
+  !(paidActive.value && remainingSeconds.value > 0) &&
+  !(connected.value && hasActiveBalance.value)
+)
+
+const navTabs = computed(() => {
+  if (!store.onWifi) {
+    return [
+      { key: 'home', label: t('Nyumbani', 'Home'), icon: 'fa-solid fa-house' },
+      { key: 'setting', label: t('Akaunti', 'Setting'), icon: 'fa-solid fa-gear' }
+    ]
+  }
+  return [
+    { key: 'home', label: t('Nyumbani', 'Home'), icon: 'fa-solid fa-house' },
+    { key: 'packages', label: t('Vifurushi', 'Packages'), icon: 'fa-solid fa-gift' },
+    { key: 'soko', label: t('Soko', 'Market'), icon: 'fa-solid fa-bag-shopping' },
+    { key: 'setting', label: t('Akaunti', 'Setting'), icon: 'fa-solid fa-gear' }
+  ]
+})
 
 const unreadCount = computed(() => notifications.value.filter(n => !n.is_read).length)
 const anySheetOpen = computed(() => ['comments', 'buy', 'cart', 'notifications'].includes(activeSheet.value))
@@ -1614,16 +1691,19 @@ const userInitials = computed(() => {
 const navIndicatorStyle = computed(() => {
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
   if (isDesktop) {
-    const desktopTabs = ['packages', 'soko', 'setting']
-    const idx = Math.max(0, desktopTabs.indexOf(activeTab.value === 'home' ? 'packages' : activeTab.value))
+    const desktopTabs = store.onWifi ? ['packages', 'soko', 'setting'] : ['setting']
+    const idx = Math.max(0, desktopTabs.indexOf(activeTab.value === 'home' ? desktopTabs[0] : activeTab.value))
+    const pct = (100 / desktopTabs.length).toFixed(4)
     return {
-      width: 'calc(33.333% - 6px)',
+      width: `calc(${pct}% - 6px)`,
       transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
     }
   }
+  const count = Math.max(1, navTabs.value.length)
   const idx = Math.max(0, navTabs.value.findIndex(tab => tab.key === activeTab.value))
+  const pct = (100 / count).toFixed(4)
   return {
-    width: 'calc(25% - 6px)',
+    width: `calc(${pct}% - 6px)`,
     transform: `translateX(calc(${idx * 100}% + ${idx * 4}px))`
   }
 })
@@ -1864,22 +1944,23 @@ function onFeedScroll() {
 }
 
 function switchTab(tab) {
+  const target = !store.onWifi && (tab === 'packages' || tab === 'soko') ? 'setting' : tab
   const prevTab = activeTab.value
-  activeTab.value = tab
+  activeTab.value = target
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
-  if (prevTab === 'home' && tab !== 'home' && !isDesktop) {
+  if (prevTab === 'home' && target !== 'home' && !isDesktop) {
     pauseFeedVideos()
   }
   const now = Date.now()
-  if (tab === 'packages' && !packages.value.length) void loadPackages()
-  if (tab === 'soko' && (!sokoProducts.value.length || now - lastSokoFetchAt > 30000)) {
+  if (target === 'packages' && store.onWifi && !packages.value.length) void loadPackages()
+  if (target === 'soko' && store.onWifi && (!sokoProducts.value.length || now - lastSokoFetchAt > 30000)) {
     void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
   }
-  if (tab === 'home') {
+  if (target === 'home') {
     if (!feedAds.value.length) void loadSocialFeed()
     else if (now - lastFeedFetchAt > 15000) void loadSocialFeed({ silent: true })
   }
-  if (tab === 'setting' && now - lastDataFetchAt > 10000) void loadData({ background: true })
+  if (target === 'setting' && now - lastDataFetchAt > 10000) void loadData({ background: true })
 }
 
 function closeAllSheets() {
@@ -1995,7 +2076,7 @@ async function loadSocialFeed({ silent = false } = {}) {
   if (!silent && !feedAds.value.length) feedLoading.value = true
   try {
     let res = null
-    if (store.onWifi && store.isLoggedIn) {
+    if (adRewardsEnabled.value) {
       try {
         res = await hotspotGet('/social-feed', { timeout: 6000 })
       } catch {
@@ -2015,7 +2096,9 @@ async function loadSocialFeed({ silent = false } = {}) {
       try { localStorage.setItem('hb_app_cache_feed', JSON.stringify(nextAds.slice(0, 60))) } catch (_) {}
     }
     lastFeedFetchAt = Date.now()
-    recommendationWindow.value = res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
+    recommendationWindow.value = adRewardsEnabled.value
+      ? (res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 })
+      : { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 }
     cooldownSecondsLeft.value = Number(recommendationWindow.value.cooldownSeconds || 0)
   } catch {
     if (!feedAds.value.length) feedAds.value = readCachedFeed()
@@ -2025,6 +2108,7 @@ async function loadSocialFeed({ silent = false } = {}) {
 }
 
 async function startFeedAdWatch(ad) {
+  if (!adRewardsEnabled.value) return
   if (feedWatchStarted.value[ad.id]) return
   feedWatchStarted.value = { ...feedWatchStarted.value, [ad.id]: true }
   feedWatchStartedAt.value = { ...feedWatchStartedAt.value, [ad.id]: Date.now() }
@@ -2125,6 +2209,13 @@ function onFeedVideoEnded(ad) {
 }
 
 async function claimFeedWatchReward(ad, { reloadInBackground = true } = {}) {
+  if (!store.onWifi) return false
+  if (!store.isLoggedIn) {
+    showToast(t('Ingia au jisajili kwanza kupata zawadi za MB.', 'Sign in or register first to earn MB rewards.'))
+    switchTab('setting')
+    return false
+  }
+  if (!adRewardsEnabled.value) return false
   if (!feedWatchStarted.value[ad.id]) {
     await startFeedAdWatch(ad)
     return false
@@ -2133,14 +2224,6 @@ async function claimFeedWatchReward(ad, { reloadInBackground = true } = {}) {
   if (feedClaimBusyId.value === ad.id) return false
   feedClaimBusyId.value = ad.id
   try {
-    if (!store.onWifi) {
-      const r = await apiPost(`/app/feed/${ad.id}/click`, { device_token: ensureDeviceToken() })
-      feedClaimedIds.value = { ...feedClaimedIds.value, [ad.id]: true }
-      fireConfetti()
-      await loadPendingRewards()
-      showToast(r?.message || t(`+${r?.credited_mb || ad.reward_mb || 0} MB zimehifadhiwa! Zitabadilika ukiunganisha WiFi.`, `+${r?.credited_mb || ad.reward_mb || 0} MB saved! Converts on HotBando WiFi.`))
-      return true
-    }
     const r = await hotspotPost('/complete-ad', {
       ad_id: ad.id,
       watched_duration: Math.ceil(feedWatchSeconds.value[ad.id] || 0)
@@ -2198,25 +2281,13 @@ function openExternalTarget(ctaType, ctaTarget) {
 }
 
 async function handleAdCta(ad) {
+  if (!adRewardsEnabled.value) {
+    openExternalTarget(ad.cta_type, ad.cta_target)
+    return
+  }
   if (ctaBusyId.value === ad.id) return
   ctaBusyId.value = ad.id
   try {
-    if (!store.onWifi) {
-      openExternalTarget(ad.cta_type, ad.cta_target)
-      try {
-        const res = await apiPost(`/app/feed/${ad.id}/click`, { device_token: ensureDeviceToken() })
-        if (res?.success) {
-          feedClaimedIds.value = { ...feedClaimedIds.value, [ad.id]: true }
-          fireConfetti()
-          await loadPendingRewards()
-          showToast(res.message || 'Zawadi imehifadhiwa!')
-        }
-      } catch (e) {
-        const msg = e.response?.data?.message
-        if (msg) showToast(msg)
-      }
-      return
-    }
     const res = await hotspotPost(`/social-feed/${ad.id}/cta`, {}, { timeout: 8000 })
     if (res?.success) {
       ctaBusyId.value = null
@@ -2585,6 +2656,11 @@ async function loadPackages() {
 }
 
 function openBuyModal(pkg) {
+  if (!store.isLoggedIn) {
+    showToast(t('Ingia au jisajili kwanza kununua kifurushi.', 'Sign in or register first to buy a package.'))
+    switchTab('setting')
+    return
+  }
   buyTarget.value = pkg
   buyPhone.value = user.value?.phone_number || ''
   buyQuote.value = null
@@ -2665,6 +2741,12 @@ function closeCheckout() {
 }
 
 async function redeemVoucher() {
+  if (!store.isLoggedIn) {
+    voucherErr.value = true
+    voucherMsg.value = t('Tafadhali ingia au jisajili kwanza ili kuwasha vocha.', 'Please sign in or register first to redeem a voucher.')
+    showToast(voucherMsg.value)
+    return
+  }
   const cleanCode = String(voucherCode.value || '').trim().toUpperCase()
   if (!cleanCode || voucherBusy.value) return
   voucherBusy.value = true
@@ -2935,8 +3017,9 @@ async function loadData({ background = false, retriesRemaining = 1 } = {}) {
 }
 
 function handleVisibilityChange() {
-  if (document.visibilityState === 'visible' && hasLoaded.value) {
-    loadData({ background: true })
+  if (document.visibilityState === 'visible') {
+    if (!store.onWifi) void store.retrySession()
+    if (hasLoaded.value) loadData({ background: true })
   }
 }
 
@@ -2966,16 +3049,20 @@ async function redeemNormalRewards() {
 }
 
 watch(
-  () => [store.initialized, store.onWifi, store.user?.id],
+  () => [store.initialized, store.onWifi, store.user?.id, adRewardsEnabled.value],
   ([initDone]) => {
     if (!initDone) return
     user.value = store.user || null
-    if (store.isLoggedIn) {
+    if (!store.onWifi && (activeTab.value === 'packages' || activeTab.value === 'soko')) {
+      activeTab.value = 'home'
+    }
+    if (store.isLoggedIn && store.onWifi) {
       void loadData({ background: true })
       void loadPendingRewards()
+      if (!packages.value.length) void loadPackages()
     }
-    if (store.onWifi) {
-      void loadSocialFeed({ silent: true })
+    void loadSocialFeed({ silent: true })
+    if (store.onWifi && store.isLoggedIn) {
       void refreshConnectionStatus({ background: true })
     }
   }
@@ -2988,13 +3075,17 @@ onMounted(async () => {
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  // Fetch social ad feed, packages, and account state in parallel without blocking initial render.
+  // Fetch social feed and account state cleanly; Packages & Soko only load when on HotBando WiFi.
   void loadSocialFeed()
-  void loadPackages()
-  void loadPendingRewards()
+  if (store.onWifi) void loadPackages()
+  if (store.onWifi && store.isLoggedIn) void loadPendingRewards()
   await loadData()
   deferredInitTimer = setTimeout(() => {
-    void Promise.allSettled([loadPackages(), loadSokoProducts(), loadSokoOrders()])
+    if (store.onWifi) {
+      const tasks = [loadPackages()]
+      if (store.isLoggedIn) tasks.push(loadSokoProducts(), loadSokoOrders())
+      void Promise.allSettled(tasks)
+    }
   }, 250)
 
   countdownTimer = setInterval(() => {
@@ -3046,6 +3137,17 @@ onUnmounted(() => {
 
 async function toggleConnection() {
   if (connBusy.value) return
+  if (!store.onWifi) {
+    connError.value = true
+    connMsg.value = t('Unganisha kwanza kwenye HotBando WiFi.', 'Connect to HotBando WiFi first.')
+    return
+  }
+  if (!store.isLoggedIn) {
+    connError.value = true
+    connMsg.value = t('Ingia (kama tayari una akaunti) au jisajili kwanza ili uunganishwe na kupata zawadi.', 'Sign in (if already registered) or create an account first to connect and unlock rewards.')
+    showToast(connMsg.value)
+    return
+  }
   connBusy.value = true
   connMsg.value = ''
   try {
@@ -3198,12 +3300,13 @@ async function logout() {
     pointer-events: auto;
     z-index: 2;
   }
-  #tab-packages.active, #tab-soko.active, #tab-setting.active {
+  #tab-packages.active, #tab-soko.active, #tab-setting.active, #tab-setting.hb-desktop-left-always {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
     z-index: 4;
   }
+  .hb-offwifi-desktop-hide { display: none !important; }
   .mobile-nav-wrap {
     left: 12px !important;
     right: auto !important;
