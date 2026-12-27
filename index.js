@@ -93,8 +93,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Input sanitization
 app.use(sanitizeBody);
 
-// Static files
-app.use(express.static(path.join(__dirname, 'public')));
+// Static files (uploads/icons/manifest/sw/vendor). Never serve index.html from
+// public/ — the SPA shell is served explicitly from frontend/dist.
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // Session configuration: reuse the shared MySQL pool and avoid running
 // constructor-time DDL before startup retry establishes DB readiness.

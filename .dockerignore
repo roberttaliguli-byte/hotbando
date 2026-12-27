@@ -10,3 +10,5 @@ Dockerfile
 tmp/
 public/uploads/
 public/ads/
+public/index.html
+public/assets/

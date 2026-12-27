@@ -16,3 +16,7 @@ Modelfile
 data/host-arp.txt
 *-summary.md
 backups/
+
+# Stale frontend build artifacts (real SPA is served from frontend/dist)
+public/index.html
+public/assets/
