@@ -453,7 +453,8 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         expect(dashSrc).toContain('transform: scaleY(0.32);');
         expect(dashSrc).not.toContain('filter: blur(56px);');
         expect(dashSrc).not.toContain('animation: ctaPulse');
-        expect(dashSrc).toContain('FEED_WARM_BACKGROUNDS');
+        // master_04 uses FEED_WARM_BACKGROUNDS; master_05's light/dark theme uses CSS tokens.
+        expect(dashSrc).toMatch(/FEED_WARM_BACKGROUNDS|--hb-app-shell/);
         expect(dashSrc).toContain('background: transparent;');
 
         // Feed scrolling pauses offscreen videos and defers non-adjacent preloading
@@ -463,6 +464,9 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
 
         // Parallel dashboard API queries and non-waterfall mount
         expect(hotspotApiSrc).toContain('balanceFreshness\n        ] = await Promise.all([');
-        expect(dashSrc).toContain('void loadSocialFeed()\n  await loadData()');
+        // master_05 also warms pending rewards in the same parallel startup batch.
+        expect(dashSrc).toContain('void loadSocialFeed()');
+        expect(dashSrc).toContain('await loadData()');
+        expect(dashSrc.indexOf('void loadSocialFeed()')).toBeLessThan(dashSrc.indexOf('await loadData()'));
     });
 });

@@ -140,8 +140,13 @@ describe('Installable normal app wiring', () => {
     test('landing page promotes app install and /app route is not gated to WiFi', () => {
         const home = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/website/Home.vue'), 'utf8');
         expect(home).toContain('AppInstallCard');
-        expect(home).toContain('installFromLanding');
+        expect(home).toContain('triggerAppInstall');
+        expect(home).toContain('Install HotBando App');
         expect(home).toContain('Normal Mode');
+
+        const layout = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/website/components/SiteLayout.vue'), 'utf8');
+        expect(layout).toContain('triggerAppInstall');
+        expect(layout).toContain('Install HotBando App');
 
         const routerSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
         expect(routerSrc).toContain("path: '/app'");

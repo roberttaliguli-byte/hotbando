@@ -29,27 +29,33 @@
               HotBando delivers high-speed internet for students, families, and businesses.
               Buy affordable plans or earn free data by watching ads.
             </p>
-            <div class="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap gap-4 justify-center lg:justify-start">
+              <button
+                type="button"
+                id="hero-install-app"
+                @click="triggerAppInstall()"
+                class="relative bg-gradient-to-r from-[#FF7A30] via-[#ff8c42] to-[#f59e0b] text-[#1a0a02] px-8 py-4 rounded-full text-lg font-extrabold transition-all duration-200 shadow-2xl shadow-[#FF7A30]/40 ring-4 ring-[#FF7A30]/25 hover:ring-[#FF7A30]/45 hover:scale-[1.03] inline-flex items-center justify-center gap-3"
+              >
+                <i class="fas fa-download text-xl"></i> Install HotBando App
+                <span class="absolute -top-3 -right-2 bg-white text-[#C9521B] text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow-md tracking-wide">TUMIA POPOTE</span>
+              </button>
               <router-link
                 to="/hotspot"
-                class="bg-[#FF7A30] hover:bg-[#ea6a24] text-white px-8 py-3.5 rounded-full text-lg font-semibold transition-all shadow-lg shadow-[#FF7A30]/25 inline-flex items-center justify-center gap-2"
+                class="border-2 border-white/25 text-white hover:border-[#FF7A30] hover:text-[#FF7A30] px-8 py-3.5 rounded-full text-lg font-semibold transition-all inline-flex items-center justify-center gap-2"
               >
                 <i class="fas fa-bolt"></i> Get Started
               </router-link>
               <router-link
                 to="/pricing"
-                class="border-2 border-[#FF7A30] text-[#FF7A30] hover:bg-[#FF7A30]/10 px-8 py-3.5 rounded-full text-lg font-semibold transition-all inline-flex items-center justify-center gap-2"
+                class="border-2 border-[#FF7A30]/60 text-[#FF7A30] hover:bg-[#FF7A30]/10 px-8 py-3.5 rounded-full text-lg font-semibold transition-all inline-flex items-center justify-center gap-2"
               >
                 Our Plans <i class="fas fa-arrow-right"></i>
               </router-link>
-              <button
-                type="button"
-                @click="installFromLanding"
-                class="border-2 border-white/20 text-white hover:border-[#FF7A30] hover:text-[#FF7A30] px-8 py-3.5 rounded-full text-lg font-semibold transition-all inline-flex items-center justify-center gap-2"
-              >
-                <i class="fas fa-download"></i> Install App
-              </button>
             </div>
+            <p class="mt-4 text-xs text-white/55 flex items-center justify-center lg:justify-start gap-2">
+              <i class="fas fa-mobile-screen-button text-[#FF7A30]"></i>
+              Ofa, vifurushi na zawadi za MB kila siku — hata hauko kwenye WiFi ya HotBando.
+            </p>
           </div>
 
           <div class="lg:w-1/2 relative flex justify-center w-full">
@@ -360,19 +366,7 @@
 import { ref, onMounted } from 'vue'
 import SiteLayout from './components/SiteLayout.vue'
 import AppInstallCard from '../../components/AppInstallCard.vue'
-
-function installFromLanding() {
-  const prompt = window.deferredPrompt
-  if (prompt && typeof prompt.prompt === 'function') {
-    prompt.prompt().then((choice) => {
-      if (choice?.outcome === 'accepted') {
-        window.deferredPrompt = null
-      }
-    }).catch(() => {})
-    return
-  }
-  window.location.href = '/app'
-}
+import { triggerAppInstall } from '../../utils/appInstall'
 
 const stats = ref([
   { value: '10K+', label: 'Active Users' },

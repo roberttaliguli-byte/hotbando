@@ -16,9 +16,17 @@
               :to="link.to"
               :class="['nav-link font-medium transition-colors', isActive(link.to) ? 'text-[#FF7A30]' : 'text-white/60 hover:text-white']"
             >{{ link.label }}</router-link>
+            <button
+              type="button"
+              id="nav-install-app"
+              @click="triggerAppInstall()"
+              class="inline-flex items-center gap-2 bg-[#FF7A30] hover:bg-[#ff8c42] text-[#1a0a02] px-5 py-2.5 rounded-full font-extrabold transition-all shadow-lg shadow-[#FF7A30]/35 ring-2 ring-[#FF7A30]/30"
+            >
+              <i class="fas fa-download"></i> Install App
+            </button>
             <router-link
               to="/login"
-              class="bg-[#FF7A30] hover:bg-[#ea6a24] text-white px-6 py-2.5 rounded-full font-semibold transition-all shadow-lg shadow-[#FF7A30]/20"
+              class="border border-[#FF7A30]/50 text-[#FF7A30] hover:bg-[#FF7A30]/10 px-6 py-2.5 rounded-full font-semibold transition-all"
             >Sign In</router-link>
           </div>
 
@@ -38,10 +46,17 @@
             @click="mobileOpen = false"
             :class="['block px-4 py-2.5 rounded-lg font-medium', isActive(link.to) ? 'text-[#FF7A30] bg-[#FF7A30]/10' : 'text-white/60 hover:text-white hover:bg-white/5']"
           >{{ link.label }}</router-link>
+          <button
+            type="button"
+            @click="mobileOpen = false; triggerAppInstall()"
+            class="block w-full bg-gradient-to-r from-[#FF7A30] to-[#f59e0b] text-[#1a0a02] px-6 py-3 rounded-full font-extrabold text-center transition-all mt-2 shadow-lg shadow-[#FF7A30]/30"
+          >
+            <i class="fas fa-download mr-2"></i> Install HotBando App
+          </button>
           <router-link
             to="/login"
             @click="mobileOpen = false"
-            class="block w-full bg-[#FF7A30] hover:bg-[#ea6a24] text-white px-6 py-2.5 rounded-full font-semibold text-center transition-all mt-2"
+            class="block w-full border border-[#FF7A30]/50 text-[#FF7A30] px-6 py-2.5 rounded-full font-semibold text-center transition-all mt-2"
           >Sign In</router-link>
         </div>
       </div>
@@ -129,6 +144,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { triggerAppInstall } from '../../../utils/appInstall'
 
 const route = useRoute()
 const mobileOpen = ref(false)
