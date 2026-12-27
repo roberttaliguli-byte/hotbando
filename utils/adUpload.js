@@ -10,10 +10,21 @@ const ALLOWED_AD_MEDIA = {
   'video/quicktime': 'video',
   'video/x-m4v': 'video',
   'video/ogg': 'video',
+  'video/3gpp': 'video',
+  'video/3gpp2': 'video',
+  'video/x-matroska': 'video',
+  'video/x-msvideo': 'video',
+  'video/avi': 'video',
+  'video/mpeg': 'video',
   'image/jpeg': 'image',
+  'image/jpg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
   'image/gif': 'image',
+  'image/heic': 'image',
+  'image/heif': 'image',
+  'image/avif': 'image',
+  'image/bmp': 'image',
 };
 const ALLOWED_AD_EXTS = {
   '.mp4': 'video',
@@ -21,21 +32,36 @@ const ALLOWED_AD_EXTS = {
   '.webm': 'video',
   '.mov': 'video',
   '.ogv': 'video',
+  '.3gp': 'video',
+  '.3g2': 'video',
+  '.mkv': 'video',
+  '.avi': 'video',
+  '.mpeg': 'video',
+  '.mpg': 'video',
   '.jpg': 'image',
   '.jpeg': 'image',
   '.png': 'image',
   '.webp': 'image',
   '.gif': 'image',
+  '.heic': 'image',
+  '.heif': 'image',
+  '.avif': 'image',
+  '.bmp': 'image',
 };
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_AD_MEDIA_BYTES = 100 * 1024 * 1024;
 const SOKO_UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'uploads', 'soko');
 
 const ALLOWED_PRODUCT_IMAGES = {
   'image/jpeg': 'image',
+  'image/jpg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
   'image/gif': 'image',
+  'image/heic': 'image',
+  'image/heif': 'image',
+  'image/avif': 'image',
+  'image/bmp': 'image',
 };
 const ALLOWED_PRODUCT_EXTS = {
   '.jpg': 'image',
@@ -43,6 +69,10 @@ const ALLOWED_PRODUCT_EXTS = {
   '.png': 'image',
   '.webp': 'image',
   '.gif': 'image',
+  '.heic': 'image',
+  '.heif': 'image',
+  '.avif': 'image',
+  '.bmp': 'image',
 };
 
 function classifyAdMedia(file) {

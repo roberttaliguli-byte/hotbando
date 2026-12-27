@@ -743,7 +743,7 @@ exports.createAd = async (req, res) => {
             }
             if (mediaType === 'image' && file.size > MAX_IMAGE_BYTES) {
                 discardUpload();
-                return res.status(400).json({ success: false, message: 'Image is too large (max 10MB).' });
+                return res.status(400).json({ success: false, message: 'Image is too large (max 20MB).' });
             }
             const url = `/uploads/ads/${file.filename}`;
             if (mediaType === 'video') {
@@ -846,7 +846,7 @@ exports.updateAd = async (req, res) => {
             }
             if (mediaType === 'image' && file.size > MAX_IMAGE_BYTES) {
                 discardUpload();
-                return res.status(400).json({ success: false, message: 'Image too large (max 10MB).' });
+                return res.status(400).json({ success: false, message: 'Image too large (max 20MB).' });
             }
             removeAdMedia(videoUrl);
             removeAdMedia(imageUrl);

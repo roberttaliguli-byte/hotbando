@@ -1424,7 +1424,7 @@
               <img class="media-thumb" id="pImgThumb" alt="Preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect fill='%23efefef' width='48' height='48'/%3E%3Ctext x='24' y='29' font-size='18' text-anchor='middle' fill='%23888'%3E%2B%3C/text%3E%3C/svg%3E" />
               <div class="media-meta">
                 <strong id="pImgName">No image</strong>
-                <span>JPG, PNG or WebP · max 10MB</span>
+                <span>JPG, PNG or WebP · max 20MB</span>
               </div>
               <label class="btn btn-g btn-sm file-btn">Upload<input type="file" id="pImg" accept="image/*" /></label>
             </div>
@@ -1584,6 +1584,7 @@
         const xhr = new XMLHttpRequest();
         xhr.open(method, "/api" + url, true);
         xhr.withCredentials = true;
+        xhr.timeout = 300000;
         if (tok) xhr.setRequestHeader("X-CSRF-TOKEN", tok);
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable && onProgress) onProgress(Math.round((ev.loaded / ev.total) * 100));
@@ -1602,6 +1603,7 @@
           if (xhr.status >= 200 && xhr.status < 300) resolve(data);
           else reject(new Error(data.message || data.error || ("Upload failed (" + xhr.status + ")")));
         };
+        xhr.ontimeout = () => reject(new Error("Upload timed out — check your connection and try again"));
         xhr.onerror = () => reject(new Error("Network error during upload"));
         xhr.send(formData);
       });
@@ -2341,6 +2343,10 @@
 
       $("#adSaveDraft").disabled = true;
       $("#btnPublish").disabled = true;
+      const draftLabel = $("#adSaveDraft").textContent;
+      const pubLabel = $("#btnPublish").textContent;
+      if (intent === "unpaid") $("#btnPublish").textContent = adMediaFile ? "Uploading…" : "Saving…";
+      else $("#adSaveDraft").textContent = adMediaFile ? "Uploading…" : "Saving…";
       try {
         if (prodMode === "new") {
           const pRes = await apiRequest("/partner-workspace/products", {
@@ -2374,9 +2380,16 @@
         const existingId = $("#adId").value;
         const res = await xhrUpload(
           existingId ? `/partner-workspace/ads/${existingId}` : "/partner-workspace/ads",
-          existingId ? "PUT" : "POST",
+          "POST",
           fd,
-          (pct) => { $("#adVideoBar").style.width = pct + "%"; $("#adVideoPct").textContent = pct + "%"; }
+          (pct) => {
+            $("#adVideoBar").style.width = pct + "%";
+            $("#adVideoPct").textContent = pct + "%";
+            if (adMediaFile) {
+              if (intent === "unpaid") $("#btnPublish").textContent = `Uploading ${pct}%`;
+              else $("#adSaveDraft").textContent = `Uploading ${pct}%`;
+            }
+          }
         );
 
         $("#adVideoProgress").style.display = "none";
@@ -2391,6 +2404,8 @@
       } finally {
         $("#adSaveDraft").disabled = false;
         $("#btnPublish").disabled = false;
+        $("#adSaveDraft").textContent = draftLabel;
+        $("#btnPublish").textContent = pubLabel;
       }
     }
 
@@ -2623,15 +2638,15 @@
         toast("Media exceeds 100MB upload limit");
         return;
       }
-      if (f.type && f.type.startsWith("image/") && f.size > 10 * 1024 * 1024) {
+      if (f.type && f.type.startsWith("image/") && f.size > 20 * 1024 * 1024) {
         $("#adVideo").value = "";
-        toast("Image exceeds 10MB upload limit");
+        toast("Image exceeds 20MB upload limit");
         return;
       }
       if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
       adMediaFile = f;
       adMediaUrl = URL.createObjectURL(f);
-      adMediaIsImage = f.type.startsWith("image/") || /\\.(jpe?g|png|webp|gif)$/i.test(f.name);
+      adMediaIsImage = f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(f.name);
       adClearMedia = false;
       $("#adVideoName").textContent = f.name;
       $("#adVideoThumb").textContent = "✓";
@@ -2653,9 +2668,9 @@
     /* Product Modal Events */
     $("#pImg").onchange = (e) => {
       const f = e.target.files?.[0]; if (!f) return;
-      if (f.size > 10 * 1024 * 1024) {
+      if (f.size > 20 * 1024 * 1024) {
         $("#pImg").value = "";
-        toast("Product image exceeds 10MB limit");
+        toast("Product image exceeds 20MB limit");
         return;
       }
       if (pImgUrl && pImgUrl.startsWith("blob:")) URL.revokeObjectURL(pImgUrl);
@@ -2681,7 +2696,11 @@
       if (url && !isValidUrl(url)) { toast("Product link must start with http:// or https://"); return; }
 
       const submitBtn = document.querySelector('#modalProd button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
+      const origLabel = submitBtn ? submitBtn.textContent : "Save product";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = pImgFile ? "Uploading…" : "Saving…";
+      }
       try {
         const fd = new FormData();
         fd.append("name", $("#pName").value.trim());
@@ -2696,14 +2715,24 @@
         if (pImgFile) fd.append("image", pImgFile);
 
         const id = $("#pId").value;
-        await xhrUpload(id ? `/partner-workspace/products/${id}` : "/partner-workspace/products", id ? "PUT" : "POST", fd);
+        await xhrUpload(
+          id ? `/partner-workspace/products/${id}` : "/partner-workspace/products",
+          "POST",
+          fd,
+          (pct) => {
+            if (submitBtn && pImgFile) submitBtn.textContent = `Uploading ${pct}%`;
+          }
+        );
         $("#modalProd").classList.remove("open");
         await refreshWorkspaceState(true);
         toast("Product saved");
       } catch (err) {
         toast(err.message || "Failed to save product");
       } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origLabel;
+        }
       }
     };
     $$("[data-close-prod]").forEach((b) => b.onclick = () => $("#modalProd").classList.remove("open"));

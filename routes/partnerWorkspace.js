@@ -12,12 +12,14 @@ router.get('/state', partnerWorkspaceController.getState);
 router.get('/analytics', partnerWorkspaceController.getAnalytics);
 
 router.post('/ads', adUpload.single('media'), partnerWorkspaceController.createAd);
+router.post('/ads/:id', adUpload.single('media'), partnerWorkspaceController.updateAd);
 router.put('/ads/:id', adUpload.single('media'), partnerWorkspaceController.updateAd);
 router.delete('/ads/:id', partnerWorkspaceController.deleteAd);
 router.post('/ads/:id/pay', partnerWorkspaceController.payForAd);
 router.get('/payments/:orderReference/status', partnerWorkspaceController.checkPaymentStatus);
 
 router.post('/products', sokoImageUpload.single('image'), partnerWorkspaceController.createProduct);
+router.post('/products/:id', sokoImageUpload.single('image'), partnerWorkspaceController.updateProduct);
 router.put('/products/:id', sokoImageUpload.single('image'), partnerWorkspaceController.updateProduct);
 router.delete('/products/:id', partnerWorkspaceController.deleteProduct);
 
