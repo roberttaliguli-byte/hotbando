@@ -235,13 +235,13 @@
       100% { transform: scale(1.22); opacity: 0; }
     }
 
-    /* Warm light glass accent toggle */
+    /* Warm light glass accent toggle (synced with master_04) */
     .app-shell.light-glass .page-bg {
-      background: radial-gradient(circle at 25% 10%, #4d2616 0%, #2d160c 50%, #1c0d07 100%) !important;
+      background: radial-gradient(circle at 25% 10%, #5c2b16 0%, #36170b 52%, #220e06 100%) !important;
     }
     .app-shell.light-glass .glass-card {
-      background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(240, 138, 75, 0.14) 100%);
-      border-color: rgba(255, 255, 255, 0.34);
+      background: linear-gradient(145deg, rgba(255, 205, 165, 0.26) 0%, rgba(240, 138, 75, 0.16) 100%);
+      border-color: rgba(255, 220, 190, 0.38);
     }
 
     /* Haptic tap */
@@ -296,6 +296,7 @@
       -ms-overflow-style: none;
     }
     .feed-scroller::-webkit-scrollbar { display: none; }
+    .feed-scroller { background: #000; }
     .feed-item {
       position: relative;
       width: 100%;
@@ -303,7 +304,7 @@
       scroll-snap-align: start;
       scroll-snap-stop: always;
       overflow: hidden;
-      background: #1a0d07;
+      background: #000;
     }
 
     /* Ken Burns & Ambient Animated Visuals (zero-broken-image guarantee) */
@@ -543,7 +544,7 @@
       </div>
 
       <!-- =================== TAB 1: HOME (VIDEO FEED) =================== -->
-      <div id="tab-home" class="tab-page active">
+      <div id="tab-home" class="tab-page active" style="background:#000;">
         <!-- Top Floating Glass Bar -->
         <div class="absolute top-4 left-0 right-0 z-30 px-4 flex items-center justify-between">
           <!-- Left: Pulsing 50mb Pill -->
@@ -661,9 +662,15 @@
       <!-- =================== TAB 4: SETTING =================== -->
       <div id="tab-setting" class="tab-page page-bg">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#2b140b] via-[#1a0e09] to-[#120906]">
-          <div class="px-5 pt-12 pb-3">
-            <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90" data-i18n="set_sub">Account &amp; Network</p>
-            <h2 class="text-2xl font-extrabold tracking-tight text-white" data-i18n="set_title">Setting</h2>
+          <div class="px-5 pt-12 pb-3 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-orange-300/90" data-i18n="set_sub">Account &amp; Network</p>
+              <h2 class="text-2xl font-extrabold tracking-tight text-white" data-i18n="set_title">Setting</h2>
+            </div>
+            <button type="button" onclick="toggleNotificationsDrawer()" class="tap-scale relative glass-orb px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-bell text-orange-300"></i>
+              <span id="headerUnreadCount">2</span>
+            </button>
           </div>
 
           <div class="flex-1 overflow-y-auto no-scrollbar px-5 pb-28 space-y-4">
@@ -677,6 +684,9 @@
                   <span class="bg-white/20 px-2 py-0.5 rounded-full">🔥 7-Day Streak</span>
                 </div>
               </div>
+              <button type="button" onclick="showToast('Install App ready')" class="tap-scale shrink-0 px-3 py-2 rounded-2xl text-[11px] font-extrabold text-white border border-white/40 shadow-lg flex items-center gap-1.5" style="background: linear-gradient(135deg, #FF7A30 0%, #ea6a24 100%);">
+                <i class="fa-solid fa-download text-[10px]"></i><span>Install App</span>
+              </button>
             </div>
 
             <div class="glass-card rounded-3xl p-4 space-y-3.5">
@@ -689,37 +699,26 @@
                   <div class="switch-thumb"></div>
                 </div>
               </div>
-              <div class="pt-2 border-t border-white/10">
-                <div class="flex items-center justify-between text-xs mb-1.5">
-                  <span class="text-white/70">Live Speed Meter</span>
-                  <span id="speedValue" class="font-extrabold text-orange-300">84.2 Mbps</span>
-                </div>
-                <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
-                  <div id="speedBar" class="h-full rounded-full bg-gradient-to-r from-[#F08A4B] via-[#E06B2E] to-emerald-400 transition-all duration-500" style="width: 78%;"></div>
-                </div>
-              </div>
             </div>
 
             <div class="glass-card rounded-3xl p-4 space-y-4">
               <div class="flex items-center justify-between">
                 <div>
                   <p class="text-sm font-bold">Notifications</p>
-                  <p class="text-xs text-white/60">Data alerts &amp; free MB drops</p>
+                  <p class="text-xs text-white/60">2 recent messages</p>
                 </div>
-                <div id="notifSwitch" onclick="toggleSwitch('notifSwitch', 'Notifications updated')" class="switch-track on">
-                  <div class="switch-thumb"></div>
-                </div>
+                <button type="button" onclick="toggleNotificationsDrawer()" class="tap-scale px-3 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-bold">Open (2)</button>
               </div>
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
                   <p class="text-sm font-bold">Language</p>
-                  <p class="text-xs text-white/60">English / Kiswahili</p>
+                  <p class="text-xs text-white/60">Kiswahili / English</p>
                 </div>
                 <button id="langBtn" onclick="toggleLanguage()" class="tap-scale px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-xs font-bold">English</button>
               </div>
               <div class="flex items-center justify-between pt-3 border-t border-white/10">
                 <div>
-                  <p class="text-sm font-bold">Glass Accent</p>
+                  <p class="text-sm font-bold">Appearance</p>
                   <p class="text-xs text-white/60">Dark / Warm Light Glass</p>
                 </div>
                 <div id="glassSwitch" onclick="toggleGlassAccent()" class="switch-track">
@@ -731,19 +730,31 @@
                   <p class="text-sm font-bold">Available Ads</p>
                   <p class="text-xs text-white/60">Tazama matangazo upate MB bure</p>
                 </div>
-                <button onclick="openAdsGallery()" class="tap-scale text-xs font-bold text-orange-300 px-1">see available ads</button>
+                <button onclick="openAdsGallery()" class="tap-scale text-xs font-bold text-orange-300 px-1 underline">see available ads</button>
+              </div>
+              <div class="pt-3 border-t border-white/10">
+                <button type="button" onclick="showToast('Logout demo')" class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-power-off"></i><span>Logout</span>
+                </button>
               </div>
             </div>
 
-            <!-- Balance card from index_01 (dashboard) -->
+            <!-- Balance card synced with master_04 -->
             <div class="mx-0 balance-card rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#FF7A30 0%,#ea6a24 60%,#c25a1e 100%);box-shadow:0 10px 28px rgba(255,122,48,.28);">
-              <div class="flex items-center justify-between"><p class="text-white/80 text-xs font-medium">Time Remaining</p><i class="fas fa-wifi text-white/80"></i></div>
-              <p class="text-3xl font-bold mt-1" id="remainingTime">26 dakika</p>
-              <div class="flex items-center justify-between mt-4 pt-4 border-t border-white/20 text-sm">
-                <div><p class="text-white/70 text-xs">Free Data (Ads)</p><p class="font-bold" id="freeMB">350 MB</p></div>
-                <div class="text-center"><p class="text-white/70 text-xs">Paid Data</p><p class="font-bold" id="paidMB">1800.00 MB</p></div>
-                <div class="text-right"><p class="text-white/70 text-xs">Ads Left</p><p class="font-bold" id="adsRemaining">7</p></div>
+              <div class="flex items-center justify-between">
+                <p class="text-white/85 text-xs font-medium">Internet Lifetime</p>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20">Active</span>
               </div>
+              <p class="text-2xl sm:text-3xl font-bold mt-1" id="remainingTime">26 dakika</p>
+              <div class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/20 text-sm">
+                <div><p class="text-white/75 text-xs">Free Data (Ads)</p><p class="font-bold" id="freeMB">350 MB</p></div>
+                <div class="text-center"><p class="text-white/75 text-xs">Paid Data (Kifurushi)</p><p class="font-bold" id="paidMB">1800 MB</p></div>
+                <div class="text-right"><p class="text-white/75 text-xs">Ads Left</p><p class="font-bold" id="adsRemaining">7</p></div>
+              </div>
+              <p class="mt-3 pt-2.5 border-t border-white/15 text-[11px] text-white/85 flex items-center justify-between gap-2">
+                <span>Balance synced with router</span>
+                <button type="button" onclick="showToast('Balance refreshed')" class="underline font-bold shrink-0">Refresh</button>
+              </p>
             </div>
           </div>
         </div>
@@ -988,7 +999,7 @@
           commentsCount: 2400, commentsLabel: '2.4K',
           shares: 18500, sharesLabel: '18.5K',
           img: 'https://images.unsplash.com/photo-1547153760-18fc86324498?auto=format&fit=crop&w=900&q=80',
-          bg: 'radial-gradient(circle at 30% 25%, #F08A4B 0%, #C9521B 42%, #240e06 100%)',
+          bg: '#000',
           emoji: '💃🏾',
           comments: [
             { user: 'asha_tz', text: 'Hii vibe ni noma sana! 🔥🔥' },
@@ -1005,7 +1016,7 @@
           commentsCount: 1120, commentsLabel: '1.1K',
           shares: 9200, sharesLabel: '9.2K',
           img: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80',
-          bg: 'radial-gradient(circle at 70% 20%, #ff9d5c 0%, #E06B2E 45%, #1c0b05 100%)',
+          bg: '#000',
           emoji: '🎧',
           comments: [
             { user: 'sam_bongo', text: 'Track ID please?! 🎧', likes:12, replies:[{ user:'kunda.beats', text:'It’s called Golden Hour! 🎶', likes:3, replies:[] }] },
@@ -1021,7 +1032,7 @@
           commentsCount: 4800, commentsLabel: '4.8K',
           shares: 31200, sharesLabel: '31.2K',
           img: 'https://images.unsplash.com/photo-1504609773096-104ff2c73ba4?auto=format&fit=crop&w=900&q=80',
-          bg: 'radial-gradient(circle at 40% 65%, #F08A4B 0%, #9b350b 52%, #180904 100%)',
+          bg: '#000',
           emoji: '🎶',
           comments: [
             { user: 'tino_x', text: 'Too smooth!! 10/10' },
@@ -1037,7 +1048,7 @@
           commentsCount: 940, commentsLabel: '940',
           shares: 7400, sharesLabel: '7.4K',
           img: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80',
-          bg: 'radial-gradient(circle at 60% 30%, #E06B2E 0%, #6b2407 50%, #120602 100%)',
+          bg: '#000',
           emoji: '🎤',
           comments: [
             { user: 'mussa.dev', text: 'Ping is literally 12ms! 🔥' }
@@ -1063,9 +1074,6 @@
       const container = document.getElementById('feedScroller');
       container.innerHTML = state.feeds.map((item, idx) => `
         <section class="feed-item" data-index="${idx}" style="background:${item.bg};" onclick="handleFeedTap(event, this, ${idx})">
-          <!-- Ambient animated glow orbs (always visible even offline) -->
-          <div class="orb-float absolute -top-12 -left-12 w-64 h-64 rounded-full bg-[#F08A4B]/30 blur-3xl pointer-events-none"></div>
-          <div class="orb-float absolute bottom-20 -right-12 w-72 h-72 rounded-full bg-[#C9521B]/35 blur-3xl pointer-events-none" style="animation-delay:-3s;"></div>
 
           <!-- High-res lifestyle photo with automatic graceful fallback -->
           <img
@@ -1627,7 +1635,7 @@
     function toggleGlassAccent() {
       document.getElementById('glassSwitch').classList.toggle('on');
       document.getElementById('appShell').classList.toggle('light-glass');
-      showToast('Glass accent updated');
+      showToast('Appearance updated');
     }
 
     // ==================== ADS (ported from index_01, TikTok-style gallery) ====================
@@ -1816,6 +1824,10 @@
       });
       const m = document.getElementById('adsInlineMsg'); if (m) m.style.display = 'none';
       const media = document.getElementById('adsPlayerMedia'); if (media) media.innerHTML = '';
+    }
+
+    function toggleNotificationsDrawer() {
+      showToast('2 unread notifications');
     }
 
     function showToast(msg) {

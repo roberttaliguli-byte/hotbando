@@ -127,7 +127,7 @@ router.post('/quick-setup', async (req, res) => {
             routerName,
             serverIP,
             radiusSecret = process.env.RADIUS_SECRET || '',
-            ssid = 'HotBando-Free-WiFi',
+            ssid = '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸',
             // Location data
             latitude,
             longitude,

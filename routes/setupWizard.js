@@ -174,7 +174,7 @@ router.post('/quick-setup/:routerID', async (req, res) => {
             hotspotInterface = 'wlan1',
             hotspotIP = process.env.HOTSPOT_IP || '10.5.50.1',
             hotspotNet = process.env.HOTSPOT_SUBNET || '10.5.50.0',
-            ssid = 'HotBando-Free-WiFi'
+            ssid = '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸'
         } = req.body;
 
         logger.info(`🚀 Starting quick setup for router ${routerID}...`);
@@ -598,7 +598,7 @@ async function executeStep1_Register(routerID, config) {
             port: config.port || 8728,
             user,
             password,
-            ssid: ssid || 'HotBando-Free-WiFi',
+            ssid: ssid || '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸',
             model: physical.model,
             firmware: physical.firmware
         });
@@ -669,7 +669,7 @@ async function executeStep3_ConfigureHotspot(routerID, config) {
             hotspotInterface = 'wlan1',
             hotspotIP = process.env.HOTSPOT_IP || '10.5.50.1',
             hotspotNet = process.env.HOTSPOT_SUBNET || '10.5.50.0',
-            ssid = 'HotBando-Free-WiFi'
+            ssid = '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸'
         } = config;
 
         const result = await routerManager.configureRouter(routerID, {
@@ -710,32 +710,55 @@ async function executeStep3_ConfigureHotspot(routerID, config) {
 
 async function executeStep4_ConfigureWiFi(routerID, config) {
     try {
-        const { ssid = 'HotBando-Free-WiFi', interfaceName = 'wlan1' } = config;
+        const wifiSsid = require('../utils/wifiSsid');
+        const ssid = wifiSsid.DEFAULT_SSID;
+        const { interfaceName = 'wlan1' } = config;
 
-        // WiFi is configured as part of hotspot setup
-        // This step just verifies and applies SSID
+        // Configure all radios with branded, open (no password) SSIDs.
         const conn = await mikrotikService.getRouterConnection(routerID);
         const wan = await routerManager.inspectWanRoute(conn);
         if (!wan.activeDefaultRoute) {
             return { success: false, message: 'WAN preflight failed: an active default route is required before setup changes', data: wan, instructions: getStep4Instructions(routerID) };
         }
 
-        // Set SSID
-        await conn.write('/interface/wireless/set', [
-            `=.id=${interfaceName}`,
-            `=ssid=${ssid}`,
-            '=mode=ap-bridge',
-            '=disabled=no'
-        ]);
+        let radios = [];
+        let menu = '/interface/wireless';
+        try { radios = await conn.write('/interface/wireless/print'); }
+        catch (_) { menu = '/interface/wifi'; radios = await conn.write('/interface/wifi/print'); }
+
+        if (menu === '/interface/wireless') {
+            try {
+                const profiles = await conn.write('/interface/wireless/security-profile/print');
+                const existing = profiles.find(p => p.name === wifiSsid.OPEN_PROFILE_NAME);
+                if (!existing) await conn.write('/interface/wireless/security-profile/add', [`=name=${wifiSsid.OPEN_PROFILE_NAME}`, '=mode=none', '=authentication-types=', '=unicast-ciphers=', '=group-ciphers=', '=comment=HotBando open WiFi (no password)']);
+                else await conn.write('/interface/wireless/security-profile/set', [`=.id=${existing['.id']}`, '=mode=none', '=authentication-types=', '=unicast-ciphers=', '=group-ciphers=']);
+            } catch (_) { /* fall back to built-in none profile below */ }
+        }
+
+        let configured = 0;
+        for (const radio of (radios.length ? radios : [{ name: interfaceName, '.id': interfaceName }])) {
+            const radioSsid = wifiSsid.ssidForRadio(radio);
+            if (menu === '/interface/wireless') {
+                try {
+                    await conn.write('/interface/wireless/set', [`=.id=${radio['.id'] || radio.name}`, `=ssid=${radioSsid}`, '=mode=ap-bridge', `=security-profile=${wifiSsid.OPEN_PROFILE_NAME}`, '=disabled=no']);
+                } catch (_) {
+                    await conn.write('/interface/wireless/set', [`=.id=${radio['.id'] || radio.name}`, `=ssid=${radioSsid}`, '=mode=ap-bridge', '=security-profile=none', '=disabled=no']);
+                }
+            } else {
+                try { await conn.write('/interface/wifi/set', [`=.id=${radio['.id'] || radio.name}`, `=ssid=${radioSsid}`, '=security=none', '=disabled=no']); }
+                catch (_) { await conn.write('/interface/wifi/set', [`=.id=${radio['.id'] || radio.name}`, '=configuration.ssid=' + radioSsid, '=configuration.security=none', '=disabled=no']); }
+            }
+            configured++;
+        }
 
         return {
             success: true,
-            message: 'WiFi configured!',
-            data: { ssid, interface: interfaceName },
+            message: `WiFi configured (${configured} radio${configured === 1 ? '' : 's'})!`,
+            data: { ssid2G: wifiSsid.WIFI_SSID_2G, ssid5G: wifiSsid.WIFI_SSID_5G, security: 'none', radios: configured },
             instructions: {
                 title: '✅ WiFi Imeconfigure!',
-                ssid,
-                next: 'WiFi inaonekana kwenye simu/compuyter'
+                ssid: `${wifiSsid.WIFI_SSID_2G} / ${wifiSsid.WIFI_SSID_5G}`,
+                next: 'WiFi inaonekana kwenye simu/compuyter (hakuna password)'
             }
         };
     } catch (error) {
@@ -877,7 +900,7 @@ async function executeStep6_ConfigureRADIUS(routerID, config) {
             hotspotInterface: config.hotspotInterface || 'wlan1',
             hotspotIP: config.hotspotIP || process.env.HOTSPOT_IP || '10.5.50.1',
             hotspotNet: config.hotspotNet || process.env.HOTSPOT_SUBNET || '10.5.50.0',
-            ssid: config.ssid || 'HotBando-Free-WiFi'
+            ssid: config.ssid || '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸'
         });
 
         if (configResult.success) {

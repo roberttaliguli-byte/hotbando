@@ -479,7 +479,7 @@ describe('HotBando Customer Access & Captive Portal Scenarios A-N', () => {
     test('Scenario M: Configured router marked offline in WG metadata still permits fast API recovery check', () => {
         const mikrotikSrc = fs.readFileSync(path.join(__dirname, '..', 'utils', 'mikrotik.js'), 'utf8');
         expect(mikrotikSrc).toContain('if (isMarkedOffline && !isConfiguredRouter)');
-        expect(mikrotikSrc).toContain('const connectTimeoutMs = isMarkedOffline ? 2500 : 5000');
+        expect(mikrotikSrc).toContain('const connectTimeoutMs = (isMarkedOffline && !isConfiguredRouter) ? 2500 : 5000');
     });
 
     test('Scenario N: Multiple devices sharing one account transfer active MAC binding cleanly to the current verified device', async () => {

@@ -165,7 +165,7 @@
             <p class="text-xs" style="color: #6b7280">Configure the router's basic settings. These will be applied during the WireGuard setup.</p>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="input-label">Router Name *</label><input v-model="configForm.routerName" class="form-input" placeholder="Dar Office Router"></div>
-              <div><label class="input-label">SSID</label><input v-model="configForm.ssid" class="form-input" placeholder="HotBando-Free-WiFi"></div>
+              <div><label class="input-label">SSID</label><input v-model="configForm.ssid" class="form-input" placeholder="༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸"></div>
             </div>
             <div>
               <label class="input-label">Location</label>
@@ -725,7 +725,7 @@ const scanning = ref(false)
 const scanResults = ref([])
 
 // Configure
-const configForm = ref({ routerName: '', ssid: 'HotBando-Free-WiFi', locationId: null, latitude: null, longitude: null })
+const configForm = ref({ routerName: '', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', locationId: null, latitude: null, longitude: null })
 const configRunning = ref(false)
 const configProgress = ref(null)
 const configSteps = [
@@ -984,7 +984,7 @@ async function autoDetect() {
 // ── One-button auto configure with sensible defaults ──
 async function quickConfigure() {
   configForm.value.routerName = detectResult.value?.identity || ('Router-' + detectForm.value.ip.replace(/\./g, '-'))
-  configForm.value.ssid = 'HotBando-Free-WiFi'
+  configForm.value.ssid = '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸'
   configForm.value.locationId = null
   configForm.value.latitude = null
   configForm.value.longitude = null

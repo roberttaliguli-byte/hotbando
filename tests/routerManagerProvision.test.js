@@ -57,7 +57,7 @@ describe('router manager configuration evidence', () => {
         ]));
         expect(db.execute).toHaveBeenLastCalledWith(
             expect.stringContaining('setup_status = ?, setup_step = ?'),
-            ['HotBando-Free-WiFi', 'failed', 3, 'router-1']
+            ['༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', 'failed', 3, 'router-1']
         );
     });
 
@@ -69,7 +69,7 @@ describe('router manager configuration evidence', () => {
         expect(result.success).toBe(true);
         expect(db.execute).toHaveBeenLastCalledWith(
             expect.stringContaining('setup_status = ?, setup_step = ?'),
-            ['HotBando-Free-WiFi', 'configuring', 5, 'router-1']
+            ['༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', 'configuring', 5, 'router-1']
         );
     });
 
@@ -123,7 +123,7 @@ describe('router manager configuration evidence', () => {
         expect(result.success).toBe(true);
         expect(result.config).toMatchObject({ hotspotInterface: 'bridge-hotbando', wifiInterface: 'wifi1' });
         expect(conn.write).toHaveBeenCalledWith('/ip/hotspot/set', expect.arrayContaining(['=.id=*hs1', '=interface=bridge-hotbando']));
-        expect(conn.write).toHaveBeenCalledWith('/interface/wifi/set', expect.arrayContaining(['=.id=*wifi1', '=ssid=HotBando']));
+        expect(conn.write).toHaveBeenCalledWith('/interface/wifi/set', expect.arrayContaining(['=.id=*wifi1', '=ssid=༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', '=security=none']));
     });
 
     test('existing managed resources are updated on retries instead of added again', async () => {
@@ -248,6 +248,8 @@ describe('router manager configuration evidence', () => {
                 comment: 'HotBando masquerade', chain: 'srcnat', action: 'masquerade', 'src-address': '10.5.50.0/24'
             }];
             if (command === '/ip/route/print') return [{ 'dst-address': '0.0.0.0/0', gateway: '192.168.1.1', disabled: 'false', active: 'true' }];
+            if (command === '/interface/wireless/security-profile/print') return [{ name: 'hotbando-open', mode: 'none' }];
+            if (command === '/interface/wireless/print') return [{ name: 'wlan1', '.id': '*wifi1', disabled: 'false', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', 'security-profile': 'hotbando-open' }];
             return undefined;
         });
         mikrotikService.getRouterConnection.mockResolvedValue(conn);
@@ -265,5 +267,22 @@ describe('router manager configuration evidence', () => {
         const statusWrite = db.execute.mock.calls.find(([sql]) => /setup_status = "configured"/.test(sql))[0];
         expect(statusWrite).toContain('status = "offline"');
         expect(statusWrite).not.toContain('status = "online"');
+    });
+
+    test('verification rejects a password-protected or non-branded SSID on the radio', async () => {
+        const conn = makeConnection(async command => {
+            if (command === '/interface/wireless/security-profile/print') return [
+                { name: 'hotbando-open', mode: 'none' },
+                { name: 'site-wpa', mode: 'wpa2-psk' }
+            ];
+            if (command === '/interface/wireless/print') return [{ name: 'wlan1', '.id': '*wifi1', disabled: 'false', ssid: 'Other-WiFi', 'security-profile': 'site-wpa' }];
+            return undefined;
+        });
+        mikrotikService.getRouterConnection.mockResolvedValue(conn);
+
+        const result = await routerManager.verifyConfiguration('router-1', { serverIP: '10.7.0.1', requireWifi: true });
+
+        expect(result.configured).toBe(false);
+        expect(result.checks.wifi).toBe('not_configured');
     });
 });

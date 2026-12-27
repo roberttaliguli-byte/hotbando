@@ -9,7 +9,8 @@ const { resolveRouterIdentity, normalizeSerial, routerIdFromSerial } = require('
 const DEFAULT_HOTSPOT_INTERFACE = 'wlan1';
 const DEFAULT_HOTSPOT_IP = process.env.HOTSPOT_IP || '10.5.50.1';
 const DEFAULT_HOTSPOT_NET = process.env.HOTSPOT_SUBNET || '10.5.50.0';
-const DEFAULT_SSID = 'HotBando-Free-WiFi';
+const wifiSsid = require('./wifiSsid');
+const DEFAULT_SSID = process.env.DEFAULT_SSID || wifiSsid.DEFAULT_SSID;
 
 function routerWhere(routerID) {
     const isNumericId = /^\d+$/.test(String(routerID));
@@ -456,19 +457,68 @@ async function configureRouter(routerID, options = {}) {
         ]);
     }
 
-    // 8. Wireless SSID (radio interface, not the bridge)
+    // 8. Wireless SSIDs + password-free security for every radio
     //    RouterOS 6 exposes /interface/wireless; RouterOS 7 hAP ax uses
-    //    /interface/wifi (wifi1, wifi2, ...). Try both so neither is missed.
-    try {
-        if (!selectedRadio || !selectedRadio['.id']) throw new Error('Selected wireless interface has no RouterOS resource ID');
-        const params = radioMenu === '/interface/wireless'
-            ? [`=.id=${selectedRadio['.id']}`, `=ssid=${ssid}`, '=mode=ap-bridge', '=disabled=no']
-            : [`=.id=${selectedRadio['.id']}`, `=ssid=${ssid}`, '=disabled=no'];
-        await conn.write(`${radioMenu}/set`, params);
-        executed.push(`Set wireless SSID (${radioMenu})`);
-    } catch (error) {
-        failed.push({ label: 'Set wireless SSID', error: error.message });
-        logger.error(`❌ Set wireless SSID on ${routerID}: ${error.message}`);
+    //    /interface/wifi (wifi1, wifi2, ...).
+    //    2.4 GHz broadcasts the 2G SSID; 5/6 GHz broadcasts the 5G SSID.
+    const radiosToConfigure = radioRows.filter(radio => radio && radio['.id']);
+    if (!radiosToConfigure.length) {
+        failed.push({ label: 'Set wireless SSID', error: 'Selected wireless interface has no RouterOS resource ID' });
+        logger.error(`❌ Set wireless SSID on ${routerID}: no radio found`);
+    } else {
+        let openProfileName = wifiSsid.OPEN_PROFILE_NAME;
+        if (radioMenu === '/interface/wireless') {
+            try {
+                const profiles = await conn.write('/interface/wireless/security-profile/print');
+                const existing = profiles.find(profile => profile.name === openProfileName);
+                if (!existing) {
+                    await conn.write('/interface/wireless/security-profile/add', [
+                        `=name=${openProfileName}`, '=mode=none', '=authentication-types=',
+                        '=unicast-ciphers=', '=group-ciphers=', '=comment=HotBando open WiFi (no password)'
+                    ]);
+                } else {
+                    await conn.write('/interface/wireless/security-profile/set', [
+                        `=.id=${existing['.id']}`, '=mode=none', '=authentication-types=',
+                        '=unicast-ciphers=', '=group-ciphers='
+                    ]);
+                }
+            } catch (error) {
+                logger.warn(`⚠️ Open security profile unavailable on ${routerID}, using built-in none: ${error.message}`);
+                openProfileName = 'none';
+            }
+        }
+
+        for (const radio of radiosToConfigure) {
+            const radioSsid = wifiSsid.ssidForRadio(radio);
+            const radioLabel = radio.name || radio['.id'];
+            try {
+                if (radioMenu === '/interface/wireless') {
+                    try {
+                        await conn.write(`${radioMenu}/set`, [
+                            `=.id=${radio['.id']}`, `=ssid=${radioSsid}`, '=mode=ap-bridge',
+                            `=security-profile=${openProfileName}`, '=disabled=no'
+                        ]);
+                    } catch (error) {
+                        if (openProfileName === 'none') throw error;
+                        await conn.write(`${radioMenu}/set`, [
+                            `=.id=${radio['.id']}`, `=ssid=${radioSsid}`, '=mode=ap-bridge',
+                            '=security-profile=none', '=disabled=no'
+                        ]);
+                    }
+                } else {
+                    const base = [`=.id=${radio['.id']}`, `=ssid=${radioSsid}`, '=disabled=no'];
+                    try {
+                        await conn.write(`${radioMenu}/set`, [...base, '=security=none']);
+                    } catch (error) {
+                        await conn.write(`${radioMenu}/set`, [...base, '=configuration.security=none']);
+                    }
+                }
+                executed.push(`Set wireless SSID ${radioSsid} open (${radioMenu}: ${radioLabel})`);
+            } catch (error) {
+                failed.push({ label: `Set wireless SSID (${radioLabel})`, error: error.message });
+                logger.error(`❌ Set wireless SSID on ${routerID}/${radioLabel}: ${error.message}`);
+            }
+        }
     }
 
     const success = failed.length === 0;
@@ -476,7 +526,7 @@ async function configureRouter(routerID, options = {}) {
     // run verifyConfiguration before this router can be marked configured.
     await db.execute(
         `UPDATE mikrotiks SET ssid = ?, setup_status = ?, setup_step = ? WHERE ${w.clause}`,
-        [ssid, success ? 'configuring' : 'failed', success ? 5 : 3, w.value]
+        [wifiSsid.DEFAULT_SSID, success ? 'configuring' : 'failed', success ? 5 : 3, w.value]
     );
 
     return {
@@ -491,7 +541,10 @@ async function configureRouter(routerID, options = {}) {
             wifiInterface: wirelessInterface,
             hotspotIP,
             hotspotNet,
-            ssid
+            ssid: wifiSsid.DEFAULT_SSID,
+            ssid2G: wifiSsid.WIFI_SSID_2G,
+            ssid5G: wifiSsid.WIFI_SSID_5G,
+            security: 'none'
         },
         executed,
         failed,
@@ -593,22 +646,32 @@ async function verifyConfiguration(routerID, options = {}) {
     }
 
     // Check wireless (RouterOS 6 /interface/wireless or RouterOS 7 /interface/wifi)
+    // Accepts either branded SSID and requires an open (password-free) radio.
     try {
         const wireless = await conn.write('/interface/wireless/print');
-        const wlan = wireless.find(w =>
-            (!options.wifiInterface || w.name === options.wifiInterface) &&
-            (w.disabled === 'false' || w.disabled === false) &&
-            (!options.ssid || w.ssid === options.ssid)
-        );
+        const profiles = await conn.write('/interface/wireless/security-profile/print').catch(() => []);
+        const openProfiles = new Set((profiles || []).filter(p => String(p.mode || '').toLowerCase() === 'none').map(p => p.name));
+        openProfiles.add('none');
+        const wlan = wireless.find(w => {
+            const enabled = (w.disabled === 'false' || w.disabled === false);
+            const ifaceOk = !options.wifiInterface || w.name === options.wifiInterface;
+            const ssidOk = !options.ssid || [wifiSsid.WIFI_SSID_2G, wifiSsid.WIFI_SSID_5G, options.ssid].includes(w.ssid);
+            const securityOk = openProfiles.has(w['security-profile'] || w.securityProfile || 'default');
+            return enabled && ifaceOk && ssidOk && securityOk;
+        });
         checks.wifi = wlan ? 'ok' : 'not_configured';
     } catch (e) {
         try {
             const wifi = await conn.write('/interface/wifi/print');
-            const radio = wifi.find(w =>
-                (!options.wifiInterface || w.name === options.wifiInterface) &&
-                (w.disabled === 'false' || w.disabled === false) &&
-                (!options.ssid || w.ssid === options.ssid || w['configuration.ssid'] === options.ssid)
-            );
+            const radio = wifi.find(w => {
+                const enabled = (w.disabled === 'false' || w.disabled === false);
+                const ifaceOk = !options.wifiInterface || w.name === options.wifiInterface;
+                const ssid = w.ssid || w['configuration.ssid'] || w['configuration-ssid'];
+                const ssidOk = !options.ssid || [wifiSsid.WIFI_SSID_2G, wifiSsid.WIFI_SSID_5G, options.ssid].includes(ssid);
+                const security = w.security || w['configuration.security'] || w['configuration-security'];
+                const securityOk = !security || security === 'none';
+                return enabled && ifaceOk && ssidOk && securityOk;
+            });
             checks.wifi = radio ? 'ok' : 'not_configured';
         } catch (e2) {
             checks.wifi = 'error';

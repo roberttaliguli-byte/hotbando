@@ -10,6 +10,7 @@
 
 const crypto = require('crypto');
 const { getPublicBaseUrl } = require('./publicBaseUrl');
+const wifiSsid = require('./wifiSsid');
 
 const PUBLIC_BASE_URL = getPublicBaseUrl();
 const SERVER_PUBLIC_HOST = process.env.SERVER_PUBLIC_HOST || process.env.SERVER_PUBLIC_IP || 'hotbandowifi.online';
@@ -17,7 +18,7 @@ const SERVER_PUBLIC_IS_IP = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(SERVER_PUBLIC_HOST)
 const RADIUS_SECRET = process.env.RADIUS_SECRET || '';
 const MIKROTIK_API_PASSWORD = process.env.MIKROTIK_API_PASSWORD || '';
 const HOTSPOT_ADMIN_PASSWORD = process.env.HOTSPOT_ADMIN_PASSWORD || '';
-const DEFAULT_SSID = process.env.DEFAULT_SSID || 'HotBando-Free-WiFi';
+const DEFAULT_SSID = process.env.DEFAULT_SSID || wifiSsid.DEFAULT_SSID;
 const HOTSPOT_IP = process.env.HOTSPOT_IP || '10.5.50.1';
 const HOTSPOT_NET_RAW = process.env.HOTSPOT_SUBNET || '10.5.50.0/24';
 const HOTSPOT_CIDR = HOTSPOT_NET_RAW.includes('/') ? HOTSPOT_NET_RAW : `${HOTSPOT_NET_RAW}/24`;
@@ -251,6 +252,9 @@ function generateRb3011ProvisionScript({
 # ether1 ISP WAN untouched; ether2 dedicated admin management; ether3-ether10 + sfp1 -> bridge-hotbando.
 # Generated ${new Date().toISOString()} for ${id}, WG ${wgIp}
 # No wireless/wifi command is emitted by this model-specific script.
+# External APs on bridge-hotbando must broadcast these OPEN (no password) SSIDs:
+#   2.4 GHz: ${wifiSsid.WIFI_SSID_2G}
+#   5 GHz:   ${wifiSsid.WIFI_SSID_5G}
 # ============================================================================
 ${modelGuards()}
 ${trustSetup()}

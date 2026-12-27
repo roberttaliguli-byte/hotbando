@@ -159,7 +159,7 @@ router.post('/configure', async (req, res) => {
     const log = (msg, type = 'info') => sse.send('log', { message: msg, type, time: new Date().toISOString() });
     const {
         ip, port = 8728, user = 'admin', password = '', routerName, locationId,
-        ssid = 'HotBando-Free-WiFi', latitude, longitude
+        ssid = '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸', latitude, longitude
     } = req.body;
 
     if (!ip) {

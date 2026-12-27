@@ -19,7 +19,7 @@
           Router bado haijathibitisha kifaa chako. Hakikisha umeunganishwa moja kwa moja kwenye WiFi ya HotBando bila VPN kisha jaribu tena.
         </template>
         <template v-else>
-          Ukurasa huu unafanya kazi ukiwa umeunganishwa kwenye HotBando WiFi pekee. Chagua mtandao wa <b>HotBando-Free-WiFi</b> kwenye simu au kompyuta yako.
+          Ukurasa huu unafanya kazi ukiwa umeunganishwa kwenye HotBando WiFi pekee. Chagua mtandao wa <b>༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸</b> kwenye simu au kompyuta yako.
         </template>
       </p>
 

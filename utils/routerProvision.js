@@ -28,6 +28,7 @@ const { resolveRouterIdentity, normalizeRouterId, routerIdFromSerial } = require
 const { getPublicBaseUrl } = require('./publicBaseUrl');
 const { withConsumedSession, hashToken } = require('../services/routerProvisioningSessions');
 const { createCredentialSet, insertCredentialSet } = require('../services/routerCredentials');
+const wifiSsid = require('./wifiSsid');
 // Public UDP endpoint for WireGuard/RADIUS (distinct from portal HTTP host when split).
 const SERVER_PUBLIC_HOST = process.env.SERVER_PUBLIC_HOST || process.env.SERVER_PUBLIC_IP || 'hotbandowifi.online';
 const SERVER_PUBLIC_IS_IP = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(SERVER_PUBLIC_HOST);
@@ -47,7 +48,7 @@ const HOTSPOT_ADMIN_PASSWORD = process.env.HOTSPOT_ADMIN_PASSWORD || '';
 const RADIUS_HOST = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(process.env.SERVER_PUBLIC_IP || '')
     ? process.env.SERVER_PUBLIC_IP
     : SERVER_PUBLIC_HOST;
-const DEFAULT_SSID = process.env.DEFAULT_SSID || 'HotBando-Free-WiFi';
+const DEFAULT_SSID = process.env.DEFAULT_SSID || wifiSsid.DEFAULT_SSID;
 const HOTSPOT_IP = process.env.HOTSPOT_IP || '10.5.50.1';
 const HOTSPOT_NET = process.env.HOTSPOT_SUBNET || '10.5.50.0/24';
 const HOTSPOT_DNS = process.env.HOTSPOT_DNS || '8.8.8.8';
@@ -959,6 +960,9 @@ function generateGenericProvisionScript({ router, routerID, assignedIp, wireguar
     const serverKeys = wireguardService.ensureServerKeys();
     const expectedRevision = String(configRevision || crypto.createHash('sha256').update(`${routerID}:${assignedIp}:${wireguard?.routerPublicKey || ''}`).digest('hex').slice(0, 16));
     const ssid = router.ssid || DEFAULT_SSID;
+    // Input is validated even though every radio now broadcasts the branded
+    // open SSIDs from wifiSsid.js rather than the caller-supplied name.
+    sanitize(ssid);
     const hotspotCidr = normalizeCidr(HOTSPOT_NET);
     const [hotspotNetBase, hotspotPrefixLen = '24'] = hotspotCidr.split('/');
     // First 3 octets for pool ranges (e.g., 10.5.50 from 10.5.50.0)
@@ -1239,15 +1243,20 @@ ${isRb2011LegacyWireless ? '' : `:if ($hbHasWifiWirelessMenu) do={
 
     const wifiPackageSetup = isRb2011LegacyWireless ? '' : `
 # RouterOS 7 / wifi package (wifi1, wifi2, ... — hAP ax, cAP ax, etc.)
+# Branded open SSIDs: 2.4 GHz -> ${wifiSsid.WIFI_SSID_2G}; 5/6 GHz -> ${wifiSsid.WIFI_SSID_5G}
 :if ($hbHasWifiWirelessMenu) do={
+  :do { /interface wifi configuration set [find where name="default"] security=none } on-error={}
  :onerror hbWifiRadioEnumerationError in={
   :foreach w in=[/interface wifi find] do={
     :local hbRadioName [/interface wifi get $w name]
     :local hbRadioErrorCountBeforeSettings $hbRadioConfigurationErrors
-    :onerror hbWifiSettingsError in={ /interface wifi set $w disabled=no ssid="${sanitize(ssid)}" } do={
-      :onerror hbWifiConfigSsidError in={ /interface wifi set $w disabled=no configuration.ssid="${sanitize(ssid)}" } do={
-        :set hbRadioConfigurationErrors ($hbRadioConfigurationErrors + 1)
-        :log error ("HotBando Wi-Fi radio " . $hbRadioName . " settings failed: " . $hbWifiConfigSsidError)
+    ${wifiSsid.routerOsChooseSsid('/interface/wifi')}
+    :onerror hbWifiSetError in={ /interface wifi set $w disabled=no ssid="$hbSsid" security=none } do={
+      :onerror hbWifiCfgError in={ /interface wifi set $w disabled=no configuration.ssid="$hbSsid" configuration.security=none } do={
+        :onerror hbWifiSsidError in={ /interface wifi set $w disabled=no ssid="$hbSsid" } do={
+          :do { /interface wifi set $w disabled=no configuration.ssid="$hbSsid" } on-error={ :set hbRadioConfigurationErrors ($hbRadioConfigurationErrors + 1) }
+        }
+        :do { /interface wifi set $w security=none } on-error={ /interface wifi set $w configuration.security=none }
       }
     }
     :set wirelessCount ($wirelessCount + 1)
@@ -1601,6 +1610,11 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
 
 :global wirelessCount 0
 
+# Branded password-free WiFi identity for every radio:
+#   2.4 GHz -> ${wifiSsid.WIFI_SSID_2G}
+#   5/6 GHz -> ${wifiSsid.WIFI_SSID_5G}
+${wifiSsid.routerOsSsidVariables}
+
 # Legacy wireless package (wlan1, wlan2, ...) on RouterOS 7 devices
 # that still use it. RouterOS 6 is rejected above because it lacks WireGuard.
 :local hbRadioConfigurationErrors 0
@@ -1608,9 +1622,9 @@ ${MIKROTIK_API_PASSWORD ? `:local hbApiGroup [/user group find where name="hotba
   :foreach w in=[/interface wireless find] do={
     :local hbRadioName [/interface wireless get $w name]
     :local hbRadioErrorCountBeforeSettings $hbRadioConfigurationErrors
-    :onerror hbRadioSettingsError in={ /interface wireless set $w ssid="${sanitize(ssid)}" mode=ap-bridge disabled=no } do={
-      :set hbRadioConfigurationErrors ($hbRadioConfigurationErrors + 1)
-      :log error ("HotBando radio " . $hbRadioName . " settings failed: " . $hbRadioSettingsError)
+    ${wifiSsid.routerOsChooseSsid('/interface/wireless')}
+    :onerror hbRadioSettingsError in={ /interface wireless set $w ssid="$hbSsid" mode=ap-bridge security-profile=$hbOpenProfileName disabled=no } do={
+      :do { /interface wireless set $w ssid="$hbSsid" mode=ap-bridge security-profile=none disabled=no } on-error={ :set hbRadioConfigurationErrors ($hbRadioConfigurationErrors + 1); :log error ("HotBando radio " . $hbRadioName . " settings failed: " . $hbRadioSettingsError) }
     }
     :set wirelessCount ($wirelessCount + 1)
   }

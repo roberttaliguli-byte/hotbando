@@ -288,7 +288,7 @@ describe('independent RouterOS enrollment steps', () => {
         process.env.RENDER_GIT_COMMIT = '3b9aef2566dabb559087fab971d6348d1bb5521b';
         try {
             const source = routerProvision.generateProvisionScript({
-                router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+                router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸' },
                 routerID: 'HB-50497DCD791C7089FD6C7A6FA2AA965239E04DCF', assignedIp: '10.77.0.3',
                 credentials: { heartbeatToken: 'h'.repeat(43), pollToken: 'p'.repeat(43), configMacKey: 'c'.repeat(64) },
                 wireguard: { routerPublicKey: 'LKEifI/SyNGxU+GLUm0ArJlcsSTHHqTcAp9SxnYU0yA=', routerPrivateKey: 'x'.repeat(44), serverPublicKey: 'y'.repeat(44), presharedKey: 'z'.repeat(44) }
@@ -447,7 +447,7 @@ describe('authenticated poller credential replacement', () => {
 
 describe('generateProvisionScript secret handling', () => {
     const script = routerProvision.generateProvisionScript({
-        router: { router_name: 'Site A', ssid: 'HotBando-Free-WiFi' },
+        router: { router_name: 'Site A', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸' },
         routerID: 'RT-1',
         assignedIp: '10.7.0.5',
         credentials: { heartbeatToken: 'h'.repeat(43) },
@@ -502,7 +502,7 @@ describe('generateProvisionScript secret handling', () => {
 
     test('uses name-based legacy bridge migration for the verified RB2011UiAS-2HnD target', () => {
         const rb2011Script = routerProvision.generateProvisionScript({
-            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸' },
             routerID: 'HB-TEST', assignedIp: '10.77.0.3',
             credentials: { heartbeatToken: 'h'.repeat(43) },
             wireguard: {
@@ -510,7 +510,10 @@ describe('generateProvisionScript secret handling', () => {
                 serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK'
             }
         });
-        expect(rb2011Script).toContain('/interface wireless set $w ssid="HotBando-Free-WiFi"');
+        expect(rb2011Script).toContain(':local hbSsid2G "༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸"');
+        expect(rb2011Script).toContain(':local hbSsid5G "༺ HOTBANDO 🔥🔥🔥 5G༻⫷⫸"');
+        expect(rb2011Script).toContain('security-profile=$hbOpenProfileName');
+        expect(rb2011Script).not.toContain('HotBando-Free-WiFi');
         expect(rb2011Script).toContain('/interface wireless get $w name');
         expect(rb2011Script).toContain('/interface bridge port find where interface=$hbRadioName');
         expect(rb2011Script).toContain('/interface bridge port add bridge="bridge-hotbando" interface=$hbRadioName comment="HotBando wireless port"');
@@ -563,7 +566,7 @@ describe('generateProvisionScript secret handling', () => {
 
     test('closes RouterOS 7.19 bridge preflight blocks before error handlers', () => {
         const rb2011Script = routerProvision.generateProvisionScript({
-            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: 'HotBando-Free-WiFi' },
+            router: { router_name: 'MikroTik', model: 'RB2011UiAS-2HnD', ssid: '༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸' },
             routerID: 'HB-TEST', assignedIp: '10.77.0.3',
             credentials: { heartbeatToken: 'h'.repeat(43) },
             wireguard: {
@@ -874,7 +877,9 @@ describe('generateProvisionScript secret handling', () => {
             wireguard: { routerPrivateKey: 'PRIV2', routerPublicKey: 'PUB2', serverPublicKey: 'SERVERPUBKEY', presharedKey: 'PSK2' }
         });
         expect(safeScript).toContain('name="Site \\$variable"');
-        expect(safeScript).toContain('ssid="WiFi \\\"quoted\\\""');
+        expect(safeScript).toContain(':local hbSsid2G "༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸"');
+        expect(safeScript).toContain(':local hbSsid5G "༺ HOTBANDO 🔥🔥🔥 5G༻⫷⫸"');
+        expect(safeScript).not.toContain('WiFi \\"quoted\\"');
         expect(() => routerProvision.generateProvisionScript({
             router: { router_name: 'bad\nname', ssid: 'wifi' }, routerID: 'RT-3', assignedIp: '10.7.0.7',
             credentials: { heartbeatToken: 'h'.repeat(43) },
