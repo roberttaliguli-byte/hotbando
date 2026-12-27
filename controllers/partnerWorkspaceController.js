@@ -1,13 +1,14 @@
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const db = require('../config/database');
 const clickpesa = require('../utils/clickpesa');
 const logger = require('../utils/logger');
 const { fulfillOrder } = require('../services/paymentFulfillment');
-const { ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES, classifyAdMedia } = require('../utils/adUpload');
+const { ALLOWED_AD_MEDIA, ALLOWED_AD_EXTS, MAX_IMAGE_BYTES, MAX_AD_MEDIA_BYTES, AD_CHUNK_ROOT, classifyAdMedia } = require('../utils/adUpload');
 const { getMp4DurationSeconds } = require('../utils/mediaDuration');
-const { normalizeAdCta, removeAdMedia } = require('../utils/adPolicy');
+const { normalizeAdCta, removeAdMedia, UPLOAD_ROOT } = require('../utils/adPolicy');
 
 const HOURLY_RATE_TZS = 2000;
 const HOUR_MS = 3600 * 1000;
@@ -700,6 +701,93 @@ exports.getAnalytics = async (req, res) => {
     }
 };
 
+exports.uploadMediaChunk = async (req, res) => {
+    try {
+        const user = currentAnySessionUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Authentication required' });
+
+        const rawId = String(req.body?.uploadId || req.query?.uploadId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+        const index = parseInt(req.body?.index ?? req.query?.index, 10);
+        if (!rawId || rawId.length < 8) {
+            return res.status(400).json({ success: false, message: 'Invalid uploadId' });
+        }
+        if (!Number.isInteger(index) || index < 0 || index > 500) {
+            return res.status(400).json({ success: false, message: 'Invalid chunk index' });
+        }
+        if (!req.file || !req.file.buffer) {
+            return res.status(400).json({ success: false, message: 'Chunk data is missing' });
+        }
+
+        const dir = path.join(AD_CHUNK_ROOT, `${user.id}_${rawId}`);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `part_${String(index).padStart(5, '0')}`), req.file.buffer);
+        res.json({ success: true, index });
+    } catch (error) {
+        logger.error('Partner chunk upload error', { error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to store upload chunk' });
+    }
+};
+
+exports.completeMediaUpload = async (req, res) => {
+    try {
+        const user = currentAnySessionUser(req);
+        if (!user) return res.status(401).json({ success: false, message: 'Authentication required' });
+
+        const rawId = String(req.body?.uploadId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+        const totalChunks = parseInt(req.body?.totalChunks, 10);
+        const filename = String(req.body?.filename || 'video.mp4');
+        const mime = String(req.body?.mime || '').toLowerCase();
+        if (!rawId || !Number.isInteger(totalChunks) || totalChunks <= 0 || totalChunks > 500) {
+            return res.status(400).json({ success: false, message: 'Invalid chunked upload metadata' });
+        }
+
+        const ext = path.extname(filename).toLowerCase() || '.mp4';
+        const mediaType = ALLOWED_AD_MEDIA[mime] || ALLOWED_AD_EXTS[ext] || (mime.startsWith('video/') ? 'video' : null);
+        if (!mediaType) {
+            return res.status(400).json({ success: false, message: 'Unsupported video or image format.' });
+        }
+
+        const dir = path.join(AD_CHUNK_ROOT, `${user.id}_${rawId}`);
+        if (!fs.existsSync(dir)) {
+            return res.status(404).json({ success: false, message: 'Upload session expired. Please retry.' });
+        }
+
+        fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
+        const outName = `ad_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+        const outPath = path.join(UPLOAD_ROOT, outName);
+
+        let totalBytes = 0;
+        const fdOut = fs.openSync(outPath, 'w');
+        try {
+            for (let i = 0; i < totalChunks; i++) {
+                const partPath = path.join(dir, `part_${String(i).padStart(5, '0')}`);
+                if (!fs.existsSync(partPath)) {
+                    throw Object.assign(new Error(`Missing chunk ${i + 1} of ${totalChunks}`), { statusCode: 400 });
+                }
+                const buf = fs.readFileSync(partPath);
+                totalBytes += buf.length;
+                if (totalBytes > MAX_AD_MEDIA_BYTES) {
+                    throw Object.assign(new Error('Uploaded media exceeds 100MB limit.'), { statusCode: 413 });
+                }
+                fs.writeSync(fdOut, buf);
+            }
+        } catch (err) {
+            try { fs.closeSync(fdOut); } catch {}
+            try { fs.unlinkSync(outPath); } catch {}
+            return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Failed to assemble video' });
+        }
+        fs.closeSync(fdOut);
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+
+        const mediaUrl = `/uploads/ads/${outName}`;
+        const duration = mediaType === 'video' ? (getMp4DurationSeconds(outPath) || 15) : 15;
+        res.json({ success: true, mediaUrl, mediaType, duration: Math.min(45, Math.max(5, duration)) });
+    } catch (error) {
+        logger.error('Partner chunk complete error', { error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to finalize uploaded media' });
+    }
+};
+
 exports.createAd = async (req, res) => {
     const file = req.file;
     const discardUpload = () => { if (file) fs.unlink(file.path, () => {}); };
@@ -735,6 +823,7 @@ exports.createAd = async (req, res) => {
         let videoUrl = '';
         let imageUrl = '';
         let playbackDuration = Math.max(5, Math.min(45, parseInt(b.duration || '15', 10) || 15));
+        const preMediaUrl = String(b.uploadedMediaUrl || '').trim();
         if (file) {
             const mediaType = classifyAdMedia(file) || ALLOWED_AD_MEDIA[file.mimetype];
             if (!mediaType) {
@@ -752,6 +841,18 @@ exports.createAd = async (req, res) => {
                 if (detected && detected > 0) playbackDuration = Math.min(45, detected);
             } else {
                 imageUrl = url;
+            }
+        } else if (preMediaUrl && preMediaUrl.startsWith('/uploads/ads/') && !preMediaUrl.includes('..')) {
+            const filePath = path.join(UPLOAD_ROOT, path.basename(preMediaUrl));
+            if (fs.existsSync(filePath)) {
+                const ext = path.extname(filePath).toLowerCase();
+                if (ALLOWED_AD_EXTS[ext] === 'image') {
+                    imageUrl = `/uploads/ads/${path.basename(preMediaUrl)}`;
+                } else {
+                    videoUrl = `/uploads/ads/${path.basename(preMediaUrl)}`;
+                    const detected = getMp4DurationSeconds(filePath);
+                    if (detected && detected > 0) playbackDuration = Math.min(45, detected);
+                }
             }
         }
 
@@ -838,6 +939,7 @@ exports.updateAd = async (req, res) => {
             imageUrl = '';
         }
 
+        const preMediaUrl = String(b.uploadedMediaUrl || '').trim();
         if (file) {
             const mediaType = classifyAdMedia(file) || ALLOWED_AD_MEDIA[file.mimetype];
             if (!mediaType) {
@@ -859,6 +961,22 @@ exports.updateAd = async (req, res) => {
             } else {
                 imageUrl = url;
                 videoUrl = '';
+            }
+        } else if (preMediaUrl && preMediaUrl.startsWith('/uploads/ads/') && !preMediaUrl.includes('..')) {
+            const filePath = path.join(UPLOAD_ROOT, path.basename(preMediaUrl));
+            if (fs.existsSync(filePath)) {
+                removeAdMedia(videoUrl);
+                removeAdMedia(imageUrl);
+                const ext = path.extname(filePath).toLowerCase();
+                if (ALLOWED_AD_EXTS[ext] === 'image') {
+                    imageUrl = `/uploads/ads/${path.basename(preMediaUrl)}`;
+                    videoUrl = '';
+                } else {
+                    videoUrl = `/uploads/ads/${path.basename(preMediaUrl)}`;
+                    imageUrl = '';
+                    const detected = getMp4DurationSeconds(filePath);
+                    if (detected && detected > 0) duration = Math.min(45, detected);
+                }
             }
         }
 

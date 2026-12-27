@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const partnerWorkspaceController = require('../controllers/partnerWorkspaceController');
-const { adUpload, sokoImageUpload } = require('../utils/adUpload');
+const { adUpload, sokoImageUpload, chunkUpload } = require('../utils/adUpload');
 const { rateLimit } = require('../middleware/security');
 
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
@@ -10,6 +10,9 @@ router.post('/login', authRateLimit, partnerWorkspaceController.login);
 router.post('/register-or-apply', authRateLimit, partnerWorkspaceController.registerOrApply);
 router.get('/state', partnerWorkspaceController.getState);
 router.get('/analytics', partnerWorkspaceController.getAnalytics);
+
+router.post('/uploads/chunk', chunkUpload.single('chunk'), partnerWorkspaceController.uploadMediaChunk);
+router.post('/uploads/complete', partnerWorkspaceController.completeMediaUpload);
 
 router.post('/ads', adUpload.single('media'), partnerWorkspaceController.createAd);
 router.post('/ads/:id', adUpload.single('media'), partnerWorkspaceController.updateAd);

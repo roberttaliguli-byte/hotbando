@@ -51,6 +51,7 @@ const ALLOWED_AD_EXTS = {
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_AD_MEDIA_BYTES = 100 * 1024 * 1024;
 const SOKO_UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'uploads', 'soko');
+const AD_CHUNK_ROOT = path.join(__dirname, '..', 'public', 'uploads', 'chunks');
 
 const ALLOWED_PRODUCT_IMAGES = {
   'image/jpeg': 'image',
@@ -133,14 +134,23 @@ const sokoImageUpload = multer({
   },
 });
 
+const chunkUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+});
+
 module.exports = {
   adUpload,
   sokoImageUpload,
+  chunkUpload,
   classifyAdMedia,
   classifyProductImage,
   ALLOWED_AD_MEDIA,
+  ALLOWED_AD_EXTS,
   ALLOWED_PRODUCT_IMAGES,
+  ALLOWED_PRODUCT_EXTS,
   MAX_IMAGE_BYTES,
   MAX_AD_MEDIA_BYTES,
   SOKO_UPLOAD_ROOT,
+  AD_CHUNK_ROOT,
 };

@@ -1275,6 +1275,20 @@
                   </div>
                 </div>
                 <div class="field">
+                  <label>Product image <span class="opt">Optional</span></label>
+                  <div class="media">
+                    <div class="media-row">
+                      <img class="media-thumb" id="npImgThumb" alt="Preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect fill='%23efefef' width='48' height='48'/%3E%3Ctext x='24' y='29' font-size='18' text-anchor='middle' fill='%23888'%3E%2B%3C/text%3E%3C/svg%3E" />
+                      <div class="media-meta">
+                        <strong id="npImgName">No image</strong>
+                        <span>JPG, PNG or WebP · auto-optimized</span>
+                      </div>
+                      <label class="btn btn-g btn-sm file-btn">Upload<input type="file" id="npImg" accept="image/*" /></label>
+                    </div>
+                    <button type="button" class="btn btn-g btn-sm" id="npImgClear" hidden>Remove image</button>
+                  </div>
+                </div>
+                <div class="field">
                   <label for="npDesc">Short description <span class="opt">Optional</span></label>
                   <textarea id="npDesc" rows="2" maxlength="160" placeholder="One-line summary"></textarea>
                 </div>
@@ -1527,7 +1541,9 @@
     let regStep = 1, adStep = 1, prodMode = "none", currentNav = "dashboard", adFilter = "all";
     let adCtas = [];
     let adMediaFile = null, adMediaUrl = "", adMediaIsImage = false, adClearMedia = false;
+    let adPreupload = null; // { token, promise, mediaUrl, duration, error }
     let pImgFile = null, pImgUrl = "", pImgClear = false;
+    let npImgFile = null, npImgUrl = "";
     let pendingPayAdId = null, paymentPollTimer = null, csrfToken = "";
 
     const DEFAULT_PROD_THUMB = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect fill='%23efefef' width='48' height='48'/%3E%3Ctext x='24' y='29' font-size='18' text-anchor='middle' fill='%23888'%3E%2B%3C/text%3E%3C/svg%3E";
@@ -1606,6 +1622,129 @@
         xhr.ontimeout = () => reject(new Error("Upload timed out — check your connection and try again"));
         xhr.onerror = () => reject(new Error("Network error during upload"));
         xhr.send(formData);
+      });
+    }
+
+    async function optimizeImageFile(file, maxDim = 1440, quality = 0.82) {
+      if (!file || !file.type || !file.type.startsWith("image/")) return file;
+      if (file.type === "image/gif" || file.size <= 350 * 1024) return file;
+      try {
+        const bitmap = await createImageBitmap(file);
+        const w = bitmap.width || 1, h = bitmap.height || 1;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(bitmap, 0, 0, tw, th);
+        if (typeof bitmap.close === "function") bitmap.close();
+        const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", quality))
+          || await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
+        if (!blob || blob.size >= file.size) return file;
+        const ext = blob.type === "image/webp" ? ".webp" : ".jpg";
+        const base = (file.name || "image").replace(/\.[^.]+$/, "");
+        return new File([blob], base + ext, { type: blob.type });
+      } catch {
+        return file;
+      }
+    }
+
+    async function uploadMediaChunked(file, onProgress, isCancelled) {
+      const CHUNK_BYTES = 512 * 1024;
+      const CONCURRENCY = 3;
+      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
+      const uploadId = "u_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+      const loadedPerChunk = new Array(totalChunks).fill(0);
+
+      const reportProgress = () => {
+        const totalLoaded = loadedPerChunk.reduce((a, b) => a + b, 0);
+        const pct = Math.min(99, Math.round((totalLoaded / Math.max(1, file.size)) * 100));
+        if (onProgress) onProgress(pct);
+      };
+
+      const sendOneChunk = async (idx) => {
+        if (isCancelled && isCancelled()) throw new Error("Upload cancelled");
+        const start = idx * CHUNK_BYTES;
+        const end = Math.min(file.size, start + CHUNK_BYTES);
+        const slice = file.slice(start, end);
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (isCancelled && isCancelled()) throw new Error("Upload cancelled");
+          try {
+            const fd = new FormData();
+            fd.append("uploadId", uploadId);
+            fd.append("index", String(idx));
+            fd.append("chunk", slice, "chunk.bin");
+            await xhrUpload("/partner-workspace/uploads/chunk", "POST", fd, (p) => {
+              loadedPerChunk[idx] = Math.round(((end - start) * p) / 100);
+              reportProgress();
+            });
+            loadedPerChunk[idx] = end - start;
+            reportProgress();
+            return;
+          } catch (err) {
+            if (attempt === 2) throw err;
+            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+          }
+        }
+      };
+
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(CONCURRENCY, totalChunks) }, async () => {
+        while (cursor < totalChunks) {
+          const idx = cursor++;
+          await sendOneChunk(idx);
+        }
+      });
+      await Promise.all(workers);
+
+      if (isCancelled && isCancelled()) throw new Error("Upload cancelled");
+      const done = await apiRequest("/partner-workspace/uploads/complete", {
+        method: "POST",
+        body: { uploadId, totalChunks, filename: file.name || "video.mp4", mime: file.type || "" }
+      });
+      if (onProgress) onProgress(100);
+      return done;
+    }
+
+    function startAdBackgroundPreupload(file) {
+      if (!file || adMediaIsImage || file.size <= 768 * 1024) {
+        adPreupload = null;
+        return;
+      }
+      const token = Symbol("preupload");
+      const state = { token, mediaUrl: "", duration: 15, error: null, done: false, pct: 0, promise: null };
+      adPreupload = state;
+      $("#adVideoProgress").style.display = "flex";
+      $("#adVideoBar").style.width = "2%";
+      $("#adVideoPct").textContent = "0%";
+      $("#adVideoInfo").textContent = `Uploading video (${(file.size / 1048576).toFixed(1)}MB)…`;
+
+      state.promise = uploadMediaChunked(
+        file,
+        (pct) => {
+          if (adPreupload?.token !== token) return;
+          state.pct = pct;
+          $("#adVideoBar").style.width = pct + "%";
+          $("#adVideoPct").textContent = pct + "%";
+        },
+        () => adPreupload?.token !== token
+      ).then((res) => {
+        if (adPreupload?.token !== token) return null;
+        state.mediaUrl = res.mediaUrl;
+        state.duration = res.duration || 15;
+        state.done = true;
+        $("#adVideoBar").style.width = "100%";
+        $("#adVideoPct").textContent = "100%";
+        $("#adVideoInfo").textContent = "Video uploaded · Ready to save";
+        return state;
+      }).catch((err) => {
+        if (adPreupload?.token !== token) return null;
+        state.error = err;
+        $("#adVideoInfo").textContent = "Upload paused — will retry on save";
+        return null;
       });
     }
 
@@ -2067,9 +2206,9 @@
         const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
         const ctas = getAdCtas(ad);
         let thumb = `<div class="ad-thumb"><div class="ph">No media</div></div>`;
-        if (ad.video_url) thumb = `<div class="ad-thumb"><video src="${esc(ad.video_url)}" muted playsinline preload="metadata"></video><span class="play">▶</span></div>`;
-        else if (ad.image_url) thumb = `<div class="ad-thumb"><img src="${esc(ad.image_url)}" alt=""></div>`;
-        else if (p?.image_url || p?.image) thumb = `<div class="ad-thumb"><img src="${esc(p.image_url || p.image)}" alt=""></div>`;
+        if (ad.video_url) thumb = `<div class="ad-thumb"><video src="${esc(ad.video_url)}" muted playsinline preload="none"></video><span class="play">▶</span></div>`;
+        else if (ad.image_url) thumb = `<div class="ad-thumb"><img src="${esc(ad.image_url)}" loading="lazy" decoding="async" alt=""></div>`;
+        else if (p?.image_url || p?.image) thumb = `<div class="ad-thumb"><img src="${esc(p.image_url || p.image)}" loading="lazy" decoding="async" alt=""></div>`;
 
         return `<article class="ad-row">
           ${thumb}
@@ -2107,7 +2246,7 @@
       box.innerHTML = `<div class="prod-grid">` + list.map((p) => `
         <article class="prod-card">
           <div class="prod-top">
-            ${p.image ? `<img class="prod-img" src="${esc(p.image)}" alt="">` : `<div class="prod-img">□</div>`}
+            ${p.image ? `<img class="prod-img" src="${esc(p.image)}" loading="lazy" decoding="async" alt="">` : `<div class="prod-img">□</div>`}
             <div class="prod-info">
               <h3>${esc(p.name)}</h3>
               <div class="prod-price">${money(p.price)}</div>
@@ -2279,7 +2418,10 @@
       $("#previewBadge").textContent = "Draft";
       $("#linkedProdId").value = "";
       if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
-      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = false;
+      if (npImgUrl && npImgUrl.startsWith("blob:")) URL.revokeObjectURL(npImgUrl);
+      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = false; adPreupload = null;
+      npImgFile = null; npImgUrl = "";
+      $("#npImgName").textContent = "No image"; $("#npImgClear").hidden = true; $("#npImgThumb").src = DEFAULT_PROD_THUMB;
       $("#adVideoName").textContent = "No media attached";
       $("#adVideoInfo").textContent = "MP4, WebM, JPG or PNG";
       $("#adVideoThumb").textContent = "▶";
@@ -2345,24 +2487,78 @@
       $("#btnPublish").disabled = true;
       const draftLabel = $("#adSaveDraft").textContent;
       const pubLabel = $("#btnPublish").textContent;
-      if (intent === "unpaid") $("#btnPublish").textContent = adMediaFile ? "Uploading…" : "Saving…";
-      else $("#adSaveDraft").textContent = adMediaFile ? "Uploading…" : "Saving…";
+      const setSaveBtnText = (txt) => {
+        if (intent === "unpaid") $("#btnPublish").textContent = txt;
+        else $("#adSaveDraft").textContent = txt;
+      };
+      setSaveBtnText(adMediaFile ? "Preparing…" : "Saving…");
       try {
         if (prodMode === "new") {
-          const pRes = await apiRequest("/partner-workspace/products", {
-            method: "POST",
-            body: {
-              name: $("#npName").value.trim(),
-              category: $("#npCategory").value || "other",
-              price: Number($("#npPrice").value) || 0,
-              stock: Number($("#npStock").value) || 0,
-              desc: $("#npDesc").value.trim(),
-              status: "active"
-            }
-          });
-          if (pRes?.product) productId = pRes.product.id;
+          setSaveBtnText("Saving product…");
+          const pfd = new FormData();
+          pfd.append("name", $("#npName").value.trim());
+          pfd.append("category", $("#npCategory").value || "other");
+          pfd.append("price", String(Number($("#npPrice").value) || 0));
+          pfd.append("stock", String(Number($("#npStock").value) || 0));
+          pfd.append("desc", $("#npDesc").value.trim());
+          pfd.append("status", "active");
+          if (npImgFile) {
+            const optProdImg = await optimizeImageFile(npImgFile);
+            pfd.append("image", optProdImg);
+          }
+          const pRes = await xhrUpload("/partner-workspace/products", "POST", pfd);
+          if (pRes?.product) {
+            productId = pRes.product.id;
+            STATE.products.unshift(pRes.product);
+            updateNavCounts();
+            // Switch to link mode so a subsequent retry never creates duplicate products
+            $("#linkedProdId").value = String(productId);
+            setProdMode("link");
+            npImgFile = null;
+          }
         }
 
+        let uploadedMediaUrl = "";
+        let uploadedDuration = 15;
+        let singleMediaFile = adMediaFile;
+
+        if (adMediaFile) {
+          if (adMediaIsImage) {
+            setSaveBtnText("Optimizing image…");
+            singleMediaFile = await optimizeImageFile(adMediaFile);
+          } else if (adMediaFile.size > 768 * 1024) {
+            if (adPreupload && adPreupload.promise) {
+              setSaveBtnText(adPreupload.done ? "Finalizing…" : `Uploading ${adPreupload.pct || 0}%`);
+              await adPreupload.promise;
+            }
+            if (adPreupload && adPreupload.done && adPreupload.mediaUrl) {
+              uploadedMediaUrl = adPreupload.mediaUrl;
+              uploadedDuration = adPreupload.duration || 15;
+              singleMediaFile = null;
+            } else {
+              // Retry chunked upload cleanly with live percentage on the active Save button
+              const token = Symbol("retry_chunk");
+              adPreupload = { token, mediaUrl: "", duration: 15, done: false, pct: 0 };
+              $("#adVideoProgress").style.display = "flex";
+              const resUp = await uploadMediaChunked(
+                adMediaFile,
+                (pct) => {
+                  $("#adVideoBar").style.width = pct + "%";
+                  $("#adVideoPct").textContent = pct + "%";
+                  setSaveBtnText(`Uploading ${pct}%`);
+                },
+                () => false
+              );
+              uploadedMediaUrl = resUp.mediaUrl;
+              uploadedDuration = resUp.duration || 15;
+              adPreupload.mediaUrl = uploadedMediaUrl;
+              adPreupload.done = true;
+              singleMediaFile = null;
+            }
+          }
+        }
+
+        setSaveBtnText("Saving advert…");
         const fd = new FormData();
         fd.append("title", $("#adTitle").value.trim());
         fd.append("body", $("#adBody").value.trim());
@@ -2372,8 +2568,11 @@
         fd.append("end", new Date($("#adEnd").value).toISOString());
         fd.append("intent", intent);
         if (adClearMedia) fd.append("clearMedia", "1");
-        if (adMediaFile) {
-          fd.append("media", adMediaFile);
+        if (uploadedMediaUrl) {
+          fd.append("uploadedMediaUrl", uploadedMediaUrl);
+          fd.append("duration", String(uploadedDuration));
+        } else if (singleMediaFile) {
+          fd.append("media", singleMediaFile);
           $("#adVideoProgress").style.display = "flex";
         }
 
@@ -2385,14 +2584,12 @@
           (pct) => {
             $("#adVideoBar").style.width = pct + "%";
             $("#adVideoPct").textContent = pct + "%";
-            if (adMediaFile) {
-              if (intent === "unpaid") $("#btnPublish").textContent = `Uploading ${pct}%`;
-              else $("#adSaveDraft").textContent = `Uploading ${pct}%`;
-            }
+            if (singleMediaFile) setSaveBtnText(`Uploading ${pct}%`);
           }
         );
 
         $("#adVideoProgress").style.display = "none";
+        adPreupload = null;
         $("#modalAd").classList.remove("open");
         await refreshWorkspaceState(true);
         if (currentNav === "dashboard") await fetchAndRenderAnalytics();
@@ -2652,18 +2849,46 @@
       $("#adVideoThumb").textContent = "✓";
       $("#adVideoClear").hidden = false;
       updateAdPreview();
+      if (!adMediaIsImage) startAdBackgroundPreupload(f);
+      else {
+        adPreupload = null;
+        $("#adVideoProgress").style.display = "none";
+        $("#adVideoInfo").textContent = "Image ready · auto-optimized";
+      }
     };
     $("#adVideoClear").onclick = () => {
       if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
-      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = true;
+      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = true; adPreupload = null;
       $("#adVideo").value = ""; $("#adVideoName").textContent = "No media attached";
+      $("#adVideoInfo").textContent = "MP4, WebM, JPG or PNG";
+      $("#adVideoProgress").style.display = "none";
       $("#adVideoThumb").textContent = "▶"; $("#adVideoClear").hidden = true;
       updateAdPreview();
     };
+    $("#npImg").onchange = (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (f.size > 20 * 1024 * 1024) {
+        $("#npImg").value = "";
+        toast("Product image exceeds 20MB limit");
+        return;
+      }
+      if (npImgUrl && npImgUrl.startsWith("blob:")) URL.revokeObjectURL(npImgUrl);
+      npImgFile = f;
+      npImgUrl = URL.createObjectURL(f);
+      $("#npImgThumb").src = npImgUrl;
+      $("#npImgName").textContent = f.name;
+      $("#npImgClear").hidden = false;
+    };
+    $("#npImgClear").onclick = () => {
+      if (npImgUrl && npImgUrl.startsWith("blob:")) URL.revokeObjectURL(npImgUrl);
+      npImgFile = null; npImgUrl = "";
+      $("#npImg").value = ""; $("#npImgName").textContent = "No image";
+      $("#npImgThumb").src = DEFAULT_PROD_THUMB; $("#npImgClear").hidden = true;
+    };
     $("#adSaveDraft").onclick = () => saveAd("draft");
     $("#btnPublish").onclick = () => saveAd("unpaid");
-    $$("[data-close-ad]").forEach((b) => b.onclick = () => $("#modalAd").classList.remove("open"));
-    $("#modalAd").onclick = (e) => { if (e.target === $("#modalAd")) $("#modalAd").classList.remove("open"); };
+    $$("[data-close-ad]").forEach((b) => b.onclick = () => { adPreupload = null; $("#modalAd").classList.remove("open"); });
+    $("#modalAd").onclick = (e) => { if (e.target === $("#modalAd")) { adPreupload = null; $("#modalAd").classList.remove("open"); } };
 
     /* Product Modal Events */
     $("#pImg").onchange = (e) => {
@@ -2699,7 +2924,7 @@
       const origLabel = submitBtn ? submitBtn.textContent : "Save product";
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = pImgFile ? "Uploading…" : "Saving…";
+        submitBtn.textContent = pImgFile ? "Optimizing…" : "Saving…";
       }
       try {
         const fd = new FormData();
@@ -2712,7 +2937,11 @@
         fd.append("link", url);
         fd.append("desc", $("#pDesc").value.trim());
         if (pImgClear) fd.append("clearImage", "1");
-        if (pImgFile) fd.append("image", pImgFile);
+        if (pImgFile) {
+          const optImg = await optimizeImageFile(pImgFile);
+          fd.append("image", optImg);
+          if (submitBtn) submitBtn.textContent = "Uploading…";
+        }
 
         const id = $("#pId").value;
         await xhrUpload(

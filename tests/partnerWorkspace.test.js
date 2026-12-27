@@ -382,6 +382,41 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         expect(badRes.status).toBe(400);
         expect(badRes.body.success).toBe(false);
 
+        // Chunked video upload + preuploadedMediaUrl ad creation
+        const c1 = await request(app)
+            .post('/api/partner-workspace/uploads/chunk')
+            .field('uploadId', 'chunk_test_42')
+            .field('index', '0')
+            .attach('chunk', Buffer.from('00000018667479706d703432', 'hex'), 'c0.bin');
+        expect(c1.status).toBe(200);
+
+        const c2 = await request(app)
+            .post('/api/partner-workspace/uploads/chunk')
+            .field('uploadId', 'chunk_test_42')
+            .field('index', '1')
+            .attach('chunk', Buffer.from('00000000', 'hex'), 'c1.bin');
+        expect(c2.status).toBe(200);
+
+        const comp = await request(app)
+            .post('/api/partner-workspace/uploads/complete')
+            .send({ uploadId: 'chunk_test_42', totalChunks: 2, filename: 'promo.mp4', mime: 'video/mp4' });
+        expect(comp.status).toBe(200);
+        expect(comp.body.mediaUrl).toMatch(/^\/uploads\/ads\/ad_.*\.mp4$/);
+        uploadedPaths.push(path.join(REPO_ROOT, 'public', comp.body.mediaUrl));
+
+        const chunkAdRes = await request(app)
+            .post('/api/partner-workspace/ads')
+            .send({
+                title: 'Chunked Video Ad',
+                body: 'Fast parallel chunk upload',
+                start: new Date(Date.now() + 3600000).toISOString(),
+                end: new Date(Date.now() + 86400000).toISOString(),
+                intent: 'draft',
+                uploadedMediaUrl: comp.body.mediaUrl,
+            });
+        expect(chunkAdRes.status).toBe(200);
+        expect(chunkAdRes.body.success).toBe(true);
+
         for (const p of uploadedPaths) {
             try { fs.unlinkSync(p); } catch {}
         }
