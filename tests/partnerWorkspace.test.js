@@ -52,7 +52,7 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         const signupVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Signup.vue'), 'utf8');
         const dashboardVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
         const partnerHtml = fs.readFileSync(path.join(REPO_ROOT, 'views/partner-workspace.html'), 'utf8');
-        const refHtml = fs.readFileSync(path.join(REPO_ROOT, 'UI_UX-DESIGN/partnership_UIUX_SYSTEM_REFERENCE/hotbando-partner-premium.html'), 'utf8');
+        const refHtml = fs.readFileSync(path.join(REPO_ROOT, 'UI_UX-DESIGN/partnership_UIUX_SYSTEM_REFERENCE/DOC-20261227-WA0009.html'), 'utf8');
         const routerJs = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
         const appsVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/admin/Applications.vue'), 'utf8');
         const swJs = fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/sw.js'), 'utf8');
@@ -75,20 +75,21 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         const indexJs = fs.readFileSync(path.join(REPO_ROOT, 'index.js'), 'utf8');
         expect(indexJs).toContain("app.get(['/partner', '/partner/login', '/partner/signup', '/partner/apply'], servePartnerWorkspace)");
 
-        // Exact reference <style> must be preserved byte-for-byte without Tailwind/Poppins leakage
+        // Exact reference <head> + <style> from DOC-20261227-WA0009.html must be preserved byte-for-byte
         const refCss = refHtml.match(/<style>([\s\S]*?)<\/style>/)[1];
         const prodCss = partnerHtml.match(/<style>([\s\S]*?)<\/style>/)[1];
         expect(prodCss).toBe(refCss);
 
         expect(partnerHtml).toContain('HotBando <span>Partner</span>');
-        expect(partnerHtml).toContain('Campaigns &amp; Ads');
-        expect(partnerHtml).toContain('Account &amp; Status');
-        expect(partnerHtml).toContain('Live preview');
-        expect(partnerHtml).toContain('Payment confirmation');
+        expect(partnerHtml).toContain('id="adStepper"');
+        expect(partnerHtml).toContain('id="prodStepper"');
+        expect(partnerHtml).toContain('id="modalAdView"');
+        expect(partnerHtml).toContain('id="npImg"');
         expect(partnerHtml).toContain('/partner-workspace/register-or-apply');
         expect(partnerHtml).toContain('/partner-workspace/analytics');
+        expect(partnerHtml).toContain('/partner-workspace/uploads/chunk');
         expect(partnerHtml).not.toContain('Simulated demo data');
-        expect(partnerHtml).not.toContain('demoAppStatus');
+        expect(partnerHtml).not.toContain('Figures are simulated');
         expect(partnerHtml).not.toContain('hb_partner_v2');
         expect(partnerHtml).not.toContain('tailwind.js');
         expect(partnerHtml).not.toContain('Poppins');
