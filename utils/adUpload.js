@@ -7,11 +7,28 @@ const { UPLOAD_ROOT } = require('./adPolicy');
 const ALLOWED_AD_MEDIA = {
   'video/mp4': 'video',
   'video/webm': 'video',
+  'video/quicktime': 'video',
+  'video/x-m4v': 'video',
+  'video/ogg': 'video',
   'image/jpeg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
+  'image/gif': 'image',
+};
+const ALLOWED_AD_EXTS = {
+  '.mp4': 'video',
+  '.m4v': 'video',
+  '.webm': 'video',
+  '.mov': 'video',
+  '.ogv': 'video',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.webp': 'image',
+  '.gif': 'image',
 };
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_AD_MEDIA_BYTES = 100 * 1024 * 1024;
 const SOKO_UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'uploads', 'soko');
 
 const ALLOWED_PRODUCT_IMAGES = {
@@ -20,6 +37,35 @@ const ALLOWED_PRODUCT_IMAGES = {
   'image/webp': 'image',
   'image/gif': 'image',
 };
+const ALLOWED_PRODUCT_EXTS = {
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.webp': 'image',
+  '.gif': 'image',
+};
+
+function classifyAdMedia(file) {
+  if (!file) return null;
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (ALLOWED_AD_MEDIA[mime]) return ALLOWED_AD_MEDIA[mime];
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (!mime || mime === 'application/octet-stream' || mime.startsWith('video/') || mime.startsWith('image/')) {
+    return ALLOWED_AD_EXTS[ext] || null;
+  }
+  return null;
+}
+
+function classifyProductImage(file) {
+  if (!file) return null;
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (ALLOWED_PRODUCT_IMAGES[mime]) return ALLOWED_PRODUCT_IMAGES[mime];
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (!mime || mime === 'application/octet-stream' || mime.startsWith('image/')) {
+    return ALLOWED_PRODUCT_EXTS[ext] || null;
+  }
+  return null;
+}
 
 const adUpload = multer({
   storage: multer.diskStorage({
@@ -32,8 +78,11 @@ const adUpload = multer({
       cb(null, `ad_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
     },
   }),
-  limits: { fileSize: 100 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => cb(null, !!ALLOWED_AD_MEDIA[file.mimetype]),
+  limits: { fileSize: MAX_AD_MEDIA_BYTES },
+  fileFilter: (req, file, cb) => {
+    if (classifyAdMedia(file)) return cb(null, true);
+    return cb(Object.assign(new Error('Upload MP4, WebM, MOV video or JPG, PNG, WebP image.'), { statusCode: 400 }));
+  },
 });
 
 const sokoImageUpload = multer({
@@ -48,7 +97,20 @@ const sokoImageUpload = multer({
     },
   }),
   limits: { fileSize: MAX_IMAGE_BYTES },
-  fileFilter: (req, file, cb) => cb(null, !!ALLOWED_PRODUCT_IMAGES[file.mimetype]),
+  fileFilter: (req, file, cb) => {
+    if (classifyProductImage(file)) return cb(null, true);
+    return cb(Object.assign(new Error('Upload a valid product image (JPG, PNG, WebP, GIF).'), { statusCode: 400 }));
+  },
 });
 
-module.exports = { adUpload, sokoImageUpload, ALLOWED_AD_MEDIA, ALLOWED_PRODUCT_IMAGES, MAX_IMAGE_BYTES, SOKO_UPLOAD_ROOT };
+module.exports = {
+  adUpload,
+  sokoImageUpload,
+  classifyAdMedia,
+  classifyProductImage,
+  ALLOWED_AD_MEDIA,
+  ALLOWED_PRODUCT_IMAGES,
+  MAX_IMAGE_BYTES,
+  MAX_AD_MEDIA_BYTES,
+  SOKO_UPLOAD_ROOT,
+};

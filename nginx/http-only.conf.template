@@ -23,5 +23,5 @@ server {
         proxy_read_timeout 60s;
     }
 
-    client_max_body_size 50M;
+    client_max_body_size 100M;
 }

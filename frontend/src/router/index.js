@@ -192,6 +192,19 @@ const router = createRouter({
 
 // ==================== Unified RBAC Guard ====================
 router.beforeEach(async (to) => {
+  // Partner workspace is served standalone by Express using the exact reference
+  // HTML/CSS without SPA Tailwind/Poppins/dark-theme wrappers.
+  if (
+    typeof window !== 'undefined' &&
+    (to.path === '/partner' ||
+      to.path === '/partner/login' ||
+      to.path === '/partner/signup' ||
+      to.path === '/partner/apply')
+  ) {
+    window.location.assign(to.fullPath)
+    return false
+  }
+
   const stripHandoffFromQuery = (q = {}) => {
     if (!q || !q.handoff) return null
     const { handoff: _drop, ...rest } = q

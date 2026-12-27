@@ -1,0 +1,2794 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>HotBando Partner — Advertising &amp; Marketplace Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ══════════════════════════════════════════════════════════════
+       HOTBANDO PARTNER — DESIGN SYSTEM TOKENS
+       Refined, restrained, high-contrast neutral + HotBando Orange
+       ══════════════════════════════════════════════════════════════ */
+    :root, [data-theme="light"] {
+      --orange: #FF6A00;
+      --orange-h: #E65C00;
+      --orange-p: #CC5200;
+      --orange-soft: rgba(255, 106, 0, 0.09);
+      --orange-border: rgba(255, 106, 0, 0.24);
+      --orange-ring: rgba(255, 106, 0, 0.22);
+
+      --canvas: #F6F6F4;
+      --surface: #FFFFFF;
+      --surface-2: #FBFBFA;
+      --surface-3: #F1F1EE;
+
+      --ink: #0C0C0E;
+      --ink-2: #2E2E33;
+      --muted: #66666E;
+      --muted-2: #8E8E98;
+
+      --line: #E7E7E2;
+      --line-2: #D5D5CE;
+
+      --sidebar: #0A0A0B;
+      --sidebar-border: rgba(255, 255, 255, 0.07);
+      --sidebar-text: rgba(255, 255, 255, 0.66);
+      --sidebar-text-h: #FFFFFF;
+      --sidebar-active: rgba(255, 106, 0, 0.14);
+
+      --glass: rgba(255, 255, 255, 0.82);
+
+      --ok: #137333;
+      --ok-soft: #E6F4EA;
+      --ok-border: rgba(19, 115, 51, 0.2);
+
+      --warn: #B06000;
+      --warn-soft: #FEF7E0;
+      --warn-border: rgba(176, 96, 0, 0.2);
+
+      --info: #1967D2;
+      --info-soft: #E8F0FE;
+      --info-border: rgba(25, 103, 210, 0.2);
+
+      --danger: #C5221F;
+      --danger-soft: #FCE8E6;
+      --danger-border: rgba(197, 34, 31, 0.2);
+
+      --shadow-xs: 0 1px 2px rgba(12, 12, 14, 0.04);
+      --shadow-sm: 0 2px 8px rgba(12, 12, 14, 0.05), 0 1px 2px rgba(12, 12, 14, 0.03);
+      --shadow-lg: 0 24px 64px rgba(12, 12, 14, 0.18), 0 4px 16px rgba(12, 12, 14, 0.06);
+
+      --r-sm: 6px;
+      --r: 8px;
+      --r-md: 10px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --header-h: 56px;
+      --side-w: 240px;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --canvas: #09090B;
+      --surface: #121215;
+      --surface-2: #17171B;
+      --surface-3: #1E1E24;
+
+      --ink: #F4F4F6;
+      --ink-2: #D4D4DA;
+      --muted: #9898A3;
+      --muted-2: #6E6E78;
+
+      --line: #23232A;
+      --line-2: #32323C;
+
+      --sidebar: #060607;
+      --glass: rgba(18, 18, 21, 0.84);
+
+      --ok: #5BB974;
+      --ok-soft: rgba(91, 185, 116, 0.12);
+      --ok-border: rgba(91, 185, 116, 0.25);
+
+      --warn: #F29900;
+      --warn-soft: rgba(242, 153, 0, 0.12);
+      --warn-border: rgba(242, 153, 0, 0.25);
+
+      --info: #669DF6;
+      --info-soft: rgba(102, 157, 246, 0.12);
+      --info-border: rgba(102, 157, 246, 0.25);
+
+      --danger: #F28B82;
+      --danger-soft: rgba(242, 139, 130, 0.12);
+      --danger-border: rgba(242, 139, 130, 0.25);
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
+      --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65), 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--ink);
+      background: var(--canvas);
+      min-height: 100dvh;
+      -webkit-font-smoothing: antialiased;
+      font-feature-settings: "cv11", "ss01";
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    a { color: var(--orange); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--orange-ring); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* ── Animations ── */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes popIn { from { opacity: 0; transform: scale(0.97) translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes growX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes spinArch {
+      0% { stroke-dashoffset: 120; transform: rotate(0deg); }
+      50% { stroke-dashoffset: 40; }
+      100% { stroke-dashoffset: 120; transform: rotate(360deg); }
+    }
+    @keyframes okRing { to { stroke-dashoffset: 0; } }
+    @keyframes okCheck { to { stroke-dashoffset: 0; } }
+
+    /* ══════════════════════════════════════════════════════════════
+       APP SHELL
+       ══════════════════════════════════════════════════════════════ */
+    .shell { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
+    @media (min-width: 900px) {
+      .shell.has-side { grid-template-columns: var(--side-w) 1fr; }
+    }
+
+    .sidebar {
+      display: none;
+      flex-direction: column;
+      background: var(--sidebar);
+      color: var(--sidebar-text);
+      padding: 16px 12px;
+      gap: 4px;
+      border-right: 1px solid var(--sidebar-border);
+      z-index: 40;
+    }
+    .shell.has-side .sidebar { display: flex; }
+    @media (min-width: 900px) {
+      .shell.has-side .sidebar { position: sticky; top: 0; height: 100dvh; align-self: start; }
+    }
+    @media (max-width: 899px) {
+      .shell.has-side .sidebar {
+        display: none;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(var(--side-w), 84vw);
+        box-shadow: var(--shadow-lg);
+      }
+      .shell.has-side.side-open .sidebar { display: flex; animation: fadeIn 0.16s ease; }
+      .side-scrim {
+        display: none; position: fixed; inset: 0; z-index: 35;
+        background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+      }
+      .shell.side-open .side-scrim { display: block; animation: fadeIn 0.16s ease; }
+    }
+
+    .side-brand {
+      display: flex; align-items: center; gap: 10px;
+      padding: 4px 10px 16px;
+      border-bottom: 1px solid var(--sidebar-border);
+      margin-bottom: 8px;
+    }
+    .side-mark {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: var(--orange); color: #fff;
+      display: grid; place-items: center;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.02em;
+    }
+    .side-brand strong { color: #fff; font-size: 14px; font-weight: 700; letter-spacing: -0.02em; }
+    .side-brand strong span { color: var(--orange); }
+
+    .nav-group-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.32);
+      padding: 10px 10px 4px;
+    }
+    .nav-btn {
+      position: relative;
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 9px 10px; border-radius: var(--r);
+      font-size: 13px; font-weight: 500; color: var(--sidebar-text);
+      text-align: left; transition: background 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--sidebar-text-h); }
+    .nav-btn.active { background: var(--sidebar-active); color: #FFFFFF; font-weight: 600; }
+    .nav-btn.active svg { color: var(--orange); opacity: 1; }
+    .nav-btn.active::before {
+      content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px;
+      width: 3px; border-radius: 0 3px 3px 0; background: var(--orange);
+    }
+    .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; }
+    .nav-count {
+      margin-left: auto; font-size: 11px; font-weight: 600;
+      padding: 1px 6px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.72);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .side-foot {
+      margin-top: auto; padding-top: 12px;
+      border-top: 1px solid var(--sidebar-border);
+      display: grid; gap: 4px;
+    }
+    .side-user {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: var(--r-md);
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--sidebar-border);
+      margin-bottom: 6px;
+    }
+    .su-av {
+      width: 30px; height: 30px; border-radius: 50%; flex: none;
+      display: grid; place-items: center; font-size: 12px; font-weight: 700;
+      color: #fff; background: var(--orange);
+    }
+    .side-user strong {
+      display: block; color: #fff; font-size: 12.5px; font-weight: 600;
+      max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .side-user span { font-size: 11px; color: rgba(255, 255, 255, 0.45); display: flex; align-items: center; gap: 5px; }
+
+    /* Main Column */
+    .col { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
+    .topbar {
+      height: var(--header-h);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 16px;
+      background: var(--glass);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 20;
+    }
+    @media (min-width: 640px) { .topbar { padding: 0 28px; } }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .page-title {
+      font-size: 15px; font-weight: 700; letter-spacing: -0.02em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .chip {
+      max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      background: var(--orange-soft); color: var(--orange); border: 1px solid var(--orange-border);
+    }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: var(--r);
+      display: grid; place-items: center; color: var(--muted);
+      transition: background 0.14s, color 0.14s;
+    }
+    .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
+    .icon-btn svg { width: 17px; height: 17px; }
+    .menu-btn-right { display: grid; }
+    @media (min-width: 900px) { .menu-btn-right { display: none; } }
+
+    .main {
+      flex: 1; width: 100%; margin: 0 auto;
+      padding: 20px 16px calc(36px + env(safe-area-inset-bottom, 0px));
+      max-width: 1240px;
+    }
+    @media (min-width: 640px) { .main { padding: 24px 28px 48px; } }
+    .main[data-view="account"] { max-width: 780px; }
+
+    .screen { display: none; }
+    .screen.active { display: block; animation: fadeUp 0.2s var(--ease); }
+
+    /* Onboarding shell override */
+    body.onboard .topbar .menu-btn-right,
+    body.onboard .topbar .chip,
+    body.onboard .topbar #topNewAdBtn { display: none !important; }
+    body.onboard .topbar { justify-content: center; background: transparent; border-bottom: none; }
+    body.onboard .page-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .onboard-wrap { max-width: 480px; margin: 16px auto 0; }
+    @media (min-width: 640px) { .onboard-wrap { margin-top: 40px; } }
+
+    /* ══════════════════════════════════════════════════════════════
+       CORE UI PRIMITIVES
+       ══════════════════════════════════════════════════════════════ */
+    .card, .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-xs);
+    }
+    .card { padding: 24px; }
+    .panel { padding: 20px; min-width: 0; }
+
+    .card-h h1, .card-h h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.025em; }
+    .card-h p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+    .panel-h {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .panel-h h2 { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; }
+    .panel-h p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: var(--r);
+      font-size: 13px; font-weight: 600; letter-spacing: -0.01em;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s, opacity 0.14s;
+      white-space: nowrap; user-select: none;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-p { background: var(--orange); color: #fff; }
+    .btn-p:hover:not(:disabled) { background: var(--orange-h); }
+    .btn-g { background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2); }
+    .btn-g:hover:not(:disabled) { background: var(--surface-3); border-color: var(--muted-2); }
+    .btn-d { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .btn-d:hover:not(:disabled) { filter: brightness(0.96); }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: var(--r-sm); }
+    .btn-icon-sm { width: 30px; height: 30px; padding: 0; border-radius: var(--r-sm); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    /* Forms */
+    .form { display: grid; gap: 14px; }
+    .row { display: grid; gap: 12px; }
+    .row.c2 { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 520px) { .row.c2 { grid-template-columns: 1fr; } }
+
+    .field label {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 5px;
+    }
+    .field label .opt { font-weight: 400; color: var(--muted-2); font-size: 11px; }
+    .field input, .field select, .field textarea {
+      width: 100%; height: 38px; padding: 0 12px;
+      border: 1px solid var(--line-2); border-radius: var(--r);
+      background: var(--surface); font-size: 13.5px;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .field textarea { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 1.45; }
+    .field input:hover, .field select:hover, .field textarea:hover { border-color: var(--muted-2); }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-ring); outline: none;
+    }
+    .field input.is-invalid, .field select.is-invalid, .field textarea.is-invalid {
+      border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft);
+    }
+    .field-err { font-size: 11.5px; color: var(--danger); margin-top: 4px; display: none; }
+    .field-err.show { display: block; }
+    .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+    /* Status Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 22px; padding: 0 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .b-live { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .b-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulseDot 2s infinite; }
+    .b-scheduled { background: var(--info-soft); color: var(--info); border-color: var(--info-border); }
+    .b-draft { background: var(--surface-3); color: var(--muted); border-color: var(--line-2); }
+    .b-unpaid { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .b-ended { background: var(--surface-3); color: var(--muted-2); border-color: var(--line); }
+    .b-rejected { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+
+    /* Segmented control */
+    .seg {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+      padding: 3px; background: var(--surface-3); border: 1px solid var(--line);
+      border-radius: var(--r);
+    }
+    .seg button {
+      height: 30px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600;
+      color: var(--muted); transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+    }
+    .seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-xs); }
+
+    /* Empty State */
+    .empty {
+      text-align: center; padding: 48px 20px;
+      border: 1px dashed var(--line-2); border-radius: var(--r-lg);
+      background: var(--surface); display: grid; justify-items: center; gap: 8px;
+    }
+    .empty-ic {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--orange-soft); color: var(--orange);
+      display: grid; place-items: center; margin-bottom: 4px;
+    }
+    .empty strong { font-size: 14px; font-weight: 600; }
+    .empty span { font-size: 12.5px; color: var(--muted); max-width: 320px; }
+
+    /* Steps bar */
+    .steps { display: flex; gap: 6px; margin: 16px 0 8px; }
+    .step-dot { flex: 1; height: 3px; border-radius: 2px; background: var(--line-2); transition: background 0.2s; }
+    .step-dot.on { background: var(--orange); }
+    .step-dot.done { background: rgba(255, 106, 0, 0.45); }
+    .step-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 14px; }
+
+    /* Demo Notice Banner */
+    .notice-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; border-radius: var(--r);
+      background: var(--warn-soft); border: 1px solid var(--warn-border);
+      color: var(--warn); font-size: 12px; font-weight: 500;
+    }
+    .notice-bar strong { font-weight: 700; }
+
+    /* ══════════════════════════════════════════════════════════════
+       DASHBOARD
+       ══════════════════════════════════════════════════════════════ */
+    .dash { display: grid; gap: 16px; }
+    .dh { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .dh h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+    .dh p { font-size: 13px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); animation: pulseDot 2s infinite; }
+    .dh-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .rng {
+      display: inline-flex; padding: 3px; gap: 2px;
+      background: var(--surface-3); border: 1px solid var(--line); border-radius: var(--r);
+    }
+    .rng button {
+      height: 28px; min-width: 46px; padding: 0 10px; border-radius: var(--r-sm);
+      font-size: 12px; font-weight: 600; color: var(--muted); transition: all 0.14s;
+    }
+    .rng button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-xs); }
+
+    .demo-pill {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-soft);
+    }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+    .kpi {
+      display: block; width: 100%; text-align: left;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-lg); padding: 16px;
+      box-shadow: var(--shadow-xs); transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .kpi:hover { border-color: var(--line-2); }
+    .kpi.on { border-color: var(--orange); box-shadow: 0 0 0 3px var(--orange-soft); }
+    .kpi-h { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .kpi-ic {
+      width: 24px; height: 24px; border-radius: 6px;
+      display: grid; place-items: center; background: var(--orange-soft); color: var(--orange); flex: none;
+    }
+    .kpi-n {
+      margin-top: 12px; font-size: clamp(20px, 2.2vw, 26px); font-weight: 700;
+      letter-spacing: -0.035em; line-height: 1.05; font-variant-numeric: tabular-nums;
+    }
+    .kpi-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+    .spark svg { display: block; width: 64px; height: 22px; }
+    .dl { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+    .dl.up { background: var(--ok-soft); color: var(--ok); }
+    .dl.down { background: var(--danger-soft); color: var(--danger); }
+    .dl.neutral { background: var(--surface-3); color: var(--muted); }
+
+    .mks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .mks { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+    .mk {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-lg); padding: 14px 16px;
+    }
+    .mk-l { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .mk-n { font-size: 19px; font-weight: 700; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .mk-f { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--muted-2); }
+
+    .grid-main { display: grid; gap: 16px; }
+    @media (min-width: 1024px) { .grid-main { grid-template-columns: 1.65fr 1fr; } }
+
+    .legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--muted); }
+    .legend i { display: inline-block; width: 12px; height: 2px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+
+    .chart { position: relative; }
+    .chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+    .gl { stroke: var(--line); stroke-width: 1; }
+    .ax { fill: var(--muted-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .ln { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .ln.cur { stroke: var(--orange); stroke-width: 2; }
+    .ln.prev { stroke: var(--line-2); stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .vl { stroke: var(--line-2); stroke-width: 1; opacity: 0; }
+    .dt { fill: var(--surface); stroke: var(--orange); stroke-width: 2.5; opacity: 0; }
+    .tip {
+      position: absolute; top: 6px; transform: translateX(-50%); pointer-events: none;
+      min-width: 108px; background: #111113; color: #fff; border-radius: 8px;
+      padding: 7px 10px; font-size: 10.5px; line-height: 1.3; box-shadow: var(--shadow-lg);
+      opacity: 0; transition: opacity 0.12s; z-index: 3;
+    }
+    .tip b { display: block; font-size: 13px; margin: 1px 0; font-variant-numeric: tabular-nums; }
+    .tip span { color: rgba(255, 255, 255, 0.65); display: block; white-space: nowrap; }
+
+    .fn { display: grid; gap: 16px; }
+    .fn-t { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
+    .fn-t span:last-child { font-variant-numeric: tabular-nums; }
+    .fn-bar { height: 8px; margin-top: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .fn-bar i { display: block; height: 100%; border-radius: 999px; background: var(--orange); transform-origin: left; animation: growX 0.7s var(--ease); }
+    .fn-s { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+    /* Table */
+    .perf-head, .perf-row {
+      display: grid; grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(56px, 1fr));
+      gap: 8px; align-items: center; width: 100%; text-align: left;
+      padding: 10px 8px; border-bottom: 1px solid var(--line);
+    }
+    @media (min-width: 700px) {
+      .perf-head, .perf-row { grid-template-columns: minmax(0, 2.2fr) repeat(6, minmax(60px, 1fr)); }
+    }
+    @media (max-width: 699px) { .hide-sm { display: none !important; } }
+    .perf-head span, .perf-head button {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--muted-2); text-align: right;
+    }
+    .perf-head span { text-align: left; }
+    .perf-head button.on { color: var(--orange); }
+    .perf-row { border-radius: var(--r-sm); transition: background 0.12s; }
+    .perf-row:hover { background: var(--surface-2); }
+    .perf-row:last-child { border-bottom: 0; }
+    .pr-t { min-width: 0; display: grid; }
+    .pr-t strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pr-t small { font-size: 11px; color: var(--muted); }
+    .num { text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .ins { display: grid; gap: 12px; }
+    .ins-i { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+    .ins-i i {
+      flex: none; width: 22px; height: 22px; border-radius: 6px;
+      display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800;
+      background: var(--orange-soft); color: var(--orange);
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       ADS & PRODUCTS LISTS
+       ══════════════════════════════════════════════════════════════ */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .toolbar h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .fp {
+      height: 30px; padding: 0 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--line);
+      transition: all 0.14s;
+    }
+    .fp:hover { border-color: var(--line-2); color: var(--ink); }
+    .fp.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+    .stats-strip {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px;
+    }
+    @media (max-width: 720px) { .stats-strip { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 440px) { .stats-strip { grid-template-columns: repeat(2, 1fr); } }
+    .stat-mini {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-md); padding: 12px 14px;
+    }
+    .stat-mini .n { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .stat-mini .n.ac { color: var(--orange); }
+    .stat-mini .l { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .ad-list-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+    .ad-row {
+      display: grid; grid-template-columns: 76px minmax(0, 1fr) auto;
+      gap: 14px; align-items: center; padding: 14px 16px;
+      transition: background 0.12s;
+    }
+    .ad-row:hover { background: var(--surface-2); }
+    .ad-row + .ad-row { border-top: 1px solid var(--line); }
+    .ad-thumb {
+      width: 76px; height: 58px; border-radius: var(--r);
+      background: var(--surface-3); border: 1px solid var(--line);
+      overflow: hidden; display: grid; place-items: center; position: relative; flex: none;
+    }
+    .ad-thumb img, .ad-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ad-thumb .ph { font-size: 10px; font-weight: 600; color: var(--muted-2); text-align: center; }
+    .ad-thumb .play {
+      position: absolute; width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65); color: #fff;
+      display: grid; place-items: center; font-size: 9px;
+    }
+    .ad-main { min-width: 0; }
+    .ad-title { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ad-sub { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ad-meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px; color: var(--muted); }
+    .ad-meta b { color: var(--ink); font-weight: 600; margin-right: 3px; font-variant-numeric: tabular-nums; }
+    .ad-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    @media (max-width: 640px) {
+      .ad-row { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 12px; }
+      .ad-thumb { width: 64px; height: 50px; }
+      .ad-side { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
+    }
+
+    /* Products Grid */
+    .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .prod-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-lg); padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .prod-card:hover { border-color: var(--line-2); box-shadow: var(--shadow-sm); }
+    .prod-top { display: flex; gap: 12px; align-items: flex-start; }
+    .prod-img {
+      width: 56px; height: 56px; border-radius: var(--r);
+      object-fit: cover; background: var(--surface-3); border: 1px solid var(--line);
+      flex: none; display: grid; place-items: center; color: var(--muted-2); font-size: 18px;
+    }
+    .prod-info { flex: 1; min-width: 0; }
+    .prod-info h3 { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prod-price { font-size: 13px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .prod-meta { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
+    .prod-desc { font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .prod-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+    /* ══════════════════════════════════════════════════════════════
+       ACCOUNT / APPLICATION STATUS
+       ══════════════════════════════════════════════════════════════ */
+    .acct { padding: 0; overflow: hidden; }
+    .acct-hero {
+      display: flex; gap: 16px; align-items: center; padding: 20px 24px;
+      border-bottom: 1px solid var(--line); flex-wrap: wrap;
+    }
+    .acct-av {
+      width: 52px; height: 52px; border-radius: 12px; flex: none;
+      display: grid; place-items: center; font-size: 20px; font-weight: 700;
+      color: #fff; background: var(--orange);
+    }
+    .acct-id { flex: 1; min-width: 200px; }
+    .acct-id h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .acct-id p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .acct-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .acct-chip {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: var(--surface-3); border: 1px solid var(--line); color: var(--muted);
+    }
+    .acct-stats {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--line);
+    }
+    .acct-stat { padding: 14px 16px; text-align: center; }
+    .acct-stat + .acct-stat { border-left: 1px solid var(--line); }
+    .acct-stat .n { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .acct-stat .l { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .acct-sec { padding: 20px 24px; }
+    .acct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 520px) { .acct-grid { grid-template-columns: 1fr; } }
+    .acct-item {
+      padding: 12px; border-radius: var(--r);
+      background: var(--surface-2); border: 1px solid var(--line);
+    }
+    .acct-item.full { grid-column: 1 / -1; }
+    .acct-label { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-2); margin-bottom: 4px; }
+    .acct-val { font-size: 13px; font-weight: 500; word-break: break-word; }
+
+    /* ══════════════════════════════════════════════════════════════
+       MODALS & PREVIEWS
+       ══════════════════════════════════════════════════════════════ */
+    .bd {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(10, 10, 12, 0.55);
+      backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    }
+    .bd.open { display: flex; animation: fadeIn 0.16s ease; }
+    .modal {
+      width: min(100%, 520px); max-height: min(92dvh, 780px);
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-xl); box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column; overflow: hidden;
+      animation: popIn 0.2s var(--ease);
+    }
+    .modal-wide { width: min(100%, 880px); }
+    .m-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 14px 18px; border-bottom: 1px solid var(--line); flex-shrink: 0;
+    }
+    .m-bar h3 { font-size: 15px; font-weight: 700; letter-spacing: -0.015em; }
+    .m-body {
+      padding: 18px; display: grid; gap: 14px;
+      flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0;
+    }
+    .m-foot {
+      padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--line); background: var(--surface);
+      display: flex; gap: 8px; justify-content: flex-end; flex-shrink: 0;
+    }
+    @media (max-width: 520px) { .m-foot .btn { flex: 1; } }
+
+    /* Ad Creator Split Layout (Form + Live Preview) */
+    .ad-creator-grid { display: grid; gap: 20px; }
+    @media (min-width: 780px) { .ad-creator-grid { grid-template-columns: 1.25fr 0.95fr; align-items: start; } }
+
+    .ad-stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .ad-step-dot {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 6px; border-radius: var(--r); border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600;
+    }
+    .ad-step-dot span {
+      width: 18px; height: 18px; border-radius: 999px; display: grid; place-items: center;
+      background: var(--surface); border: 1px solid var(--line-2); font-size: 10.5px;
+    }
+    .ad-step-dot.on { color: var(--orange); border-color: var(--orange-border); background: var(--orange-soft); }
+    .ad-step-dot.on span { background: var(--orange); color: #fff; border-color: var(--orange); }
+    .ad-step-dot.done span { background: var(--ok); color: #fff; border-color: var(--ok); }
+    .ad-step { display: grid; gap: 12px; }
+    .ad-step[hidden] { display: none !important; }
+
+    /* Realistic Advert Preview Card */
+    .preview-shell {
+      position: sticky; top: 0;
+      background: var(--surface-2); border: 1px solid var(--line);
+      border-radius: var(--r-lg); padding: 14px;
+    }
+    .preview-label {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted-2); margin-bottom: 10px; display: flex; justify-content: space-between;
+    }
+    .ad-preview-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);
+    }
+    .ap-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+    .ap-av { width: 28px; height: 28px; border-radius: 50%; background: var(--orange); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+    .ap-brand strong { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.2; }
+    .ap-brand span { font-size: 10.5px; color: var(--muted); }
+    .ap-media {
+      aspect-ratio: 16 / 10; background: #141416; display: grid; place-items: center;
+      color: rgba(255,255,255,0.45); font-size: 12px; overflow: hidden; position: relative;
+    }
+    .ap-media img, .ap-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ap-body { padding: 12px; display: grid; gap: 8px; }
+    .ap-title { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; }
+    .ap-msg { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+    .ap-prod {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .ap-prod strong { font-weight: 600; }
+    .ap-prod span { font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; }
+    .ap-ctas { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+    .ap-cta-btn {
+      flex: 1; min-width: 110px; height: 32px; padding: 0 10px;
+      border-radius: var(--r-sm); font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--orange); color: #fff; text-decoration: none;
+    }
+    .ap-cta-btn.secondary { background: var(--surface-3); color: var(--ink); border: 1px solid var(--line-2); }
+
+    /* CTA Builder */
+    .cta-list { display: grid; gap: 8px; }
+    .cta-item {
+      display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; align-items: start;
+      padding: 10px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line);
+    }
+    @media (max-width: 560px) { .cta-item { grid-template-columns: 1fr; } }
+    .cta-item input { height: 34px; font-size: 12.5px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--surface); width: 100%; }
+
+    /* Media Dropzone */
+    .media {
+      border: 1px dashed var(--line-2); border-radius: var(--r-md);
+      background: var(--surface-2); padding: 10px 12px; display: grid; gap: 8px;
+    }
+    .media-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .media-thumb {
+      width: 44px; height: 44px; border-radius: var(--r-sm); object-fit: cover;
+      background: var(--surface-3); border: 1px solid var(--line); flex-shrink: 0;
+      display: grid; place-items: center; font-size: 14px; color: var(--muted);
+    }
+    .media-meta { flex: 1; min-width: 0; }
+    .media-meta strong { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-meta span { font-size: 11px; color: var(--muted); }
+    .file-btn { position: relative; overflow: hidden; }
+    .file-btn input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    /* Duration chips & Price box */
+    .dur-hint { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dur-chip {
+      height: 30px; padding: 0 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--line-2);
+      background: var(--surface); color: var(--ink-2); transition: all 0.14s;
+    }
+    .dur-chip:hover, .dur-chip.on { border-color: var(--orange); background: var(--orange-soft); color: var(--orange); }
+
+    .price-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; background: #0C0C0E; color: #fff; border-radius: var(--r-md);
+    }
+    .price-box .l { font-size: 10.5px; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .price-box .h { font-size: 12px; color: rgba(255,255,255,0.75); margin-top: 2px; }
+    .price-box .v { font-size: 20px; font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; }
+
+    /* Product Picker */
+    .pick-list { display: grid; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .pick {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      width: 100%; text-align: left; padding: 9px 12px; border-radius: var(--r);
+      border: 1px solid var(--line); background: var(--surface); transition: all 0.12s;
+    }
+    .pick:hover { border-color: var(--orange-border); background: var(--surface-2); }
+    .pick.on { border-color: var(--orange); background: var(--orange-soft); }
+    .pick .nm { font-size: 13px; font-weight: 600; }
+    .pick .dt { font-size: 11.5px; color: var(--muted); }
+    .pick-mark {
+      width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-2);
+      display: grid; place-items: center; font-size: 11px; color: transparent; flex: none;
+    }
+    .pick.on .pick-mark { background: var(--orange); border-color: var(--orange); color: #fff; }
+
+    /* Payment Box */
+    .pay-box {
+      padding: 16px; border-radius: var(--r-md);
+      background: var(--surface-2); border: 1px solid var(--line);
+      display: grid; gap: 8px;
+    }
+    .pay-amt { font-size: 24px; font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .pay-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .pm-btn {
+      padding: 10px 8px; border-radius: var(--r); border: 1px solid var(--line-2);
+      background: var(--surface); font-size: 12px; font-weight: 600; text-align: center;
+      transition: all 0.14s;
+    }
+    .pm-btn.on { border-color: var(--orange); background: var(--orange-soft); color: var(--orange); }
+
+    /* Loader & Toast & Confirm */
+    .loader {
+      position: fixed; inset: 0; z-index: 100; background: var(--canvas);
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    }
+    .loader.on { display: flex; }
+    .arch, .arch-success { width: 56px; height: 56px; }
+    .arch svg { width: 56px; height: 56px; transform: rotate(-90deg); }
+    .arch circle { fill: none; stroke-width: 3; stroke-linecap: round; }
+    .arch .track { stroke: var(--line-2); }
+    .arch .prog { stroke: var(--orange); stroke-dasharray: 126; stroke-dashoffset: 126; transform-origin: 50% 50%; animation: spinArch 1.1s var(--ease) infinite; }
+    .arch-success { display: none; }
+    .arch-success svg { width: 56px; height: 56px; }
+    .arch-success circle, .arch-success path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .arch-success .ok-ring { stroke: var(--ok); stroke-dasharray: 126; stroke-dashoffset: 126; }
+    .arch-success .ok-check { stroke: var(--ok); stroke-dasharray: 34; stroke-dashoffset: 34; }
+    .loader.done .arch { display: none; }
+    .loader.done .arch-success { display: block; }
+    .loader.done .ok-ring { animation: okRing 0.4s ease-out forwards; }
+    .loader.done .ok-check { animation: okCheck 0.25s 0.3s ease-out forwards; }
+    .loader p { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+
+    .toast {
+      position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%) translateY(10px);
+      display: flex; align-items: center; gap: 12px;
+      background: #111113; color: #fff; border-radius: 10px;
+      padding: 10px 14px; font-size: 12.5px; font-weight: 600;
+      box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; z-index: 150;
+      transition: opacity 0.18s, transform 0.18s var(--ease); max-width: calc(100vw - 24px);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+    .toast-undo { color: #FF9A4D; font-weight: 700; font-size: 12.5px; padding: 2px 4px; }
+
+    .cf-bd {
+      position: fixed; inset: 0; z-index: 160;
+      background: rgba(10, 10, 12, 0.55); backdrop-filter: blur(4px);
+      display: grid; place-items: center; padding: 16px;
+    }
+    .cf {
+      width: min(360px, 100%); background: var(--surface);
+      border: 1px solid var(--line); border-radius: var(--r-xl);
+      padding: 20px; box-shadow: var(--shadow-lg); animation: popIn 0.18s var(--ease);
+    }
+    .cf h4 { font-size: 15px; font-weight: 700; }
+    .cf p { font-size: 13px; color: var(--muted); margin: 6px 0 18px; }
+    .cf-a { display: flex; gap: 8px; }
+    .cf-a .btn { flex: 1; }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen Transition Loader -->
+  <div class="loader" id="loader" aria-live="polite">
+    <div class="arch" aria-hidden="true">
+      <svg viewBox="0 0 56 56">
+        <circle class="track" cx="28" cy="28" r="20"/>
+        <circle class="prog" cx="28" cy="28" r="20"/>
+      </svg>
+    </div>
+    <div class="arch-success" aria-hidden="true">
+      <svg viewBox="0 0 56 56">
+        <circle class="ok-ring" cx="28" cy="28" r="20"/>
+        <path class="ok-check" d="M18 28.5l6.2 6.2L38 20.8"/>
+      </svg>
+    </div>
+    <p id="loaderText">Setting up your partner workspace…</p>
+  </div>
+
+  <div class="shell" id="shell">
+    <div class="side-scrim" id="sideScrim"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand">
+        <div class="side-mark">HB</div>
+        <strong>HotBando <span>Partner</span></strong>
+      </div>
+
+      <div class="nav-group-label">Workspace</div>
+      <button type="button" class="nav-btn active" data-nav="dashboard">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 13V8M8 13V3M13 13V6"/></svg>
+        Dashboard
+      </button>
+      <button type="button" class="nav-btn" data-nav="ads">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 7h6M5 10h4"/></svg>
+        Campaigns &amp; Ads
+        <span class="nav-count" id="navAdsCount">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="products">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5.5L8 3l5 2.5v5L8 13l-5-2.5v-5z"/><path d="M8 8v5M3 5.5L8 8l5-2.5"/></svg>
+        Products
+        <span class="nav-count" id="navProdsCount">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="account">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="6" r="2.5"/><path d="M3 13c1.5-2.5 8.5-2.5 10 0"/></svg>
+        Account &amp; Status
+      </button>
+
+      <div class="side-foot">
+        <div class="side-user">
+          <div class="su-av" id="suAv">P</div>
+          <div style="min-width:0">
+            <strong id="suName">Partner</strong>
+            <span id="suStatus">Active</span>
+          </div>
+        </div>
+        <button type="button" class="nav-btn" id="sideTheme">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1 1M11.2 11.2l1 1M3.8 12.2l1-1M11.2 4.8l1-1"/></svg>
+          <span id="themeLabel">Dark mode</span>
+        </button>
+        <button type="button" class="nav-btn" id="sideLogout">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 3H3.5A1.5 1.5 0 002 4.5v7A1.5 1.5 0 003.5 13H6M10.5 11.5L14 8l-3.5-3.5M14 8H6"/></svg>
+          Sign out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="col">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="page-title" id="pageTitle">Partner</div>
+        </div>
+        <div class="top-right" id="topRight">
+          <button type="button" class="btn btn-p btn-sm" id="topNewAdBtn">+ New ad</button>
+          <button type="button" class="icon-btn menu-btn-right" id="menuBtnRight" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main" id="main">
+        <!-- 0. SIGN IN (signed-out visitors on /partner/login or choosing Sign in) -->
+        <section id="screen-login" class="screen">
+          <div class="onboard-wrap">
+            <div class="card">
+              <div class="card-h">
+                <h1>Sign in to Partnership</h1>
+                <p>Access your HotBando Partner workspace to manage adverts and products.</p>
+              </div>
+              <form id="formLogin" class="form" novalidate style="margin-top:16px">
+                <div class="field">
+                  <label for="plIdentifier">Phone number or Email</label>
+                  <input id="plIdentifier" autocomplete="username" placeholder="07XXXXXXXX or you@business.com" required />
+                </div>
+                <div class="field">
+                  <label for="plPassword">Password</label>
+                  <input id="plPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+                </div>
+                <div class="notice-bar" id="loginErrBar" hidden style="background:var(--danger-soft);border-color:var(--danger-border);color:var(--danger)">
+                  <span id="loginErrText"></span>
+                </div>
+                <div class="actions" style="justify-content:space-between;margin-top:4px">
+                  <button type="button" class="btn btn-g" id="goOnboardBtn">Apply as Partner</button>
+                  <button type="submit" class="btn btn-p" id="loginSubmit">Sign in</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1. ONBOARDING -->
+        <section id="screen-onboard" class="screen">
+          <div class="onboard-wrap">
+            <div class="card">
+              <div class="card-h">
+                <h1>Partner application</h1>
+                <p>Complete 3 short steps to set up your HotBando Partner workspace.</p>
+              </div>
+              <div class="steps" id="regSteps" aria-hidden="true">
+                <div class="step-dot on" data-s="1"></div>
+                <div class="step-dot" data-s="2"></div>
+                <div class="step-dot" data-s="3"></div>
+              </div>
+              <div class="step-label" id="regStepLabel">Step 1 of 3 · Business</div>
+
+              <form id="formReg" class="form" novalidate>
+                <div class="reg-step" data-step="1">
+                  <div class="form">
+                    <div class="field">
+                      <label for="regName">Business name</label>
+                      <input id="regName" autocomplete="organization" placeholder="e.g. Sunrise Foods Ltd" />
+                      <div class="field-err" id="errRegName">Enter your business name.</div>
+                    </div>
+                    <div class="field">
+                      <label for="regType">Partnership type</label>
+                      <select id="regType">
+                        <option value="advertiser">Advertiser</option>
+                        <option value="bank">Bank / leads</option>
+                        <option value="merchant">Marketplace merchant</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="regCategory">Business category</label>
+                      <select id="regCategory">
+                        <option value="retail">Retail</option>
+                        <option value="food">Food &amp; drink</option>
+                        <option value="finance">Finance</option>
+                        <option value="telco">Telecom</option>
+                        <option value="electronics">Electronics</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="reg-step" data-step="2" hidden>
+                  <div class="form">
+                    <div class="field">
+                      <label for="regContact">Contact person</label>
+                      <input id="regContact" autocomplete="name" placeholder="Full name" />
+                      <div class="field-err" id="errRegContact">Enter a contact person.</div>
+                    </div>
+                    <div class="field">
+                      <label for="regPhone">Phone number</label>
+                      <input id="regPhone" type="tel" autocomplete="tel" placeholder="+255 7XX XXX XXX" />
+                      <div class="field-err" id="errRegPhone">Enter a valid phone number.</div>
+                    </div>
+                    <div class="field">
+                      <label for="regEmail">Email address</label>
+                      <input id="regEmail" type="email" autocomplete="email" placeholder="you@business.com" />
+                      <div class="field-err" id="errRegEmail">Enter a valid email address.</div>
+                    </div>
+                    <div class="field" id="regPasswordField" hidden>
+                      <label for="regPassword">Password</label>
+                      <input id="regPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+                      <div class="field-err" id="errRegPassword">Password must be at least 6 characters.</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="reg-step" data-step="3" hidden>
+                  <div class="form">
+                    <div class="field">
+                      <label for="regCity">City or region</label>
+                      <input id="regCity" placeholder="Dar es Salaam" />
+                    </div>
+                    <div class="field">
+                      <label for="regWebsite">Website or social link <span class="opt">Optional</span></label>
+                      <input id="regWebsite" type="url" placeholder="https://example.com" />
+                      <div class="field-err" id="errRegWebsite">Enter a valid URL starting with http:// or https://</div>
+                    </div>
+                    <div class="field">
+                      <label for="regNote">What will you promote? <span class="opt">Optional</span></label>
+                      <textarea id="regNote" rows="2" placeholder="Briefly describe your products, offers, or campaigns"></textarea>
+                    </div>
+                    <div class="notice-bar">
+                      <span><strong>HotBando Partner:</strong> Applications are saved to your partner workspace and reviewed by HotBando HQ.</span>
+                    </div>
+                    <div class="notice-bar" id="regErrBar" hidden style="background:var(--danger-soft);border-color:var(--danger-border);color:var(--danger)">
+                      <span id="regErrText"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="actions" style="justify-content:space-between; margin-top:4px;">
+                  <button type="button" class="btn btn-g" id="regBack" hidden>Back</button>
+                  <div style="flex:1"></div>
+                  <button type="button" class="btn btn-p" id="regPrimary">Continue</button>
+                </div>
+              </form>
+              <div class="hint" id="onboardSignInRow" hidden style="margin-top:12px;text-align:center">Already a partner? <a href="/partner/login" id="goLoginLink">Sign in</a></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. DASHBOARD -->
+        <section id="screen-dashboard" class="screen">
+          <div id="dash"></div>
+        </section>
+
+        <!-- 3. ADS -->
+        <section id="screen-ads" class="screen">
+          <div class="stats-strip" id="stats"></div>
+          <div class="toolbar">
+            <div class="filter-pills" id="adFilterPills">
+              <button type="button" class="fp on" data-adfilter="all">All</button>
+              <button type="button" class="fp" data-adfilter="live">Live</button>
+              <button type="button" class="fp" data-adfilter="scheduled">Scheduled</button>
+              <button type="button" class="fp" data-adfilter="draft">Drafts</button>
+              <button type="button" class="fp" data-adfilter="unpaid">Unpaid</button>
+              <button type="button" class="fp" data-adfilter="ended">Ended</button>
+            </div>
+            <button type="button" class="btn btn-p btn-sm" id="btnNewAd">+ New ad</button>
+          </div>
+          <div id="adList"></div>
+        </section>
+
+        <!-- 4. PRODUCTS -->
+        <section id="screen-products" class="screen">
+          <div class="toolbar">
+            <div>
+              <h2>Marketplace products</h2>
+              <p class="hint" style="margin-top:2px">Manage products independently and link them to any campaign.</p>
+            </div>
+            <button type="button" class="btn btn-p btn-sm" id="btnNewProd">+ Add product</button>
+          </div>
+          <div id="prodList"></div>
+        </section>
+
+        <!-- 5. ACCOUNT -->
+        <section id="screen-account" class="screen">
+          <div class="card acct" id="accountCard"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       MODAL: AD CREATOR / EDITOR (WITH LIVE PREVIEW & MULTI-CTA)
+       ══════════════════════════════════════════════════════════════ -->
+  <div class="bd" id="modalAd" role="dialog" aria-modal="true" aria-labelledby="adModalTitle">
+    <div class="modal modal-wide">
+      <div class="m-bar">
+        <h3 id="adModalTitle">New advert</h3>
+        <button type="button" class="icon-btn" data-close-ad aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="m-body">
+        <div class="ad-creator-grid">
+          <!-- Left: Form Steps -->
+          <form id="formAd" novalidate>
+            <input type="hidden" id="adId" />
+            <div class="ad-stepper" id="adStepper">
+              <button type="button" class="ad-step-dot on" data-adstep="1"><span>1</span> Creative</button>
+              <button type="button" class="ad-step-dot" data-adstep="2"><span>2</span> Product</button>
+              <button type="button" class="ad-step-dot" data-adstep="3"><span>3</span> Schedule</button>
+            </div>
+
+            <!-- Step 1: Creative & Multi-CTA -->
+            <div class="ad-step" data-adstep="1">
+              <div class="field">
+                <label for="adTitle">Advert title</label>
+                <input id="adTitle" maxlength="80" placeholder="Short, clear headline" />
+                <div class="field-err" id="errAdTitle">Title is required.</div>
+              </div>
+              <div class="field">
+                <label for="adBody">Message</label>
+                <textarea id="adBody" maxlength="280" rows="3" placeholder="Tell customers what you are offering"></textarea>
+                <div class="field-err" id="errAdBody">Message is required.</div>
+              </div>
+              <div class="field">
+                <label>Media <span class="opt">Video or Image · optional</span></label>
+                <div class="media">
+                  <div class="media-row">
+                    <div class="media-thumb" id="adVideoThumb">▶</div>
+                    <div class="media-meta">
+                      <strong id="adVideoName">No media attached</strong>
+                      <span id="adVideoInfo">MP4, WebM, JPG or PNG</span>
+                    </div>
+                    <label class="btn btn-g btn-sm file-btn">Upload<input type="file" id="adVideo" accept="video/*,image/*" /></label>
+                  </div>
+                  <div id="adVideoProgress" style="display:none;align-items:center;gap:8px">
+                    <div style="flex:1;height:5px;background:var(--line);border-radius:999px;overflow:hidden"><div id="adVideoBar" style="width:0%;height:100%;background:var(--orange)"></div></div>
+                    <span id="adVideoPct" style="font-size:11px;color:var(--muted)">0%</span>
+                  </div>
+                  <button type="button" class="btn btn-g btn-sm" id="adVideoClear" hidden>Remove media</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>
+                  <span>Call-to-action buttons</span>
+                  <button type="button" class="btn btn-g btn-sm" id="btnAddCta" style="height:24px;font-size:11px">+ Add CTA</button>
+                </label>
+                <div class="cta-list" id="ctaList"></div>
+                <div class="hint">Add one or more destinations. URLs must start with http:// or https://</div>
+              </div>
+            </div>
+
+            <!-- Step 2: Product -->
+            <div class="ad-step" data-adstep="2" hidden>
+              <div class="field">
+                <label>Marketplace product</label>
+                <div class="seg" id="prodMode">
+                  <button type="button" data-mode="none" class="on">None</button>
+                  <button type="button" data-mode="link">Link existing</button>
+                  <button type="button" data-mode="new">+ Create new</button>
+                </div>
+              </div>
+
+              <div id="prodLinkBox" hidden>
+                <div class="field" style="margin-bottom:8px">
+                  <input id="prodPickSearch" type="search" placeholder="Search your products…" style="height:34px;font-size:12.5px" />
+                </div>
+                <div class="pick-list" id="prodPickList"></div>
+                <p class="hint" id="prodPickEmpty" hidden>No matching products.</p>
+              </div>
+
+              <div id="prodNewBox" hidden class="form">
+                <div class="row c2">
+                  <div class="field">
+                    <label for="npName">Product name</label>
+                    <input id="npName" placeholder="e.g. 1GB Data Pack" />
+                  </div>
+                  <div class="field">
+                    <label for="npCategory">Category</label>
+                    <select id="npCategory">
+                      <option value="">Select</option>
+                      <option value="retail">Retail</option>
+                      <option value="food">Food &amp; drink</option>
+                      <option value="electronics">Electronics</option>
+                      <option value="fashion">Fashion</option>
+                      <option value="beauty">Beauty</option>
+                      <option value="finance">Finance</option>
+                      <option value="services">Services</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row c2">
+                  <div class="field">
+                    <label for="npPrice">Price (TZS)</label>
+                    <input id="npPrice" type="number" min="0" step="100" placeholder="5000" />
+                  </div>
+                  <div class="field">
+                    <label for="npStock">Stock</label>
+                    <input id="npStock" type="number" min="0" step="1" placeholder="50" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="npDesc">Short description <span class="opt">Optional</span></label>
+                  <textarea id="npDesc" rows="2" maxlength="160" placeholder="One-line summary"></textarea>
+                </div>
+              </div>
+              <input type="hidden" id="linkedProdId" />
+            </div>
+
+            <!-- Step 3: Schedule & Pricing -->
+            <div class="ad-step" data-adstep="3" hidden>
+              <div class="field">
+                <label>Campaign duration</label>
+                <div class="dur-hint" id="durChips">
+                  <button type="button" class="dur-chip" data-hours="1">1h</button>
+                  <button type="button" class="dur-chip" data-hours="6">6h</button>
+                  <button type="button" class="dur-chip" data-hours="24">1 day</button>
+                  <button type="button" class="dur-chip" data-hours="72">3 days</button>
+                  <button type="button" class="dur-chip" data-hours="168">7 days</button>
+                  <button type="button" class="dur-chip" data-hours="336">14 days</button>
+                </div>
+              </div>
+              <div class="row c2">
+                <div class="field">
+                  <label for="adStart">Start date &amp; time</label>
+                  <input id="adStart" type="datetime-local" />
+                </div>
+                <div class="field">
+                  <label for="adEnd">End date &amp; time</label>
+                  <input id="adEnd" type="datetime-local" />
+                </div>
+              </div>
+              <div class="field-err" id="errSchedule">End time must be at least 1 hour after start time.</div>
+              <div class="price-box">
+                <div>
+                  <div class="l">Estimated charge</div>
+                  <div class="h" id="priceHours">—</div>
+                </div>
+                <div class="v" id="priceValue">—</div>
+              </div>
+              <p class="hint">Rate: TZS 2,000 per hour (minimum 1 hour). Saving a draft does not trigger payment.</p>
+            </div>
+          </form>
+
+          <!-- Right: Live Advert Preview -->
+          <div class="preview-shell">
+            <div class="preview-label">
+              <span>Live preview</span>
+              <span id="previewBadge">Draft</span>
+            </div>
+            <div class="ad-preview-card">
+              <div class="ap-header">
+                <div class="ap-av" id="prevAv">H</div>
+                <div class="ap-brand">
+                  <strong id="prevBrand">Your Business</strong>
+                  <span>Sponsored · HotBando</span>
+                </div>
+              </div>
+              <div class="ap-media" id="prevMedia">Media preview</div>
+              <div class="ap-body">
+                <div class="ap-title" id="prevTitle">Your advert headline</div>
+                <div class="ap-msg" id="prevMsg">Your message will appear here as you type.</div>
+                <div class="ap-prod" id="prevProd" hidden>
+                  <strong id="prevProdName">Product</strong>
+                  <span id="prevProdPrice">TZS 0</span>
+                </div>
+                <div class="ap-ctas" id="prevCtas"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="m-foot">
+        <button type="button" class="btn btn-g" id="adBack" style="display:none">Back</button>
+        <button type="button" class="btn btn-g" id="adSaveDraft">Save draft</button>
+        <button type="button" class="btn btn-p" id="adNext">Next</button>
+        <button type="button" class="btn btn-p" id="btnPublish" style="display:none">Review &amp; pay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       MODAL: PRODUCT
+       ══════════════════════════════════════════════════════════════ -->
+  <div class="bd" id="modalProd" role="dialog" aria-modal="true" aria-labelledby="prodModalTitle">
+    <div class="modal">
+      <div class="m-bar">
+        <h3 id="prodModalTitle">Add product</h3>
+        <button type="button" class="icon-btn" data-close-prod aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <form id="formProd" class="m-body" novalidate>
+        <input type="hidden" id="pId" />
+        <div class="field">
+          <label for="pName">Product name</label>
+          <input id="pName" placeholder="e.g. Premium Coffee Beans 500g" />
+          <div class="field-err" id="errPName">Product name is required.</div>
+        </div>
+        <div class="row c2">
+          <div class="field">
+            <label for="pPrice">Price (TZS)</label>
+            <input id="pPrice" type="number" min="0" step="100" placeholder="5000" />
+            <div class="field-err" id="errPPrice">Enter a valid price.</div>
+          </div>
+          <div class="field">
+            <label for="pStock">Stock quantity</label>
+            <input id="pStock" type="number" min="0" step="1" placeholder="50" />
+          </div>
+        </div>
+        <div class="row c2">
+          <div class="field">
+            <label for="pCategory">Category</label>
+            <select id="pCategory">
+              <option value="">Select category</option>
+              <option value="retail">Retail</option>
+              <option value="food">Food &amp; drink</option>
+              <option value="electronics">Electronics</option>
+              <option value="fashion">Fashion</option>
+              <option value="beauty">Beauty</option>
+              <option value="finance">Finance</option>
+              <option value="services">Services</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pStatus">Status</label>
+            <select id="pStatus">
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
+              <option value="out">Out of stock</option>
+            </select>
+          </div>
+        </div>
+        <div class="row c2">
+          <div class="field">
+            <label for="pSku">SKU <span class="opt">Optional</span></label>
+            <input id="pSku" placeholder="HB-001" />
+          </div>
+          <div class="field">
+            <label for="pLink">Product link <span class="opt">Optional</span></label>
+            <input id="pLink" type="url" placeholder="https://…" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Product image <span class="opt">Optional</span></label>
+          <div class="media">
+            <div class="media-row">
+              <img class="media-thumb" id="pImgThumb" alt="Preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect fill='%23efefef' width='48' height='48'/%3E%3Ctext x='24' y='29' font-size='18' text-anchor='middle' fill='%23888'%3E%2B%3C/text%3E%3C/svg%3E" />
+              <div class="media-meta">
+                <strong id="pImgName">No image</strong>
+                <span>JPG, PNG or WebP · max 10MB</span>
+              </div>
+              <label class="btn btn-g btn-sm file-btn">Upload<input type="file" id="pImg" accept="image/*" /></label>
+            </div>
+            <button type="button" class="btn btn-g btn-sm" id="pImgClear" hidden>Remove image</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pDesc">Description <span class="opt">Optional</span></label>
+          <textarea id="pDesc" rows="2" maxlength="200" placeholder="Short product description"></textarea>
+        </div>
+      </form>
+      <div class="m-foot">
+        <button type="button" class="btn btn-g" data-close-prod>Cancel</button>
+        <button type="submit" form="formProd" class="btn btn-p">Save product</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       MODAL: PAYMENT CONFIRMATION (HONEST DEMO)
+       ══════════════════════════════════════════════════════════════ -->
+  <div class="bd" id="modalPay" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+    <div class="modal">
+      <div class="m-bar">
+        <h3 id="payTitle">Payment confirmation</h3>
+        <button type="button" class="icon-btn" id="payClose" aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="m-body">
+        <div class="pay-box">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted)">Amount due</div>
+          <div class="pay-amt" id="payAmount">—</div>
+          <div class="hint" id="paySummary" style="margin:0">—</div>
+        </div>
+        <div class="field">
+          <label>Mobile money method</label>
+          <div class="pay-methods" id="payMethods">
+            <button type="button" class="pm-btn on" data-method="mpesa">M-Pesa</button>
+            <button type="button" class="pm-btn" data-method="tigopesa">Tigo Pesa</button>
+            <button type="button" class="pm-btn" data-method="airtel">Airtel Money</button>
+          </div>
+          <input type="hidden" id="payMethod" value="mpesa" />
+        </div>
+        <div class="field">
+          <label for="payPhone">Mobile money number</label>
+          <input id="payPhone" type="tel" placeholder="+255 7XX XXX XXX" autocomplete="tel" />
+          <div class="field-err" id="errPayPhone">Enter a valid mobile money number.</div>
+        </div>
+        <div class="notice-bar" id="payErrBar" hidden style="background:var(--danger-soft);border-color:var(--danger-border);color:var(--danger)"><span id="payErrText"></span></div>
+      </div>
+      <div class="m-foot">
+        <button type="button" class="btn btn-g" id="payCancel">Keep unpaid</button>
+        <button type="button" class="btn btn-p" id="payConfirm">Pay &amp; publish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AD DETAILS -->
+  <div class="bd" id="modalAdView" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="m-bar">
+        <h3>Advert details</h3>
+        <button type="button" class="icon-btn" id="avClose" aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="m-body" id="adViewBody"></div>
+      <div class="m-foot" id="adViewActions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    /* ══════════════════════════════════════════════════════════════
+       HOTBANDO PARTNER — EXACT REFERENCE UI + REAL BACKEND API
+       ══════════════════════════════════════════════════════════════ */
+    const RATE = 2000;
+    const HOUR = 36e5, DAY = 864e5;
+    const K = { theme: "hb_theme_v1", range: "hb_dash_range_v1" };
+
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+    const store = {
+      get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+      set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+    };
+
+    const STATE = {
+      authenticated: false,
+      user: null,
+      partner: null,
+      walletBalance: 0,
+      ads: [],
+      products: [],
+      analytics: null
+    };
+
+    let regStep = 1, adStep = 1, prodMode = "none", currentNav = "dashboard", adFilter = "all";
+    let adCtas = [];
+    let adMediaFile = null, adMediaUrl = "", adMediaIsImage = false, adClearMedia = false;
+    let pImgFile = null, pImgUrl = "", pImgClear = false;
+    let pendingPayAdId = null, paymentPollTimer = null, csrfToken = "";
+
+    const DEFAULT_PROD_THUMB = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect fill='%23efefef' width='48' height='48'/%3E%3Ctext x='24' y='29' font-size='18' text-anchor='middle' fill='%23888'%3E%2B%3C/text%3E%3C/svg%3E";
+
+    /* CSRF & API Client */
+    async function getCsrf(force = false) {
+      if (force) csrfToken = "";
+      if (csrfToken) return csrfToken;
+      try {
+        const res = await fetch("/api/csrf", { credentials: "same-origin", cache: "no-store" });
+        const data = await res.json();
+        csrfToken = data?.csrfToken || "";
+      } catch { csrfToken = ""; }
+      return csrfToken;
+    }
+
+    async function apiRequest(url, opts = {}) {
+      const method = (opts.method || "GET").toUpperCase();
+      const isMut = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+      const isAuthEp = /\/(?:login|register-or-apply|logout)$/.test(url);
+
+      const exec = async (retry = false) => {
+        const headers = { ...(opts.headers || {}) };
+        let body = opts.body;
+        if (body && !(body instanceof FormData) && typeof body === "object") {
+          headers["Content-Type"] = "application/json";
+          body = JSON.stringify(body);
+        }
+        if (isMut) {
+          const tok = await getCsrf(retry);
+          if (tok) headers["X-CSRF-TOKEN"] = tok;
+        }
+        const res = await fetch("/api" + url, { method, credentials: "same-origin", cache: "no-store", headers, body });
+        let data = {};
+        try { data = await res.json(); } catch {}
+        if (res.status === 403 && !retry && String(data.error || data.message || "").toLowerCase().includes("csrf")) {
+          return exec(true);
+        }
+        if (!res.ok) {
+          const err = new Error(data.message || data.error || ("Request failed (" + res.status + ")"));
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        if (isAuthEp) csrfToken = "";
+        return data;
+      };
+      return exec(false);
+    }
+
+    function xhrUpload(url, method, formData, onProgress, retry = false) {
+      return new Promise(async (resolve, reject) => {
+        const tok = await getCsrf(retry);
+        const xhr = new XMLHttpRequest();
+        xhr.open(method, "/api" + url, true);
+        xhr.withCredentials = true;
+        if (tok) xhr.setRequestHeader("X-CSRF-TOKEN", tok);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && onProgress) onProgress(Math.round((ev.loaded / ev.total) * 100));
+        };
+        xhr.onload = () => {
+          let data = {};
+          try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
+          if (xhr.status === 403 && !retry && String(data.error || data.message || "").toLowerCase().includes("csrf")) {
+            xhrUpload(url, method, formData, onProgress, true).then(resolve, reject);
+            return;
+          }
+          if (xhr.status === 413) {
+            reject(new Error("File is too large for upload limit"));
+            return;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+          else reject(new Error(data.message || data.error || ("Upload failed (" + xhr.status + ")")));
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload"));
+        xhr.send(formData);
+      });
+    }
+
+    /* Helpers */
+    const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const nf = new Intl.NumberFormat("en-US");
+    const fmt = (n) => nf.format(Math.round(n || 0));
+    const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(Math.round(n || 0));
+    const money = (n) => new Intl.NumberFormat("en-TZ", { style: "currency", currency: "TZS", maximumFractionDigits: 0 }).format(n || 0);
+    const moneyC = (n) => n >= 1e6 ? "TSh " + compact(n) : money(n);
+    const pctS = (x, d = 1) => (Number(x || 0) * 100).toFixed(d) + "%";
+    const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    const hoursBetween = (a, b) => {
+      const x = +new Date(a), y = +new Date(b);
+      if (!x || !y || y <= x) return 0;
+      return Math.ceil((y - x) / HOUR);
+    };
+    const isValidUrl = (url) => {
+      if (!url) return true;
+      try { const u = new URL(url); return u.protocol === "http:" || u.protocol === "https:"; } catch { return false; }
+    };
+    function toLocal(d) {
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    function daysLeftText(endIso) {
+      if (!endIso) return "—";
+      const ms = new Date(endIso) - Date.now();
+      if (ms <= 0) return "Ended";
+      const d = Math.floor(ms / DAY), h = Math.floor((ms % DAY) / HOUR);
+      if (d >= 1) return `${d}d ${h}h left`;
+      return h >= 1 ? `${h}h left` : "< 1h left";
+    }
+    function toast(m) {
+      const el = $("#toast");
+      el.innerHTML = "";
+      const sp = document.createElement("span"); sp.textContent = m; el.appendChild(sp);
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+    function askConfirm(title, msg, ok = "Confirm") {
+      return new Promise((res) => {
+        const el = document.createElement("div");
+        el.className = "cf-bd";
+        el.innerHTML = `<div class="cf" role="alertdialog" aria-modal="true"><h4>${esc(title)}</h4><p>${esc(msg)}</p><div class="cf-a"><button type="button" class="btn btn-g" data-v="0">Cancel</button><button type="button" class="btn btn-d" data-v="1">${esc(ok)}</button></div></div>`;
+        document.body.appendChild(el);
+        const done = (v) => { el.remove(); res(v); };
+        el.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-v]");
+          if (b) done(b.dataset.v === "1");
+          else if (e.target === el) done(false);
+        });
+      });
+    }
+
+    function getAdCtas(ad) {
+      if (Array.isArray(ad.ctas) && ad.ctas.length) return ad.ctas;
+      return [];
+    }
+    function getAdStatus(ad) { return ad.status || "draft"; }
+    function badgeHtml(status) {
+      const map = {
+        live: ["b-live", "Live"],
+        scheduled: ["b-scheduled", "Scheduled"],
+        draft: ["b-draft", "Draft"],
+        unpaid: ["b-unpaid", "Unpaid"],
+        ended: ["b-ended", "Ended"]
+      };
+      const [cls, lbl] = map[status] || map.draft;
+      return `<span class="badge ${cls}">${lbl}</span>`;
+    }
+    function partnerStatusMeta(status) {
+      const map = {
+        pending: ["b-unpaid", "Pending approval"],
+        approved: ["b-live", "Approved"],
+        rejected: ["b-rejected", "Rejected"],
+        info: ["b-scheduled", "More information required"]
+      };
+      return map[status] || map.pending;
+    }
+    function updateNavCounts() {
+      const a = $("#navAdsCount"), p = $("#navProdsCount");
+      if (a) a.textContent = STATE.ads.length;
+      if (p) p.textContent = STATE.products.length;
+    }
+
+    /* Theme */
+    function applyTheme(t) {
+      document.documentElement.setAttribute("data-theme", t);
+      store.set(K.theme, t);
+      const l = $("#themeLabel");
+      if (l) l.textContent = t === "dark" ? "Light mode" : "Dark mode";
+    }
+    const toggleTheme = () => applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "light" ? "dark" : "light");
+
+    /* Navigation */
+    function showScreen(id) {
+      $$(".screen").forEach((s) => s.classList.remove("active"));
+      const el = $("#" + id);
+      if (el) el.classList.add("active");
+    }
+    async function setNav(name) {
+      currentNav = name;
+      $$("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === name));
+      const titles = { dashboard: "Dashboard", ads: "Campaigns & Ads", products: "Products", account: "Account & Status" };
+      $("#pageTitle").textContent = titles[name] || "Partner";
+      $("#main").dataset.view = name;
+      showScreen("screen-" + name);
+      if (name === "dashboard") { dashState.animate = true; renderDashboard(); await fetchAndRenderAnalytics(); }
+      if (name === "ads") renderAds();
+      if (name === "products") renderProducts();
+      if (name === "account") renderAccount();
+      $("#shell").classList.remove("side-open");
+      window.scrollTo(0, 0);
+    }
+
+    /* Auth / Onboarding Views */
+    function openLoginScreen() {
+      document.body.classList.add("onboard");
+      $("#shell").classList.remove("has-side", "side-open");
+      $("#pageTitle").textContent = "Partner application";
+      $("#loginErrBar").hidden = true;
+      showScreen("screen-login");
+    }
+
+    function openOnboardScreen() {
+      document.body.classList.add("onboard");
+      $("#shell").classList.remove("has-side", "side-open");
+      $("#pageTitle").textContent = "Partner application";
+      $("#regErrBar").hidden = true;
+      $("#regPasswordField").hidden = !!STATE.authenticated;
+      $("#onboardSignInRow").hidden = !!STATE.authenticated;
+      prefillOnboardingForm();
+      showScreen("screen-onboard");
+      setRegStep(1);
+    }
+
+    function prefillOnboardingForm() {
+      if (STATE.partner) {
+        $("#regName").value = STATE.partner.name || "";
+        $("#regType").value = STATE.partner.type || "advertiser";
+        $("#regCategory").value = STATE.partner.category || "retail";
+        $("#regContact").value = STATE.partner.contact || "";
+        $("#regPhone").value = STATE.partner.phone || "";
+        $("#regEmail").value = STATE.partner.email || "";
+        $("#regCity").value = STATE.partner.city || "";
+        $("#regWebsite").value = STATE.partner.website || "";
+        $("#regNote").value = STATE.partner.note || "";
+      } else if (STATE.user) {
+        if (!$("#regContact").value) $("#regContact").value = STATE.user.name || "";
+        if (!$("#regPhone").value) $("#regPhone").value = STATE.user.phone_number || "";
+        if (!$("#regEmail").value) $("#regEmail").value = STATE.user.email || "";
+        if (!$("#regCity").value) $("#regCity").value = STATE.user.location || "";
+      }
+    }
+
+    function setRegStep(n) {
+      regStep = Math.max(1, Math.min(3, n));
+      $$(".reg-step").forEach((s) => { s.hidden = +s.dataset.step !== regStep; });
+      $$("#regSteps .step-dot").forEach((d) => {
+        const s = +d.dataset.s;
+        d.classList.toggle("on", s === regStep);
+        d.classList.toggle("done", s < regStep);
+      });
+      const labels = { 1: "Step 1 of 3 · Business", 2: "Step 2 of 3 · Contact", 3: "Step 3 of 3 · Presence" };
+      $("#regStepLabel").textContent = labels[regStep];
+      $("#regBack").hidden = regStep === 1;
+      $("#regPrimary").textContent = regStep === 3 ? "Submit application" : "Continue";
+    }
+    function setErr(inputId, errId, show) {
+      const inp = $("#" + inputId), err = $("#" + errId);
+      if (inp) inp.classList.toggle("is-invalid", show);
+      if (err) err.classList.toggle("show", show);
+      return !show;
+    }
+    function validateRegStep(n) {
+      if (n === 1) return setErr("regName", "errRegName", !$("#regName").value.trim());
+      if (n === 2) {
+        const a = setErr("regContact", "errRegContact", !$("#regContact").value.trim());
+        const b = setErr("regPhone", "errRegPhone", $("#regPhone").value.trim().length < 7);
+        const c = setErr("regEmail", "errRegEmail", !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("#regEmail").value.trim()));
+        const d = STATE.authenticated ? true : setErr("regPassword", "errRegPassword", $("#regPassword").value.length < 6);
+        return a && b && c && d;
+      }
+      if (n === 3) {
+        const url = $("#regWebsite").value.trim();
+        return setErr("regWebsite", "errRegWebsite", !!url && !isValidUrl(url));
+      }
+      return true;
+    }
+
+    async function submitPartnership() {
+      if (!validateRegStep(3)) return;
+      $("#regErrBar").hidden = true;
+      $("#regPrimary").disabled = true;
+      try {
+        const payload = {
+          name: $("#regName").value.trim(),
+          type: $("#regType").value,
+          category: $("#regCategory").value,
+          contact: $("#regContact").value.trim(),
+          phone: $("#regPhone").value.trim(),
+          email: $("#regEmail").value.trim(),
+          password: STATE.authenticated ? "" : $("#regPassword").value,
+          city: $("#regCity").value.trim(),
+          website: $("#regWebsite").value.trim(),
+          note: $("#regNote").value.trim()
+        };
+        const res = await apiRequest("/partner-workspace/register-or-apply", { method: "POST", body: payload });
+        const loader = $("#loader");
+        loader.classList.remove("done"); loader.classList.add("on");
+        $("#loaderText").textContent = "Setting up your partner workspace…";
+        await refreshWorkspaceState(true);
+        $("#loaderText").textContent = "Workspace ready";
+        loader.classList.add("done");
+        setTimeout(() => {
+          loader.classList.remove("on", "done");
+          enterApp();
+          toast(res.message || "Welcome aboard");
+        }, 550);
+      } catch (e) {
+        $("#regErrText").textContent = e.message || "Failed to submit application.";
+        $("#regErrBar").hidden = false;
+      } finally {
+        $("#regPrimary").disabled = false;
+      }
+    }
+
+    function enterApp() {
+      const displayName = STATE.partner?.name || STATE.user?.name || "Partner";
+      const [, stLabel] = STATE.partner ? partnerStatusMeta(STATE.partner.appStatus) : ["b-live", "Active"];
+      document.body.classList.remove("onboard");
+      $("#shell").classList.add("has-side");
+      if (STATE.partner) {
+        if (!$("#partnerChip")) {
+          $("#topRight").insertAdjacentHTML("afterbegin", `<span class="chip" id="partnerChip">${esc(displayName)}</span>`);
+        } else {
+          $("#partnerChip").textContent = displayName;
+        }
+      }
+      $("#suName").textContent = displayName;
+      $("#suStatus").textContent = stLabel;
+      $("#suAv").textContent = displayName.trim().charAt(0).toUpperCase() || "P";
+      updateNavCounts();
+      setNav(currentNav || "dashboard");
+    }
+
+    /* ── Analytics & Exact Reference Dashboard Renderer ── */
+    const dashState = { range: store.get(K.range, "7d"), metric: "v", sort: "rev", animate: true };
+    const RANGES = [["today", "Today", "vs yesterday"], ["7d", "7D", "vs prev 7 days"], ["30d", "30D", "vs prev 30 days"], ["all", "90D", "last 90 days"]];
+    const METRICS = { v: { label: "Views", type: "n" }, c: { label: "Clicks", type: "n" }, p: { label: "Purchases", type: "n" }, rev: { label: "Revenue", type: "m" } };
+    const IC = {
+      v: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>',
+      c: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 2.5l8 4.5-3.5 1-1 3.5z"/></svg>',
+      p: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h10l-1 8H4L3 5z"/><path d="M6 5V4a2 2 0 014 0v1"/></svg>',
+      rev: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M8 4.5v7M10 6.2c-.4-.5-1.1-.8-2-.8-1.1 0-2 .5-2 1.4 0 2 4 1 4 3 0 .9-.9 1.4-2 1.4-.9 0-1.6-.3-2-.9"/></svg>'
+    };
+    const deltaHtml = (c, p) => {
+      if (p === null || p === undefined) return '<span class="dl neutral">All</span>';
+      if (!p && !c) return '<span class="dl neutral">—</span>';
+      if (!p) return '<span class="dl up">New</span>';
+      const d = (c - p) / p * 100;
+      return `<span class="dl ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(d >= 10 ? 0 : 1)}%</span>`;
+    };
+    function sparkSvg(vals) {
+      const w = 64, h = 22, n = vals.length, mx = Math.max(...vals, 1), mn = Math.min(...vals, 0);
+      if (n < 2) return `<svg viewBox="0 0 ${w} ${h}"><path d="M0 ${h-2}H${w}" stroke="var(--line-2)" stroke-width="1.5" fill="none"/></svg>`;
+      const pts = vals.map((v, i) => [i / (n - 1) * (w - 2) + 1, h - 3 - (v - mn) / ((mx - mn) || 1) * (h - 6)]);
+      return `<svg viewBox="0 0 ${w} ${h}"><path d="${pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")}" fill="none" stroke="var(--orange)" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+    }
+    let dashCache = null;
+    function lbl(t, bucketType) {
+      const d = new Date(t);
+      return bucketType === "hour" ? String(d.getHours()).padStart(2, "0") + ":00" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    }
+    function chartSvg(cur, prevB, M, bucketType) {
+      const W = 640, H = 210, PL = 46, PR = 12, PT = 14, PB = 26, iw = W - PL - PR, ih = H - PT - PB, n = cur.length || 1;
+      const vals = cur.length ? cur.map((b) => Number(b[M] || 0)) : [0];
+      const pv = prevB && prevB.length === vals.length ? prevB.map((b) => Number(b[M] || 0)) : null;
+      const max = Math.max(4, ...vals, ...(pv || [0])) * 1.15;
+      const yAt = (v) => PT + ih * (1 - v / max);
+      const xs = vals.map((_, i) => n === 1 ? PL + iw / 2 : PL + i * iw / (n - 1));
+      const ys = vals.map((v) => yAt(v));
+      dashCache = { cur, prevB, W, H, PL, PR, n, xs, ys, M, bucketType };
+      let grid = "";
+      for (let k = 0; k <= 4; k++) {
+        const val = (max / 4) * k, y = yAt(val);
+        grid += `<line class="gl" x1="${PL}" x2="${W - PR}" y1="${y}" y2="${y}"/><text class="ax" x="${PL - 8}" y="${y + 3.5}" text-anchor="end">${compact(val)}</text>`;
+      }
+      const idxs = n <= 7 ? vals.map((_, i) => i) : [0, 1, 2, 3, 4].map((j) => Math.round(j * (n - 1) / 4));
+      const xl = cur.length ? idxs.map((i) => `<text class="ax" x="${xs[i]}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${lbl(cur[i].t, bucketType)}</text>`).join("") : "";
+      const pathOf = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${xs[i].toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+      const curPath = cur.length ? pathOf(vals) : "";
+      const areaPath = cur.length > 1 ? `${curPath} L${xs[n-1]},${PT+ih} L${xs[0]},${PT+ih} Z` : "";
+      return `<svg viewBox="0 0 ${W} ${H}">
+        <defs><linearGradient id="hbGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6A00" stop-opacity=".18"/><stop offset="1" stop-color="#FF6A00" stop-opacity="0"/></linearGradient></defs>
+        ${grid}${xl}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#hbGrad)"/>` : ""}
+        ${pv ? `<path class="ln prev" d="${pathOf(pv)}"/>` : ""}
+        ${curPath ? `<path class="ln cur" d="${curPath}"/>` : ""}
+        <line class="vl" x1="0" x2="0" y1="${PT}" y2="${PT + ih}"/>
+        <circle class="dt" r="4.5" cx="0" cy="0"/>
+      </svg><div class="tip"></div>`;
+    }
+
+    async function fetchAndRenderAnalytics() {
+      try {
+        const res = await apiRequest("/partner-workspace/analytics?range=" + encodeURIComponent(dashState.range));
+        if (res && res.success) {
+          STATE.analytics = res;
+          if (currentNav === "dashboard") renderDashboard();
+        }
+      } catch {}
+    }
+
+    function renderDashboard() {
+      const host = $("#dash"); if (!host) return;
+      const partner = STATE.partner || {};
+      const ads = STATE.ads;
+      const liveAds = ads.filter((a) => getAdStatus(a) === "live");
+      const draftCount = ads.filter((a) => getAdStatus(a) === "draft").length;
+      const schedCount = ads.filter((a) => getAdStatus(a) === "scheduled").length;
+      const head = `
+        <div class="dh">
+          <div>
+            <h1>Overview</h1>
+            <p>${esc(partner.name || "Your business")} · ${liveAds.length ? `<span class="live-dot"></span>${liveAds.length} live` : "0 live"} · ${schedCount} scheduled · ${draftCount} draft${draftCount === 1 ? "" : "s"}</p>
+          </div>
+          <div class="dh-r">
+            <div class="rng">${RANGES.map((r) => `<button type="button" class="${dashState.range === r[0] ? "on" : ""}" data-range="${r[0]}">${r[1]}</button>`).join("")}</div>
+          </div>
+        </div>`;
+      if (!ads.length) {
+        host.innerHTML = `<div class="dash">${head}
+          <div class="empty">
+            <div class="empty-ic">${IC.v}</div>
+            <strong>No campaigns yet</strong>
+            <span>Create your first advert to track campaign performance, schedule spending, and link marketplace products.</span>
+            <button type="button" class="btn btn-p btn-sm" style="margin-top:8px" data-newad>+ Create your first ad</button>
+          </div></div>`;
+        return;
+      }
+
+      const an = STATE.analytics || {};
+      const cur = Array.isArray(an.cur) ? an.cur : [];
+      const prevB = Array.isArray(an.prev) ? an.prev : null;
+      const tot = an.totals || { v: 0, c: 0, p: 0, rev: 0, spend: 0 };
+      const prev = an.prevTotals || null;
+      const bucketType = an.bucketType || (dashState.range === "today" ? "hour" : "day");
+      const rangeLbl = an.label || (RANGES.find((r) => r[0] === dashState.range)?.[2] || "vs prev 7 days");
+      const ctr = tot.v ? tot.c / tot.v : 0, cvr = tot.c ? tot.p / tot.c : 0, roas = tot.spend ? tot.rev / tot.spend : 0;
+
+      const kpis = ["v", "c", "p", "rev"].map((k) => `
+        <button type="button" class="kpi ${dashState.metric === k ? "on" : ""}" data-metric="${k}">
+          <div class="kpi-h"><span class="kpi-ic">${IC[k]}</span>${METRICS[k].label}</div>
+          <div class="kpi-n">${METRICS[k].type === "m" ? moneyC(tot[k]) : fmt(tot[k])}</div>
+          <div class="kpi-f">${deltaHtml(tot[k], prev ? prev[k] : null)}<span class="spark">${sparkSvg(cur.map((b) => Number(b[k] || 0)))}</span></div>
+        </button>`).join("");
+
+      const mks = [
+        ["Click rate (CTR)", pctS(ctr, 2), "Clicks ÷ views"],
+        ["Conversion (CVR)", pctS(cvr, 2), "Purchases ÷ clicks"],
+        ["Campaign spend", moneyC(tot.spend), "Scheduled cost"],
+        ["ROAS", roas.toFixed(2) + "×", "Revenue ÷ spend"]
+      ].map(([l, n, sub]) => `<div class="mk"><div class="mk-l">${l}</div><div class="mk-n">${n}</div><div class="mk-f"><span>${sub}</span></div></div>`).join("");
+
+      const M = dashState.metric;
+      const fv = tot.v, fw = (x) => fv ? Math.max(x / fv * 100, x ? 2 : 0) : 0;
+      const rows = (an.campaigns || []).filter((r) => ["live", "ended"].includes(r.status)).sort((a, b) => Number(b[dashState.sort] || 0) - Number(a[dashState.sort] || 0));
+
+      host.innerHTML = `<div class="dash">
+        ${head}
+        <div class="kpis">${kpis}</div>
+        <div class="mks">${mks}</div>
+        <div class="grid-main">
+          <div class="panel">
+            <div class="panel-h">
+              <div><h2>${METRICS[M].label} over time</h2><p><strong>${METRICS[M].type === "m" ? moneyC(tot[M]) : fmt(tot[M])}</strong> · ${esc(rangeLbl)}</p></div>
+              <div class="legend"><span><i style="background:var(--orange)"></i>Current</span>${prevB ? `<span><i style="background:var(--line-2)"></i>Previous</span>` : ""}</div>
+            </div>
+            <div class="chart">${chartSvg(cur, prevB, M, bucketType)}</div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><div><h2>Conversion funnel</h2><p>From impression to purchase</p></div></div>
+            <div class="fn">
+              <div><div class="fn-t"><span>Views</span><span>${fmt(tot.v)}</span></div><div class="fn-bar"><i style="width:${fw(tot.v)}%"></i></div></div>
+              <div><div class="fn-t"><span>Clicks</span><span>${fmt(tot.c)}</span></div><div class="fn-bar"><i style="width:${fw(tot.c)}%"></i></div><div class="fn-s">${pctS(ctr, 2)} CTR</div></div>
+              <div><div class="fn-t"><span>Purchases</span><span>${fmt(tot.p)}</span></div><div class="fn-bar"><i style="width:${fw(tot.p)}%"></i></div><div class="fn-s">${pctS(cvr, 2)} CVR</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid-main">
+          <div class="panel">
+            <div class="panel-h"><div><h2>Campaign performance</h2><p>${rows.length} published campaign${rows.length === 1 ? "" : "s"}</p></div></div>
+            ${rows.length ? `<div class="perf-head"><span>Campaign</span><button type="button" class="${dashState.sort==='v'?'on':''}" data-sort="v">Views</button><button type="button" class="${dashState.sort==='c'?'on':''}" data-sort="c">Clicks</button><button type="button" class="hide-sm ${dashState.sort==='ctr'?'on':''}" data-sort="ctr">CTR</button><button type="button" class="${dashState.sort==='p'?'on':''}" data-sort="p">Orders</button><button type="button" class="hide-sm ${dashState.sort==='rev'?'on':''}" data-sort="rev">Revenue</button><button type="button" class="hide-sm ${dashState.sort==='roas'?'on':''}" data-sort="roas">ROAS</button></div>
+            ${rows.map((r) => `<button type="button" class="perf-row" data-viewad="${r.id}">
+              <span class="pr-t"><strong>${esc(r.title)}</strong><small>${r.status === "live" ? daysLeftText(r.end) : "Ended"}</small></span>
+              <span class="num">${compact(r.v)}</span><span class="num">${compact(r.c)}</span><span class="num hide-sm">${pctS(r.ctr, 1)}</span>
+              <span class="num">${fmt(r.p)}</span><span class="num hide-sm">${moneyC(r.rev)}</span><span class="num hide-sm">${Number(r.roas || 0).toFixed(1)}×</span>
+            </button>`).join("")}` : `<p class="hint">Publish a campaign to track its performance here.</p>`}
+          </div>
+          <div class="panel">
+            <div class="panel-h"><div><h2>Workspace notes</h2><p>Quick actions &amp; hygiene</p></div></div>
+            <div class="ins">
+              ${!liveAds.length ? `<div class="ins-i"><i>!</i><span>No campaigns are live right now. Review drafts or schedule a new advert.</span></div>` : ""}
+              ${ads.filter((a) => !a.productId).length ? `<div class="ins-i"><i>i</i><span>${ads.filter((a) => !a.productId).length} advert(s) have no product linked. Link a product to track purchases.</span></div>` : ""}
+              <div class="ins-i"><i>✓</i><span>Live tracking events sync automatically from HotBando views, CTA clicks, and purchases.</span></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+      const wrap = $(".chart", host);
+      if (wrap && dashCache && cur.length) {
+        const svg = $("svg", wrap), tip = $(".tip", wrap), vl = $(".vl", svg), dt = $(".dt", svg);
+        svg.addEventListener("pointermove", (ev) => {
+          const rect = svg.getBoundingClientRect();
+          const x = (ev.clientX - rect.left) / rect.width * dashCache.W;
+          let i = dashCache.n === 1 ? 0 : Math.round((x - dashCache.PL) / (dashCache.W - dashCache.PL - dashCache.PR) * (dashCache.n - 1));
+          i = Math.max(0, Math.min(dashCache.n - 1, i));
+          const v = Number(dashCache.cur[i][dashCache.M] || 0), px = dashCache.xs[i];
+          vl.setAttribute("x1", px); vl.setAttribute("x2", px);
+          dt.setAttribute("cx", px); dt.setAttribute("cy", dashCache.ys[i]);
+          vl.style.opacity = 1; dt.style.opacity = 1;
+          tip.innerHTML = `<span>${lbl(dashCache.cur[i].t, dashCache.bucketType)}</span><b>${METRICS[dashCache.M].type === "m" ? moneyC(v) : fmt(v)}</b><span>${METRICS[dashCache.M].label}</span>`;
+          tip.style.left = Math.max(60, Math.min(rect.width - 60, px / dashCache.W * rect.width)) + "px";
+          tip.style.opacity = 1;
+        });
+        svg.addEventListener("pointerleave", () => { vl.style.opacity = 0; dt.style.opacity = 0; tip.style.opacity = 0; });
+      }
+    }
+
+    /* ── Ads Rendering & Filtering ── */
+    function renderAds() {
+      const ads = STATE.ads;
+      const counts = { total: ads.length, live: 0, scheduled: 0, draft: 0, unpaid: 0, ended: 0, paid: 0 };
+      ads.forEach((a) => {
+        const s = getAdStatus(a);
+        counts[s] = (counts[s] || 0) + 1;
+        if (a.paidAt || a.status === "live") counts.paid += Number(a.charge || 0);
+      });
+      $("#stats").innerHTML = `
+        <div class="stat-mini"><div class="n">${counts.total}</div><div class="l">Total ads</div></div>
+        <div class="stat-mini"><div class="n ac">${counts.live}</div><div class="l">Live</div></div>
+        <div class="stat-mini"><div class="n">${counts.scheduled}</div><div class="l">Scheduled</div></div>
+        <div class="stat-mini"><div class="n">${counts.draft + counts.unpaid}</div><div class="l">Draft / Unpaid</div></div>
+        <div class="stat-mini"><div class="n">${moneyC(counts.paid)}</div><div class="l">Campaign spend</div></div>`;
+
+      const filtered = adFilter === "all" ? ads : ads.filter((a) => getAdStatus(a) === adFilter);
+      const box = $("#adList");
+      if (!filtered.length) {
+        box.innerHTML = `<div class="empty"><strong>No ${adFilter === "all" ? "adverts" : adFilter + " adverts"}</strong><span>${ads.length ? "Try switching filters." : "Create your first advert to get started."}</span>${!ads.length ? `<button type="button" class="btn btn-p btn-sm" style="margin-top:8px" id="emptyNewAdBtn">+ New ad</button>` : ""}</div>`;
+        $("#emptyNewAdBtn")?.addEventListener("click", () => openAd());
+        return;
+      }
+      box.innerHTML = `<div class="ad-list-card">` + filtered.map((ad) => {
+        const st = getAdStatus(ad);
+        const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
+        const ctas = getAdCtas(ad);
+        let thumb = `<div class="ad-thumb"><div class="ph">No media</div></div>`;
+        if (ad.video_url) thumb = `<div class="ad-thumb"><video src="${esc(ad.video_url)}" muted playsinline preload="metadata"></video><span class="play">▶</span></div>`;
+        else if (ad.image_url) thumb = `<div class="ad-thumb"><img src="${esc(ad.image_url)}" alt=""></div>`;
+        else if (p?.image_url || p?.image) thumb = `<div class="ad-thumb"><img src="${esc(p.image_url || p.image)}" alt=""></div>`;
+
+        return `<article class="ad-row">
+          ${thumb}
+          <div class="ad-main">
+            <div class="ad-title">${esc(ad.title || "Untitled advert")}</div>
+            <div class="ad-sub">${esc(p?.name ? "Linked: " + p.name : (ad.body || "No description"))}</div>
+            <div class="ad-meta">
+              <span><b>${ad.hours || 0}h</b></span>
+              <span><b>${money(ad.charge || 0)}</b></span>
+              ${ctas.length ? `<span><b>${ctas.length}</b>CTA${ctas.length === 1 ? "" : "s"}</span>` : ""}
+              <span>${st === "live" ? daysLeftText(ad.end) : when(ad.start)}</span>
+            </div>
+          </div>
+          <div class="ad-side">
+            ${badgeHtml(st)}
+            <div class="actions">
+              <button type="button" class="btn btn-g btn-sm" data-viewad="${ad.id}">View</button>
+              <button type="button" class="btn btn-g btn-sm" data-editad="${ad.id}">Edit</button>
+              <button type="button" class="btn btn-d btn-sm" data-delad="${ad.id}">Delete</button>
+            </div>
+          </div>
+        </article>`;
+      }).join("") + `</div>`;
+    }
+
+    /* ── Products Rendering ── */
+    function renderProducts() {
+      const list = STATE.products;
+      const box = $("#prodList");
+      if (!list.length) {
+        box.innerHTML = `<div class="empty"><strong>No products yet</strong><span>Add products here to link them into any advertising campaign.</span><button type="button" class="btn btn-p btn-sm" style="margin-top:8px" id="emptyNewProdBtn">+ Add product</button></div>`;
+        $("#emptyNewProdBtn")?.addEventListener("click", () => openProdModal());
+        return;
+      }
+      box.innerHTML = `<div class="prod-grid">` + list.map((p) => `
+        <article class="prod-card">
+          <div class="prod-top">
+            ${p.image ? `<img class="prod-img" src="${esc(p.image)}" alt="">` : `<div class="prod-img">□</div>`}
+            <div class="prod-info">
+              <h3>${esc(p.name)}</h3>
+              <div class="prod-price">${money(p.price)}</div>
+              <div class="prod-meta">
+                <span>${p.stock ?? 0} in stock</span>
+                ${p.sku ? `<span>SKU: ${esc(p.sku)}</span>` : ""}
+                ${p.category ? `<span>${esc(p.category)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          ${p.desc ? `<p class="prod-desc">${esc(p.desc)}</p>` : ""}
+          <div class="prod-foot">
+            <span class="badge ${p.status === "active" ? "b-live" : p.status === "out" ? "b-rejected" : "b-draft"}">${esc(p.status || "active")}</span>
+            <div class="actions">
+              <button type="button" class="btn btn-g btn-sm" data-pedit="${p.id}">Edit</button>
+              <button type="button" class="btn btn-d btn-sm" data-pdel="${p.id}">Delete</button>
+            </div>
+          </div>
+        </article>`).join("") + `</div>`;
+    }
+
+    /* ── Account & Live Approval Status ── */
+    function renderAccount() {
+      const p = STATE.partner;
+      if (!p) {
+        $("#accountCard").innerHTML = `<div class="acct-sec"><p class="hint">Complete your partner application to view account details.</p><button type="button" class="btn btn-p btn-sm" style="margin-top:10px" id="btnCompleteApp">Complete application</button></div>`;
+        $("#btnCompleteApp")?.addEventListener("click", () => openOnboardScreen());
+        return;
+      }
+      const status = p.appStatus || "pending";
+      const [sCls, sLbl] = partnerStatusMeta(status);
+      $("#suStatus").textContent = sLbl;
+      let statusDesc = "Your application is pending review by HotBando HQ. You can prepare draft ads and products in the meantime.";
+      let noticeStyle = "margin-bottom:14px";
+      if (status === "approved") {
+        statusDesc = "Your partnership is approved. Active products and paid adverts go live on schedule.";
+        noticeStyle = "margin-bottom:14px;background:var(--ok-soft);border-color:var(--ok-border);color:var(--ok)";
+      } else if (status === "rejected") {
+        statusDesc = p.adminNote ? ("This application was rejected. Note: " + p.adminNote) : "This application was rejected. Update details and re-submit if eligible.";
+        noticeStyle = "margin-bottom:14px;background:var(--danger-soft);border-color:var(--danger-border);color:var(--danger)";
+      } else if (status === "info") {
+        statusDesc = "Admin requested more information. Review the note below and update your application.";
+      }
+
+      $("#accountCard").innerHTML = `
+        <div class="acct-hero">
+          <div class="acct-av">${esc((p.name || "P")[0].toUpperCase())}</div>
+          <div class="acct-id">
+            <h2>${esc(p.name)}</h2>
+            <p>${esc(p.type || "Partner")} · ${esc(p.category || "—")}</p>
+            <div class="acct-chips">
+              <span class="badge ${sCls}">${sLbl}</span>
+              <span class="acct-chip">ID: ${esc(p.accountId || "—")}</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-g btn-sm" id="btnEditApp">Edit application</button>
+        </div>
+        <div class="acct-stats">
+          <div class="acct-stat"><div class="n">${STATE.ads.length}</div><div class="l">Campaigns</div></div>
+          <div class="acct-stat"><div class="n">${STATE.ads.filter((a) => getAdStatus(a) === "live").length}</div><div class="l">Live now</div></div>
+          <div class="acct-stat"><div class="n">${STATE.products.length}</div><div class="l">Products</div></div>
+        </div>
+        <div class="acct-sec">
+          <div class="notice-bar" style="${noticeStyle}">
+            <span><strong>Application status:</strong> ${esc(statusDesc)}</span>
+          </div>
+          ${p.adminNote ? `<div class="acct-item full" style="margin-bottom:12px"><span class="acct-label">Reviewer note</span><div class="acct-val">${esc(p.adminNote)}</div></div>` : ""}
+          <div class="acct-grid">
+            <div class="acct-item"><span class="acct-label">Contact person</span><div class="acct-val">${esc(p.contact || "—")}</div></div>
+            <div class="acct-item"><span class="acct-label">Phone</span><div class="acct-val">${esc(p.phone || "—")}</div></div>
+            <div class="acct-item"><span class="acct-label">Email</span><div class="acct-val">${esc(p.email || "—")}</div></div>
+            <div class="acct-item"><span class="acct-label">City / region</span><div class="acct-val">${esc(p.city || "—")}</div></div>
+            <div class="acct-item full"><span class="acct-label">Website / social</span><div class="acct-val">${p.website && isValidUrl(p.website) ? `<a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(p.website)}</a>` : esc(p.website || "—")}</div></div>
+            ${p.note ? `<div class="acct-item full"><span class="acct-label">Promotion description</span><div class="acct-val">${esc(p.note)}</div></div>` : ""}
+          </div>
+        </div>`;
+      $("#btnEditApp")?.addEventListener("click", () => openOnboardScreen());
+    }
+
+    /* ── Ad Creator, Live Preview & Multi-CTA ── */
+    function renderCtaInputs() {
+      const box = $("#ctaList");
+      box.innerHTML = adCtas.map((c, idx) => `
+        <div class="cta-item" data-cta-idx="${idx}">
+          <input type="text" placeholder="Button label (e.g. Shop now)" value="${esc(c.label)}" data-cta-field="label" maxlength="24" />
+          <input type="url" placeholder="https://example.com" value="${esc(c.url)}" data-cta-field="url" />
+          <button type="button" class="btn btn-d btn-sm btn-icon-sm" data-cta-del="${idx}" aria-label="Remove CTA">×</button>
+        </div>`).join("");
+      updateAdPreview();
+    }
+
+    function updateAdPreview() {
+      const pName = STATE.partner?.name || STATE.user?.name || "Your Business";
+      $("#prevAv").textContent = pName.trim().charAt(0).toUpperCase() || "H";
+      $("#prevBrand").textContent = pName;
+      $("#prevTitle").textContent = $("#adTitle").value.trim() || "Your advert headline";
+      $("#prevMsg").textContent = $("#adBody").value.trim() || "Your message will appear here as you type.";
+
+      const pm = $("#prevMedia");
+      if (adMediaUrl) {
+        if (adMediaIsImage) pm.innerHTML = `<img src="${esc(adMediaUrl)}" alt="">`;
+        else pm.innerHTML = `<video src="${esc(adMediaUrl)}" muted playsinline controls></video>`;
+      } else {
+        pm.innerHTML = "Media preview";
+      }
+
+      const prodBox = $("#prevProd");
+      if (prodMode === "link" && $("#linkedProdId").value) {
+        const p = STATE.products.find((x) => String(x.id) === String($("#linkedProdId").value));
+        if (p) { prodBox.hidden = false; $("#prevProdName").textContent = p.name; $("#prevProdPrice").textContent = money(p.price); }
+        else prodBox.hidden = true;
+      } else if (prodMode === "new" && $("#npName").value.trim()) {
+        prodBox.hidden = false; $("#prevProdName").textContent = $("#npName").value.trim(); $("#prevProdPrice").textContent = money(Number($("#npPrice").value) || 0);
+      } else prodBox.hidden = true;
+
+      const ctasBox = $("#prevCtas");
+      ctasBox.innerHTML = adCtas.filter((c) => c.label.trim()).map((c, i) => `<span class="ap-cta-btn ${i > 0 ? "secondary" : ""}">${esc(c.label)}</span>`).join("") || `<span class="ap-cta-btn">Learn more</span>`;
+    }
+
+    function setAdStep(n) {
+      adStep = Math.max(1, Math.min(3, n));
+      $$(".ad-step[data-adstep]").forEach((el) => { el.hidden = +el.dataset.adstep !== adStep; });
+      $$("#adStepper [data-adstep]").forEach((b) => {
+        const i = +b.dataset.adstep;
+        b.classList.toggle("on", i === adStep);
+        b.classList.toggle("done", i < adStep);
+      });
+      $("#adBack").style.display = adStep === 1 ? "none" : "";
+      $("#adNext").style.display = adStep === 3 ? "none" : "";
+      $("#btnPublish").style.display = adStep === 3 ? "" : "none";
+    }
+    function setProdMode(mode) {
+      prodMode = mode;
+      $$("#prodMode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+      $("#prodLinkBox").hidden = mode !== "link";
+      $("#prodNewBox").hidden = mode !== "new";
+      if (mode === "link") renderProdPicker($("#linkedProdId").value || null);
+      if (mode === "none") $("#linkedProdId").value = "";
+      updateAdPreview();
+    }
+    function renderProdPicker(selectedId) {
+      const q = ($("#prodPickSearch")?.value || "").trim().toLowerCase();
+      const list = STATE.products.filter((p) => !q || `${p.name} ${p.sku || ""} ${p.category || ""}`.toLowerCase().includes(q));
+      const box = $("#prodPickList"), empty = $("#prodPickEmpty");
+      if (!list.length) { box.innerHTML = ""; empty.hidden = false; return; }
+      empty.hidden = true;
+      box.innerHTML = list.map((p) => `<button type="button" class="pick ${String(selectedId) === String(p.id) ? "on" : ""}" data-pick="${p.id}">
+        <div><div class="nm">${esc(p.name)}</div><div class="dt">${money(p.price)} · ${p.stock ?? 0} in stock</div></div>
+        <span class="pick-mark">✓</span>
+      </button>`).join("");
+    }
+    function updatePrice() {
+      const h = hoursBetween($("#adStart").value, $("#adEnd").value);
+      $("#priceValue").textContent = h ? money(h * RATE) : "—";
+      $("#priceHours").textContent = h ? `${h} hour${h === 1 ? "" : "s"} × TZS 2,000` : "Invalid range (min 1 hour)";
+      $("#errSchedule").classList.toggle("show", h <= 0);
+    }
+    function setDefaultSchedule() {
+      const start = new Date(); start.setMinutes(0, 0, 0); start.setHours(start.getHours() + 1);
+      $("#adStart").value = toLocal(start);
+      $("#adEnd").value = toLocal(new Date(start.getTime() + 24 * HOUR));
+      updatePrice();
+    }
+
+    function openAd(id) {
+      $("#formAd").reset();
+      $("#adId").value = "";
+      $("#adModalTitle").textContent = "New advert";
+      $("#previewBadge").textContent = "Draft";
+      $("#linkedProdId").value = "";
+      if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
+      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = false;
+      $("#adVideoName").textContent = "No media attached";
+      $("#adVideoInfo").textContent = "MP4, WebM, JPG or PNG";
+      $("#adVideoThumb").textContent = "▶";
+      $("#adVideoProgress").style.display = "none";
+      $("#adVideoClear").hidden = true;
+      adCtas = [{ label: "Learn more", url: "" }];
+      setProdMode("none");
+      setDefaultSchedule();
+
+      if (id) {
+        const ad = STATE.ads.find((a) => String(a.id) === String(id));
+        if (!ad) return;
+        $("#adModalTitle").textContent = "Edit advert";
+        $("#adId").value = ad.id;
+        $("#adTitle").value = ad.title || "";
+        $("#adBody").value = ad.body || "";
+        $("#previewBadge").textContent = getAdStatus(ad).toUpperCase();
+        adCtas = getAdCtas(ad).map((c) => ({ ...c }));
+        if (!adCtas.length) adCtas = [{ label: "Learn more", url: "" }];
+        if (ad.start) $("#adStart").value = toLocal(new Date(ad.start));
+        if (ad.end) $("#adEnd").value = toLocal(new Date(ad.end));
+        if (ad.video_url || ad.image_url) {
+          adMediaUrl = ad.video_url || ad.image_url;
+          adMediaIsImage = !!ad.image_url && !ad.video_url;
+          $("#adVideoName").textContent = "Attached media";
+          $("#adVideoClear").hidden = false;
+          $("#adVideoThumb").textContent = "✓";
+        }
+        if (ad.productId) { setProdMode("link"); $("#linkedProdId").value = String(ad.productId); renderProdPicker(ad.productId); }
+        updatePrice();
+      }
+      renderCtaInputs();
+      setAdStep(1);
+      $("#modalAd").classList.add("open");
+    }
+
+    async function saveAd(intent) {
+      const tOk = setErr("adTitle", "errAdTitle", !$("#adTitle").value.trim());
+      const bOk = setErr("adBody", "errAdBody", !$("#adBody").value.trim());
+      if (!tOk || !bOk) { setAdStep(1); return; }
+
+      const cleanCtas = [];
+      for (const c of adCtas) {
+        const label = c.label.trim(), url = c.url.trim();
+        if (!label && !url) continue;
+        if (url && !isValidUrl(url)) { setAdStep(1); toast("CTA URL must start with http:// or https://"); return; }
+        cleanCtas.push({ label: label || "Learn more", url });
+      }
+
+      const h = hoursBetween($("#adStart").value, $("#adEnd").value);
+      if (h <= 0) { setAdStep(3); $("#errSchedule").classList.add("show"); return; }
+
+      let productId = null;
+      if (prodMode === "link") {
+        productId = $("#linkedProdId").value || null;
+        if (!productId) { setAdStep(2); toast("Select a product to link"); return; }
+      } else if (prodMode === "new") {
+        const name = $("#npName").value.trim();
+        if (!name) { setAdStep(2); toast("Enter a product name"); return; }
+      }
+
+      $("#adSaveDraft").disabled = true;
+      $("#btnPublish").disabled = true;
+      try {
+        if (prodMode === "new") {
+          const pRes = await apiRequest("/partner-workspace/products", {
+            method: "POST",
+            body: {
+              name: $("#npName").value.trim(),
+              category: $("#npCategory").value || "other",
+              price: Number($("#npPrice").value) || 0,
+              stock: Number($("#npStock").value) || 0,
+              desc: $("#npDesc").value.trim(),
+              status: "active"
+            }
+          });
+          if (pRes?.product) productId = pRes.product.id;
+        }
+
+        const fd = new FormData();
+        fd.append("title", $("#adTitle").value.trim());
+        fd.append("body", $("#adBody").value.trim());
+        fd.append("ctas", JSON.stringify(cleanCtas));
+        if (productId) fd.append("productId", String(productId));
+        fd.append("start", new Date($("#adStart").value).toISOString());
+        fd.append("end", new Date($("#adEnd").value).toISOString());
+        fd.append("intent", intent);
+        if (adClearMedia) fd.append("clearMedia", "1");
+        if (adMediaFile) {
+          fd.append("media", adMediaFile);
+          $("#adVideoProgress").style.display = "flex";
+        }
+
+        const existingId = $("#adId").value;
+        const res = await xhrUpload(
+          existingId ? `/partner-workspace/ads/${existingId}` : "/partner-workspace/ads",
+          existingId ? "PUT" : "POST",
+          fd,
+          (pct) => { $("#adVideoBar").style.width = pct + "%"; $("#adVideoPct").textContent = pct + "%"; }
+        );
+
+        $("#adVideoProgress").style.display = "none";
+        $("#modalAd").classList.remove("open");
+        await refreshWorkspaceState(true);
+        if (currentNav === "dashboard") await fetchAndRenderAnalytics();
+        if (intent === "unpaid" && res?.ad) openPay(res.ad);
+        else toast("Draft saved");
+      } catch (e) {
+        $("#adVideoProgress").style.display = "none";
+        toast(e.message || "Failed to save advert");
+      } finally {
+        $("#adSaveDraft").disabled = false;
+        $("#btnPublish").disabled = false;
+      }
+    }
+
+    function openAdView(id) {
+      const ad = STATE.ads.find((a) => String(a.id) === String(id)); if (!ad) return;
+      const st = getAdStatus(ad);
+      const p = ad.productSnapshot || (ad.productId ? STATE.products.find((x) => String(x.id) === String(ad.productId)) : null);
+      const ctas = getAdCtas(ad);
+      const media = ad.video_url
+        ? `<video src="${esc(ad.video_url)}" controls playsinline style="width:100%;max-height:200px;border-radius:10px;background:#000"></video>`
+        : (ad.image_url ? `<img src="${esc(ad.image_url)}" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px">` : "");
+      $("#adViewBody").innerHTML = `
+        ${media}
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+          <div><h3 style="font-size:17px">${esc(ad.title)}</h3><p class="hint" style="margin-top:4px">${esc(ad.body)}</p></div>
+          ${badgeHtml(st)}
+        </div>
+        <div class="acct-grid">
+          <div class="acct-item"><span class="acct-label">Schedule</span><div class="acct-val">${when(ad.start)} → ${when(ad.end)}</div></div>
+          <div class="acct-item"><span class="acct-label">Price</span><div class="acct-val">${money(ad.charge || 0)} (${ad.hours || 0}h)</div></div>
+          <div class="acct-item"><span class="acct-label">Product</span><div class="acct-val">${p ? esc(p.name) : "None linked"}</div></div>
+          <div class="acct-item"><span class="acct-label">Payment</span><div class="acct-val">${ad.paidAt ? (ad.paymentMethod ? "Paid (" + esc(ad.paymentMethod) + ")" : "Paid") : "Unpaid"}</div></div>
+        </div>
+        ${ctas.length ? `<div class="actions">${ctas.map((c) => c.url && isValidUrl(c.url) ? `<a class="btn btn-g btn-sm" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)} ↗</a>` : `<span class="badge b-draft">${esc(c.label)}</span>`).join("")}</div>` : ""}`;
+      $("#adViewActions").innerHTML = `
+        <button type="button" class="btn btn-g" id="avEdit">Edit</button>
+        ${!ad.paidAt ? `<button type="button" class="btn btn-p" id="avPay">Review &amp; pay</button>` : ""}
+        <button type="button" class="btn btn-d" id="avDel">Delete</button>`;
+      $("#avEdit").onclick = () => { $("#modalAdView").classList.remove("open"); openAd(ad.id); };
+      if ($("#avPay")) $("#avPay").onclick = () => { $("#modalAdView").classList.remove("open"); openPay(ad); };
+      $("#avDel").onclick = async () => {
+        if (!(await askConfirm("Delete advert?", `Remove "${ad.title}" from your campaigns?`, "Delete"))) return;
+        try {
+          await apiRequest(`/partner-workspace/ads/${ad.id}`, { method: "DELETE" });
+          $("#modalAdView").classList.remove("open");
+          await refreshWorkspaceState(true);
+          if (currentNav === "dashboard") await fetchAndRenderAnalytics();
+          toast("Advert deleted");
+        } catch (e) { toast(e.message || "Failed to delete advert"); }
+      };
+      $("#modalAdView").classList.add("open");
+    }
+
+    /* ── Product Modal ── */
+    function openProdModal(id) {
+      $("#formProd").reset(); $("#pId").value = ""; $("#prodModalTitle").textContent = "Add product";
+      if (pImgUrl && pImgUrl.startsWith("blob:")) URL.revokeObjectURL(pImgUrl);
+      pImgFile = null; pImgUrl = ""; pImgClear = false;
+      $("#pImgName").textContent = "No image"; $("#pImgClear").hidden = true;
+      $("#pImgThumb").src = DEFAULT_PROD_THUMB;
+      if (id) {
+        const p = STATE.products.find((x) => String(x.id) === String(id)); if (!p) return;
+        $("#prodModalTitle").textContent = "Edit product";
+        $("#pId").value = p.id; $("#pName").value = p.name || ""; $("#pPrice").value = p.price ?? "";
+        $("#pStock").value = p.stock ?? ""; $("#pCategory").value = p.category || "";
+        $("#pSku").value = p.sku || ""; $("#pStatus").value = p.status || "active";
+        $("#pLink").value = p.link || ""; $("#pDesc").value = p.desc || "";
+        if (p.image) { pImgUrl = p.image; $("#pImgThumb").src = p.image; $("#pImgName").textContent = "Current image"; $("#pImgClear").hidden = false; }
+      }
+      $("#modalProd").classList.add("open");
+    }
+
+    /* ── Payment Modal (Real ClickPesa USSD Push) ── */
+    function stopPaymentPoll() {
+      if (paymentPollTimer) { clearInterval(paymentPollTimer); paymentPollTimer = null; }
+    }
+    function openPay(ad) {
+      pendingPayAdId = ad.id;
+      $("#payErrBar").hidden = true;
+      $("#payAmount").textContent = money(ad.charge || 0);
+      $("#paySummary").textContent = `${ad.title} · ${ad.hours}h · ${when(ad.start)} → ${when(ad.end)}`;
+      $("#payPhone").value = STATE.partner?.phone || STATE.user?.phone_number || "";
+      $$("#payMethods .pm-btn").forEach((x) => x.classList.toggle("on", x.dataset.method === "mpesa"));
+      $("#payMethod").value = "mpesa";
+      $("#modalPay").classList.add("open");
+    }
+    function closePay() { $("#modalPay").classList.remove("open"); pendingPayAdId = null; }
+
+    async function refreshWorkspaceState(silent = false) {
+      const res = await apiRequest("/partner-workspace/state");
+      STATE.authenticated = !!res.authenticated;
+      STATE.user = res.user || null;
+      STATE.partner = res.partner || null;
+      STATE.walletBalance = Number(res.walletBalance || 0);
+      STATE.ads = Array.isArray(res.ads) ? res.ads : [];
+      STATE.products = Array.isArray(res.products) ? res.products : [];
+      updateNavCounts();
+      if (!silent) {
+        if (!STATE.authenticated) {
+          if (location.pathname.startsWith("/partner/login")) openLoginScreen();
+          else openOnboardScreen();
+          return;
+        }
+        const forceOnboard = new URLSearchParams(location.search).get("onboard") === "1";
+        if ((!STATE.partner && !STATE.ads.length && !STATE.products.length) || (!STATE.partner && forceOnboard)) {
+          openOnboardScreen();
+          return;
+        }
+        enterApp();
+      } else {
+        if (currentNav === "dashboard") renderDashboard();
+        if (currentNav === "ads") renderAds();
+        if (currentNav === "products") renderProducts();
+        if (currentNav === "account") renderAccount();
+      }
+    }
+
+    /* Event Wiring */
+    $("#formLogin").onsubmit = async (e) => {
+      e.preventDefault();
+      $("#loginErrBar").hidden = true;
+      $("#loginSubmit").disabled = true;
+      try {
+        await apiRequest("/partner-workspace/login", {
+          method: "POST",
+          body: { identifier: $("#plIdentifier").value.trim(), password: $("#plPassword").value }
+        });
+        await refreshWorkspaceState(false);
+        toast("Welcome back");
+      } catch (err) {
+        $("#loginErrText").textContent = err.message || "Sign in failed.";
+        $("#loginErrBar").hidden = false;
+      } finally {
+        $("#loginSubmit").disabled = false;
+      }
+    };
+    $("#goOnboardBtn").onclick = () => openOnboardScreen();
+    $("#goLoginLink").onclick = (e) => { e.preventDefault(); openLoginScreen(); };
+
+    $("#regPrimary").onclick = () => { if (!validateRegStep(regStep)) return; if (regStep < 3) setRegStep(regStep + 1); else submitPartnership(); };
+    $("#regBack").onclick = () => setRegStep(regStep - 1);
+    $("#formReg").onsubmit = (e) => { e.preventDefault(); $("#regPrimary").click(); };
+
+    $$("[data-nav]").forEach((b) => b.onclick = () => setNav(b.dataset.nav));
+    $("#topNewAdBtn").onclick = () => openAd();
+    $("#btnNewAd").onclick = () => openAd();
+    $("#btnNewProd").onclick = () => openProdModal();
+    $("#menuBtnRight").onclick = () => $("#shell").classList.toggle("side-open");
+    $("#sideScrim").onclick = () => $("#shell").classList.remove("side-open");
+    $("#sideTheme").onclick = toggleTheme;
+    $("#sideLogout").onclick = async () => {
+      if (!(await askConfirm("Sign out?", "Sign out of your HotBando Partner session on this browser?", "Sign out"))) return;
+      try { await apiRequest("/logout", { method: "POST", body: {} }); } catch {}
+      try { await apiRequest("/hotspot/logout", { method: "POST", body: {} }); } catch {}
+      STATE.authenticated = false; STATE.user = null; STATE.partner = null; STATE.ads = []; STATE.products = []; STATE.analytics = null;
+      openLoginScreen();
+    };
+
+    $("#dash").addEventListener("click", (e) => {
+      const r = e.target.closest("[data-range]");
+      if (r) { dashState.range = r.dataset.range; store.set(K.range, dashState.range); fetchAndRenderAnalytics(); return; }
+      const m = e.target.closest("[data-metric]"); if (m) { dashState.metric = m.dataset.metric; renderDashboard(); return; }
+      const s = e.target.closest("[data-sort]"); if (s) { dashState.sort = s.dataset.sort; renderDashboard(); return; }
+      const v = e.target.closest("[data-viewad]"); if (v) { openAdView(v.dataset.viewad); return; }
+      if (e.target.closest("[data-newad]")) openAd();
+    });
+
+    $("#adFilterPills").onclick = (e) => {
+      const b = e.target.closest("[data-adfilter]"); if (!b) return;
+      adFilter = b.dataset.adfilter;
+      $$("#adFilterPills .fp").forEach((x) => x.classList.toggle("on", x === b));
+      renderAds();
+    };
+    $("#adList").onclick = async (e) => {
+      const v = e.target.closest("[data-viewad]"); if (v) return openAdView(v.dataset.viewad);
+      const ed = e.target.closest("[data-editad]"); if (ed) return openAd(ed.dataset.editad);
+      const d = e.target.closest("[data-delad]"); if (d) {
+        const gone = STATE.ads.find((x) => String(x.id) === String(d.dataset.delad)); if (!gone) return;
+        if (!(await askConfirm("Delete advert?", `Remove "${gone.title}"?`, "Delete"))) return;
+        try {
+          await apiRequest(`/partner-workspace/ads/${gone.id}`, { method: "DELETE" });
+          await refreshWorkspaceState(true);
+          if (currentNav === "dashboard") await fetchAndRenderAnalytics();
+          toast("Advert deleted");
+        } catch (err) { toast(err.message || "Failed to delete advert"); }
+      }
+    };
+    $("#prodList").onclick = async (e) => {
+      const ed = e.target.closest("[data-pedit]"); if (ed) return openProdModal(ed.dataset.pedit);
+      const d = e.target.closest("[data-pdel]"); if (d) {
+        const gone = STATE.products.find((x) => String(x.id) === String(d.dataset.pdel)); if (!gone) return;
+        if (!(await askConfirm("Delete product?", `Remove "${gone.name}"?`, "Delete"))) return;
+        try {
+          await apiRequest(`/partner-workspace/products/${gone.id}`, { method: "DELETE" });
+          await refreshWorkspaceState(true);
+          toast("Product deleted");
+        } catch (err) { toast(err.message || "Failed to delete product"); }
+      }
+    };
+
+    /* Ad Modal Events */
+    $("#adNext").onclick = () => setAdStep(adStep + 1);
+    $("#adBack").onclick = () => setAdStep(adStep - 1);
+    $$("#adStepper [data-adstep]").forEach((b) => b.onclick = () => setAdStep(+b.dataset.adstep));
+    $("#adTitle").oninput = updateAdPreview;
+    $("#adBody").oninput = updateAdPreview;
+    $("#npName").oninput = updateAdPreview;
+    $("#npPrice").oninput = updateAdPreview;
+    $("#btnAddCta").onclick = () => { adCtas.push({ label: "", url: "" }); renderCtaInputs(); };
+    $("#ctaList").oninput = (e) => {
+      const row = e.target.closest("[data-cta-idx]"); if (!row) return;
+      adCtas[+row.dataset.ctaIdx][e.target.dataset.ctaField] = e.target.value;
+      updateAdPreview();
+    };
+    $("#ctaList").onclick = (e) => {
+      const d = e.target.closest("[data-cta-del]"); if (!d) return;
+      adCtas.splice(+d.dataset.ctaDel, 1); renderCtaInputs();
+    };
+    $$("#prodMode button").forEach((b) => b.onclick = () => setProdMode(b.dataset.mode));
+    $("#prodPickSearch").oninput = () => renderProdPicker($("#linkedProdId").value || null);
+    $("#prodPickList").onclick = (e) => {
+      const p = e.target.closest("[data-pick]"); if (!p) return;
+      $("#linkedProdId").value = p.dataset.pick;
+      $$("#prodPickList .pick").forEach((x) => x.classList.toggle("on", x.dataset.pick === p.dataset.pick));
+      updateAdPreview();
+    };
+    $("#durChips").onclick = (e) => {
+      const c = e.target.closest("[data-hours]"); if (!c) return;
+      const start = new Date(); start.setMinutes(0, 0, 0); if (start < new Date()) start.setHours(start.getHours() + 1);
+      $("#adStart").value = toLocal(start);
+      $("#adEnd").value = toLocal(new Date(start.getTime() + +c.dataset.hours * HOUR));
+      $$("#durChips .dur-chip").forEach((x) => x.classList.toggle("on", x === c));
+      updatePrice();
+    };
+    ["input", "change"].forEach((ev) => { $("#adStart").addEventListener(ev, updatePrice); $("#adEnd").addEventListener(ev, updatePrice); });
+    $("#adVideo").onchange = (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (f.size > 100 * 1024 * 1024) {
+        $("#adVideo").value = "";
+        toast("Media exceeds 100MB upload limit");
+        return;
+      }
+      if (f.type && f.type.startsWith("image/") && f.size > 10 * 1024 * 1024) {
+        $("#adVideo").value = "";
+        toast("Image exceeds 10MB upload limit");
+        return;
+      }
+      if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
+      adMediaFile = f;
+      adMediaUrl = URL.createObjectURL(f);
+      adMediaIsImage = f.type.startsWith("image/") || /\\.(jpe?g|png|webp|gif)$/i.test(f.name);
+      adClearMedia = false;
+      $("#adVideoName").textContent = f.name;
+      $("#adVideoThumb").textContent = "✓";
+      $("#adVideoClear").hidden = false;
+      updateAdPreview();
+    };
+    $("#adVideoClear").onclick = () => {
+      if (adMediaUrl && adMediaUrl.startsWith("blob:")) URL.revokeObjectURL(adMediaUrl);
+      adMediaFile = null; adMediaUrl = ""; adMediaIsImage = false; adClearMedia = true;
+      $("#adVideo").value = ""; $("#adVideoName").textContent = "No media attached";
+      $("#adVideoThumb").textContent = "▶"; $("#adVideoClear").hidden = true;
+      updateAdPreview();
+    };
+    $("#adSaveDraft").onclick = () => saveAd("draft");
+    $("#btnPublish").onclick = () => saveAd("unpaid");
+    $$("[data-close-ad]").forEach((b) => b.onclick = () => $("#modalAd").classList.remove("open"));
+    $("#modalAd").onclick = (e) => { if (e.target === $("#modalAd")) $("#modalAd").classList.remove("open"); };
+
+    /* Product Modal Events */
+    $("#pImg").onchange = (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (f.size > 10 * 1024 * 1024) {
+        $("#pImg").value = "";
+        toast("Product image exceeds 10MB limit");
+        return;
+      }
+      if (pImgUrl && pImgUrl.startsWith("blob:")) URL.revokeObjectURL(pImgUrl);
+      pImgFile = f;
+      pImgUrl = URL.createObjectURL(f);
+      pImgClear = false;
+      $("#pImgThumb").src = pImgUrl;
+      $("#pImgName").textContent = f.name;
+      $("#pImgClear").hidden = false;
+    };
+    $("#pImgClear").onclick = () => {
+      if (pImgUrl && pImgUrl.startsWith("blob:")) URL.revokeObjectURL(pImgUrl);
+      pImgFile = null; pImgUrl = ""; pImgClear = true;
+      $("#pImg").value = ""; $("#pImgName").textContent = "No image";
+      $("#pImgThumb").src = DEFAULT_PROD_THUMB; $("#pImgClear").hidden = true;
+    };
+    $("#formProd").onsubmit = async (e) => {
+      e.preventDefault();
+      const okN = setErr("pName", "errPName", !$("#pName").value.trim());
+      const okP = setErr("pPrice", "errPPrice", $("#pPrice").value === "" || Number($("#pPrice").value) < 0);
+      if (!okN || !okP) return;
+      const url = $("#pLink").value.trim();
+      if (url && !isValidUrl(url)) { toast("Product link must start with http:// or https://"); return; }
+
+      const submitBtn = document.querySelector('#modalProd button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append("name", $("#pName").value.trim());
+        fd.append("price", String(Number($("#pPrice").value) || 0));
+        fd.append("stock", String(Number($("#pStock").value) || 0));
+        fd.append("category", $("#pCategory").value || "other");
+        fd.append("status", $("#pStatus").value || "active");
+        fd.append("sku", $("#pSku").value.trim());
+        fd.append("link", url);
+        fd.append("desc", $("#pDesc").value.trim());
+        if (pImgClear) fd.append("clearImage", "1");
+        if (pImgFile) fd.append("image", pImgFile);
+
+        const id = $("#pId").value;
+        await xhrUpload(id ? `/partner-workspace/products/${id}` : "/partner-workspace/products", id ? "PUT" : "POST", fd);
+        $("#modalProd").classList.remove("open");
+        await refreshWorkspaceState(true);
+        toast("Product saved");
+      } catch (err) {
+        toast(err.message || "Failed to save product");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    };
+    $$("[data-close-prod]").forEach((b) => b.onclick = () => $("#modalProd").classList.remove("open"));
+    $("#modalProd").onclick = (e) => { if (e.target === $("#modalProd")) $("#modalProd").classList.remove("open"); };
+
+    /* Payment Modal Events */
+    $$("#payMethods .pm-btn").forEach((b) => b.onclick = () => {
+      $$("#payMethods .pm-btn").forEach((x) => x.classList.toggle("on", x === b));
+      $("#payMethod").value = b.dataset.method;
+    });
+    $("#payClose").onclick = closePay; $("#payCancel").onclick = closePay;
+    $("#payConfirm").onclick = async () => {
+      const phone = $("#payPhone").value.trim();
+      if (!setErr("payPhone", "errPayPhone", phone.length < 9)) return;
+      const adId = pendingPayAdId, method = $("#payMethod").value;
+      if (!adId) return;
+      $("#payErrBar").hidden = true;
+      $("#payConfirm").disabled = true;
+      try {
+        const res = await apiRequest(`/partner-workspace/ads/${adId}/pay`, { method: "POST", body: { method, phone } });
+        if (res.paid) {
+          closePay();
+          const loader = $("#loader"); loader.classList.remove("done"); loader.classList.add("on");
+          $("#loaderText").textContent = "Payment confirmed!";
+          await refreshWorkspaceState(true);
+          $("#loaderText").textContent = "Workspace ready";
+          loader.classList.add("done");
+          setTimeout(() => { loader.classList.remove("on", "done"); toast(res.message || "Advert published"); }, 600);
+          return;
+        }
+        const orderRef = res.orderReference;
+        closePay();
+        const loader = $("#loader"); loader.classList.remove("done"); loader.classList.add("on");
+        $("#loaderText").textContent = "Check your phone and enter PIN to confirm payment…";
+        let attempts = 0;
+        stopPaymentPoll();
+        paymentPollTimer = setInterval(async () => {
+          attempts++;
+          try {
+            const st = await apiRequest("/partner-workspace/payments/" + encodeURIComponent(orderRef) + "/status");
+            if (st.paid) {
+              stopPaymentPoll();
+              $("#loaderText").textContent = "Payment confirmed";
+              loader.classList.add("done");
+              await refreshWorkspaceState(true);
+              if (currentNav === "dashboard") await fetchAndRenderAnalytics();
+              setTimeout(() => { loader.classList.remove("on", "done"); toast(st.message || "Payment confirmed"); }, 600);
+            } else if (st.status === "FAILED" || st.status === "CANCELLED" || st.status === "CANCELED") {
+              stopPaymentPoll();
+              loader.classList.remove("on", "done");
+              toast(st.message || "Payment was not completed");
+            } else if (attempts >= 24) {
+              stopPaymentPoll();
+              loader.classList.remove("on", "done");
+              await refreshWorkspaceState(true);
+              toast("Payment still pending — refresh once confirmed on your phone");
+            }
+          } catch {
+            if (attempts >= 24) { stopPaymentPoll(); loader.classList.remove("on", "done"); }
+          }
+        }, 3000);
+      } catch (err) {
+        $("#payErrText").textContent = err.message || "Payment initiation failed.";
+        $("#payErrBar").hidden = false;
+      } finally {
+        $("#payConfirm").disabled = false;
+      }
+    };
+    $("#avClose").onclick = () => $("#modalAdView").classList.remove("open");
+    $("#modalAdView").onclick = (e) => { if (e.target === $("#modalAdView")) $("#modalAdView").classList.remove("open"); };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { $$(".bd.open").forEach((m) => m.classList.remove("open")); $("#shell").classList.remove("side-open"); }
+    });
+
+    /* Boot */
+    async function boot() {
+      applyTheme(store.get(K.theme, "light") === "dark" ? "dark" : "light");
+      try {
+        await refreshWorkspaceState(false);
+      } catch {
+        openOnboardScreen();
+        toast("Could not connect to partner server");
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>

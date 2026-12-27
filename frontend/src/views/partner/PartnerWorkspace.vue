@@ -17,53 +17,49 @@
       <p>{{ loaderText }}</p>
     </div>
 
-    <div class="shell" :class="{ 'has-side': !isOnboardMode, 'side-open': sideOpen }">
-      <div class="side-scrim" @click="sideOpen = false"></div>
+    <div class="shell" id="shell" :class="{ 'has-side': !isOnboardMode, 'side-open': sideOpen }">
+      <div class="side-scrim" id="sideScrim" @click="sideOpen = false"></div>
 
       <!-- Sidebar -->
-      <aside class="sidebar">
+      <aside class="sidebar" id="sidebar">
         <div class="side-brand">
           <div class="side-mark">HB</div>
           <strong>HotBando <span>Partner</span></strong>
         </div>
 
         <div class="nav-group-label">Workspace</div>
-        <button type="button" class="nav-btn" :class="{ active: currentNav === 'dashboard' }" @click="setNav('dashboard')">
+        <button type="button" class="nav-btn" data-nav="dashboard" :class="{ active: currentNav === 'dashboard' }" @click="setNav('dashboard')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 13V8M8 13V3M13 13V6" /></svg>
           Dashboard
         </button>
-        <button type="button" class="nav-btn" :class="{ active: currentNav === 'ads' }" @click="setNav('ads')">
+        <button type="button" class="nav-btn" data-nav="ads" :class="{ active: currentNav === 'ads' }" @click="setNav('ads')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M5 7h6M5 10h4" /></svg>
           Campaigns &amp; Ads
-          <span class="nav-count">{{ ads.length }}</span>
+          <span class="nav-count" id="navAdsCount">{{ ads.length }}</span>
         </button>
-        <button type="button" class="nav-btn" :class="{ active: currentNav === 'products' }" @click="setNav('products')">
+        <button type="button" class="nav-btn" data-nav="products" :class="{ active: currentNav === 'products' }" @click="setNav('products')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5.5L8 3l5 2.5v5L8 13l-5-2.5v-5z" /><path d="M8 8v5M3 5.5L8 8l5-2.5" /></svg>
           Products
-          <span class="nav-count">{{ products.length }}</span>
+          <span class="nav-count" id="navProdsCount">{{ products.length }}</span>
         </button>
-        <button type="button" class="nav-btn" :class="{ active: currentNav === 'account' }" @click="setNav('account')">
+        <button type="button" class="nav-btn" data-nav="account" :class="{ active: currentNav === 'account' }" @click="setNav('account')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="6" r="2.5" /><path d="M3 13c1.5-2.5 8.5-2.5 10 0" /></svg>
           Account &amp; Status
         </button>
 
         <div class="side-foot">
           <div class="side-user">
-            <div class="su-av">{{ partnerInitial }}</div>
+            <div class="su-av" id="suAv">{{ partnerInitial }}</div>
             <div style="min-width:0">
-              <strong>{{ partnerDisplayName }}</strong>
-              <span>{{ statusInfo(partner?.appStatus).label }}</span>
+              <strong id="suName">{{ partnerDisplayName }}</strong>
+              <span id="suStatus">{{ partner ? statusInfo(partner.appStatus).label : 'Active' }}</span>
             </div>
           </div>
-          <button type="button" class="nav-btn" @click="togglePartnerTheme">
+          <button type="button" class="nav-btn" id="sideTheme" @click="togglePartnerTheme">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="3" /><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1 1M11.2 11.2l1 1M3.8 12.2l1-1M11.2 4.8l1-1" /></svg>
-            <span>{{ partnerTheme === 'dark' ? 'Light mode' : 'Dark mode' }}</span>
+            <span id="themeLabel">{{ partnerTheme === 'dark' ? 'Light mode' : 'Dark mode' }}</span>
           </button>
-          <button type="button" class="nav-btn" @click="router.push('/hotspot/dashboard')">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 3.5L5.5 8 10 12.5" /></svg>
-            Back to App
-          </button>
-          <button type="button" class="nav-btn" @click="handleSignOut">
+          <button type="button" class="nav-btn" id="sideLogout" @click="handleSignOut">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 3H3.5A1.5 1.5 0 002 4.5v7A1.5 1.5 0 003.5 13H6M10.5 11.5L14 8l-3.5-3.5M14 8H6" /></svg>
             Sign out
           </button>
@@ -74,174 +70,162 @@
       <div class="col">
         <header class="topbar">
           <div class="top-left">
-            <div class="page-title">{{ topTitle }}</div>
+            <div class="page-title" id="pageTitle">{{ topTitle }}</div>
           </div>
-          <div class="top-right">
-            <span v-if="!isOnboardMode && partner" class="chip">{{ partner.name }}</span>
+          <div class="top-right" id="topRight">
+            <span v-if="!isOnboardMode && partner" class="chip" id="partnerChip">{{ partner.name }}</span>
             <button v-if="!isOnboardMode" type="button" id="topNewAdBtn" class="btn btn-p btn-sm" @click="openAd()">+ New ad</button>
-            <button v-if="!isOnboardMode" type="button" class="icon-btn menu-btn-right" aria-label="Open menu" @click="sideOpen = !sideOpen">
+            <button v-if="!isOnboardMode" type="button" class="icon-btn menu-btn-right" id="menuBtnRight" aria-label="Open menu" @click="sideOpen = !sideOpen">
               <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" /></svg>
             </button>
           </div>
         </header>
 
-        <main class="main" :data-view="activeMainView">
-          <!-- Loading state (uses exact reference .loader arch ring) -->
-          <div v-if="bootLoading" class="loader on">
-            <div class="arch" aria-hidden="true">
-              <svg viewBox="0 0 56 56">
-                <circle class="track" cx="28" cy="28" r="20" />
-                <circle class="prog" cx="28" cy="28" r="20" />
-              </svg>
-            </div>
-            <p>Setting up your partner workspace…</p>
-          </div>
-
-          <!-- 0. PARTNER SIGN IN (for /partner/login or signed-out visitors choosing Sign in) -->
-          <section v-else-if="viewMode === 'login'" class="screen active">
-            <div class="onboard-wrap">
-              <div class="card">
-                <div class="card-h">
-                  <h1>Sign in to Partnership</h1>
-                  <p>Access your HotBando Partner workspace to manage adverts and Soko products.</p>
-                </div>
-
-                <form class="form" style="margin-top: 16px;" @submit.prevent="submitPartnerLogin">
-                  <div class="field">
-                    <label for="plIdentifier">Phone number or Email</label>
-                    <input id="plIdentifier" v-model="loginForm.identifier" autocomplete="username" placeholder="07XXXXXXXX or you@business.com" required />
+        <main class="main" id="main" :data-view="activeMainView">
+          <template v-if="!bootLoading">
+            <!-- 0. PARTNER SIGN IN (only when unauthenticated user visits /partner or /partner/login) -->
+            <section v-if="viewMode === 'login'" class="screen active">
+              <div class="onboard-wrap">
+                <div class="card">
+                  <div class="card-h">
+                    <h1>Sign in to Partnership</h1>
+                    <p>Sign in with your HotBando account to open your Partner workspace.</p>
                   </div>
-                  <div class="field">
-                    <label for="plPassword">Password</label>
-                    <input id="plPassword" v-model="loginForm.password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
-                  </div>
-                  <div v-if="loginError" class="notice-bar" style="background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger);">
-                    <span>{{ loginError }}</span>
-                  </div>
-                  <button type="submit" class="btn btn-p" :disabled="loginBusy">
-                    {{ loginBusy ? 'Signing in…' : 'Sign in to Partnership' }}
-                  </button>
-                </form>
 
-                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; font-size: 12.5px;">
-                  <span>New business? <button type="button" style="color: var(--orange); font-weight: 600;" @click="switchAuthView('onboard')">Sign up for Partnership</button></span>
-                  <button type="button" style="color: var(--muted);" @click="router.push('/hotspot/dashboard')">Back to App</button>
+                  <form class="form" novalidate @submit.prevent="submitPartnerLogin">
+                    <div class="field">
+                      <label for="plIdentifier">Phone number or Email</label>
+                      <input id="plIdentifier" v-model="loginForm.identifier" autocomplete="username" placeholder="07XXXXXXXX or you@business.com" required />
+                    </div>
+                    <div class="field">
+                      <label for="plPassword">Password</label>
+                      <input id="plPassword" v-model="loginForm.password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+                    </div>
+                    <div v-if="loginError" class="notice-bar" style="background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger);">
+                      <span>{{ loginError }}</span>
+                    </div>
+                    <div class="actions" style="justify-content:space-between; margin-top:4px;">
+                      <button type="button" class="btn btn-g" @click="switchAuthView('onboard')">Sign up for Partnership</button>
+                      <button type="submit" class="btn btn-p" :disabled="loginBusy">
+                        {{ loginBusy ? 'Signing in…' : 'Continue' }}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- 1. ONBOARDING / PARTNERSHIP APPLICATION -->
-          <section v-else-if="viewMode === 'onboard'" class="screen active">
-            <div class="onboard-wrap">
-              <div class="card">
-                <div class="card-h">
-                  <h1>Partner application</h1>
-                  <p>Complete 3 short steps to set up your HotBando Partner workspace.</p>
-                </div>
-                <div class="steps" aria-hidden="true">
-                  <div class="step-dot" :class="{ on: regStep === 1, done: regStep > 1 }"></div>
-                  <div class="step-dot" :class="{ on: regStep === 2, done: regStep > 2 }"></div>
-                  <div class="step-dot" :class="{ on: regStep === 3 }"></div>
-                </div>
-                <div class="step-label">
-                  {{ regStep === 1 ? 'Step 1 of 3 · Business' : regStep === 2 ? 'Step 2 of 3 · Contact' : 'Step 3 of 3 · Presence' }}
-                </div>
-
-                <form class="form" novalidate @submit.prevent="handleRegPrimary">
-                  <div v-show="regStep === 1" class="form">
-                    <div class="field">
-                      <label for="regName">Business name</label>
-                      <input id="regName" v-model="regForm.name" :class="{ 'is-invalid': regErr.name }" autocomplete="organization" placeholder="e.g. Sunrise Foods Ltd" />
-                      <div class="field-err" :class="{ show: regErr.name }">Enter your business name.</div>
-                    </div>
-                    <div class="field">
-                      <label for="regType">Partnership type</label>
-                      <select id="regType" v-model="regForm.type">
-                        <option value="advertiser">Advertiser</option>
-                        <option value="bank">Bank / leads</option>
-                        <option value="merchant">Marketplace merchant</option>
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label for="regCategory">Business category</label>
-                      <select id="regCategory" v-model="regForm.category">
-                        <option value="retail">Retail</option>
-                        <option value="food">Food &amp; drink</option>
-                        <option value="finance">Finance</option>
-                        <option value="telco">Telecom</option>
-                        <option value="electronics">Electronics</option>
-                        <option value="other">Other</option>
-                      </select>
-                    </div>
+            <!-- 1. ONBOARDING / PARTNERSHIP APPLICATION -->
+            <section v-else-if="viewMode === 'onboard'" id="screen-onboard" class="screen active">
+              <div class="onboard-wrap">
+                <div class="card">
+                  <div class="card-h">
+                    <h1>Partner application</h1>
+                    <p>Complete 3 short steps to set up your HotBando Partner workspace.</p>
+                  </div>
+                  <div class="steps" id="regSteps" aria-hidden="true">
+                    <div class="step-dot" :class="{ on: regStep === 1, done: regStep > 1 }"></div>
+                    <div class="step-dot" :class="{ on: regStep === 2, done: regStep > 2 }"></div>
+                    <div class="step-dot" :class="{ on: regStep === 3 }"></div>
+                  </div>
+                  <div class="step-label" id="regStepLabel">
+                    {{ regStep === 1 ? 'Step 1 of 3 · Business' : regStep === 2 ? 'Step 2 of 3 · Contact' : 'Step 3 of 3 · Presence' }}
                   </div>
 
-                  <div v-show="regStep === 2" class="form">
-                    <div class="field">
-                      <label for="regContact">Contact person</label>
-                      <input id="regContact" v-model="regForm.contact" :class="{ 'is-invalid': regErr.contact }" autocomplete="name" placeholder="Full name" />
-                      <div class="field-err" :class="{ show: regErr.contact }">Enter a contact person.</div>
+                  <form id="formReg" class="form" novalidate @submit.prevent="handleRegPrimary">
+                    <div class="reg-step" v-show="regStep === 1">
+                      <div class="form">
+                        <div class="field">
+                          <label for="regName">Business name</label>
+                          <input id="regName" v-model="regForm.name" :class="{ 'is-invalid': regErr.name }" autocomplete="organization" placeholder="e.g. Sunrise Foods Ltd" />
+                          <div class="field-err" id="errRegName" :class="{ show: regErr.name }">Enter your business name.</div>
+                        </div>
+                        <div class="field">
+                          <label for="regType">Partnership type</label>
+                          <select id="regType" v-model="regForm.type">
+                            <option value="advertiser">Advertiser</option>
+                            <option value="bank">Bank / leads</option>
+                            <option value="merchant">Marketplace merchant</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="regCategory">Business category</label>
+                          <select id="regCategory" v-model="regForm.category">
+                            <option value="retail">Retail</option>
+                            <option value="food">Food &amp; drink</option>
+                            <option value="finance">Finance</option>
+                            <option value="telco">Telecom</option>
+                            <option value="electronics">Electronics</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </div>
+                      </div>
                     </div>
-                    <div class="field">
-                      <label for="regPhone">Phone number</label>
-                      <input id="regPhone" v-model="regForm.phone" type="tel" :class="{ 'is-invalid': regErr.phone }" autocomplete="tel" placeholder="+255 7XX XXX XXX" />
-                      <div class="field-err" :class="{ show: regErr.phone }">Enter a valid phone number.</div>
-                    </div>
-                    <div class="field">
-                      <label for="regEmail">Email address</label>
-                      <input id="regEmail" v-model="regForm.email" type="email" :class="{ 'is-invalid': regErr.email }" autocomplete="email" placeholder="you@business.com" />
-                      <div class="field-err" :class="{ show: regErr.email }">Enter a valid email address.</div>
-                    </div>
-                    <div v-if="!authenticated" class="field">
-                      <label for="regPassword">Password</label>
-                      <input id="regPassword" v-model="regForm.password" type="password" :class="{ 'is-invalid': regErr.password }" autocomplete="new-password" placeholder="At least 6 characters" />
-                      <div class="field-err" :class="{ show: regErr.password }">Password must be at least 6 characters.</div>
-                    </div>
-                  </div>
 
-                  <div v-show="regStep === 3" class="form">
-                    <div class="field">
-                      <label for="regCity">City or region</label>
-                      <input id="regCity" v-model="regForm.city" placeholder="Dar es Salaam" />
+                    <div class="reg-step" v-show="regStep === 2">
+                      <div class="form">
+                        <div class="field">
+                          <label for="regContact">Contact person</label>
+                          <input id="regContact" v-model="regForm.contact" :class="{ 'is-invalid': regErr.contact }" autocomplete="name" placeholder="Full name" />
+                          <div class="field-err" id="errRegContact" :class="{ show: regErr.contact }">Enter a contact person.</div>
+                        </div>
+                        <div class="field">
+                          <label for="regPhone">Phone number</label>
+                          <input id="regPhone" v-model="regForm.phone" type="tel" :class="{ 'is-invalid': regErr.phone }" autocomplete="tel" placeholder="+255 7XX XXX XXX" />
+                          <div class="field-err" id="errRegPhone" :class="{ show: regErr.phone }">Enter a valid phone number.</div>
+                        </div>
+                        <div class="field">
+                          <label for="regEmail">Email address</label>
+                          <input id="regEmail" v-model="regForm.email" type="email" :class="{ 'is-invalid': regErr.email }" autocomplete="email" placeholder="you@business.com" />
+                          <div class="field-err" id="errRegEmail" :class="{ show: regErr.email }">Enter a valid email address.</div>
+                        </div>
+                        <div v-if="!authenticated" class="field">
+                          <label for="regPassword">Password</label>
+                          <input id="regPassword" v-model="regForm.password" type="password" :class="{ 'is-invalid': regErr.password }" autocomplete="new-password" placeholder="At least 6 characters" />
+                          <div class="field-err" :class="{ show: regErr.password }">Password must be at least 6 characters.</div>
+                        </div>
+                      </div>
                     </div>
-                    <div class="field">
-                      <label for="regWebsite">Website or social link <span class="opt">Optional</span></label>
-                      <input id="regWebsite" v-model="regForm.website" type="url" :class="{ 'is-invalid': regErr.website }" placeholder="https://example.com" />
-                      <div class="field-err" :class="{ show: regErr.website }">Enter a valid URL starting with http:// or https://</div>
+
+                    <div class="reg-step" v-show="regStep === 3">
+                      <div class="form">
+                        <div class="field">
+                          <label for="regCity">City or region</label>
+                          <input id="regCity" v-model="regForm.city" placeholder="Dar es Salaam" />
+                        </div>
+                        <div class="field">
+                          <label for="regWebsite">Website or social link <span class="opt">Optional</span></label>
+                          <input id="regWebsite" v-model="regForm.website" type="url" :class="{ 'is-invalid': regErr.website }" placeholder="https://example.com" />
+                          <div class="field-err" id="errRegWebsite" :class="{ show: regErr.website }">Enter a valid URL starting with http:// or https://</div>
+                        </div>
+                        <div class="field">
+                          <label for="regNote">What will you promote? <span class="opt">Optional</span></label>
+                          <textarea id="regNote" v-model="regForm.note" rows="2" placeholder="Briefly describe your products, offers, or campaigns"></textarea>
+                        </div>
+                      </div>
                     </div>
-                    <div class="field">
-                      <label for="regNote">What will you promote? <span class="opt">Optional</span></label>
-                      <textarea id="regNote" v-model="regForm.note" rows="2" placeholder="Briefly describe your products, offers, or campaigns"></textarea>
+
+                    <div v-if="regServerError" class="notice-bar" style="background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger);">
+                      <span>{{ regServerError }}</span>
                     </div>
-                  </div>
 
-                  <div v-if="regServerError" class="notice-bar" style="background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger);">
-                    <span>{{ regServerError }}</span>
-                  </div>
-
-                  <div class="actions" style="justify-content:space-between; margin-top:4px;">
-                    <button v-if="regStep > 1" type="button" class="btn btn-g" @click="regStep--">Back</button>
-                    <div style="flex:1"></div>
-                    <button type="submit" class="btn btn-p" :disabled="regBusy">
-                      {{ regStep === 3 ? (regBusy ? 'Submitting…' : 'Submit application') : 'Continue' }}
-                    </button>
-                  </div>
-                </form>
-
-                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; font-size: 12.5px;">
-                  <span v-if="!authenticated">Already a partner? <button type="button" style="color: var(--orange); font-weight: 600;" @click="switchAuthView('login')">Sign in for Partnership</button></span>
-                  <span v-else-if="partner">Already applied? <button type="button" style="color: var(--orange); font-weight: 600;" @click="viewMode = 'workspace'">Open Workspace</button></span>
-                  <button type="button" style="color: var(--muted);" @click="router.push('/hotspot/dashboard')">Back to App</button>
+                    <div class="actions" style="justify-content:space-between; margin-top:4px;">
+                      <button v-if="regStep > 1" id="regBack" type="button" class="btn btn-g" @click="regStep--">Back</button>
+                      <div style="flex:1"></div>
+                      <button id="regPrimary" type="submit" class="btn btn-p" :disabled="regBusy">
+                        {{ regStep === 3 ? (regBusy ? 'Submitting…' : 'Submit application') : 'Continue' }}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- WORKSPACE SCREENS -->
-          <template v-else>
+            <!-- WORKSPACE SCREENS -->
+            <template v-else>
             <!-- 2. DASHBOARD -->
-            <section v-if="currentNav === 'dashboard'" class="screen active">
-              <div class="dash">
+            <section v-if="currentNav === 'dashboard'" id="screen-dashboard" class="screen active">
+              <div class="dash" id="dash">
                 <div class="dh">
                   <div>
                     <h1>Overview</h1>
@@ -262,16 +246,13 @@
                         @click="changeDashRange(r[0])"
                       >{{ r[1] }}</button>
                     </div>
-                    <span class="badge" :class="statusInfo(partner?.appStatus).cls">
-                      {{ statusInfo(partner?.appStatus).label }}
-                    </span>
                   </div>
                 </div>
 
                 <div v-if="!ads.length" class="empty">
                   <div class="empty-ic" v-html="IC.v"></div>
                   <strong>No campaigns yet</strong>
-                  <span>Create your first advert to track real impressions, clicks, and linked Soko product sales.</span>
+                  <span>Create your first advert to track campaign performance, schedule spending, and link marketplace products.</span>
                   <button type="button" class="btn btn-p btn-sm" style="margin-top:8px" @click="openAd()">+ Create your first ad</button>
                 </div>
 
@@ -310,7 +291,7 @@
                     <div class="mk">
                       <div class="mk-l">Campaign spend</div>
                       <div class="mk-n">{{ moneyC(dashTotals.spend) }}</div>
-                      <div class="mk-f"><span>Paid campaigns</span></div>
+                      <div class="mk-f"><span>Scheduled cost</span></div>
                     </div>
                     <div class="mk">
                       <div class="mk-l">ROAS</div>
@@ -324,7 +305,7 @@
                       <div class="panel-h">
                         <div>
                           <h2>{{ METRICS[dashMetric].label }} over time</h2>
-                          <p><strong>{{ METRICS[dashMetric].type === 'm' ? moneyC(dashTotals[dashMetric]) : fmt(dashTotals[dashMetric]) }}</strong> · {{ analytics?.label || 'vs prev period' }}</p>
+                          <p><strong>{{ METRICS[dashMetric].type === 'm' ? moneyC(dashTotals[dashMetric]) : fmt(dashTotals[dashMetric]) }}</strong> · {{ currentRangeLabel }}</p>
                         </div>
                         <div class="legend">
                           <span><i style="background:var(--orange)"></i>Current</span>
@@ -334,7 +315,7 @@
                       <div class="chart" ref="chartWrapEl" @pointermove="onChartPointerMove" @pointerleave="chartHover.visible = false">
                         <svg :viewBox="`0 0 ${chartMeta.W} ${chartMeta.H}`">
                           <defs>
-                            <linearGradient id="hbPartnerGrad" x1="0" y1="0" x2="0" y2="1">
+                            <linearGradient id="hbGrad" x1="0" y1="0" x2="0" y2="1">
                               <stop offset="0" stop-color="#FF6A00" stop-opacity=".18" />
                               <stop offset="1" stop-color="#FF6A00" stop-opacity="0" />
                             </linearGradient>
@@ -351,7 +332,7 @@
                             :y="chartMeta.H - 8"
                             :text-anchor="xl.anchor"
                           >{{ xl.text }}</text>
-                          <path v-if="chartGeom.areaPath" :d="chartGeom.areaPath" fill="url(#hbPartnerGrad)" />
+                          <path v-if="chartGeom.areaPath" :d="chartGeom.areaPath" fill="url(#hbGrad)" />
                           <path v-if="chartGeom.prevPath" class="ln prev" :d="chartGeom.prevPath" />
                           <path v-if="chartGeom.curPath" class="ln cur" :d="chartGeom.curPath" />
                           <line class="vl" :x1="chartHover.px" :x2="chartHover.px" :y1="chartMeta.PT" :y2="chartMeta.PT + chartMeta.ih" :style="{ opacity: chartHover.visible ? 1 : 0 }" />
@@ -388,7 +369,7 @@
 
                   <div class="grid-main">
                     <div class="panel">
-                      <div class="panel-h"><div><h2>Campaign performance</h2><p>{{ sortedCampaignRows.length }} campaign{{ sortedCampaignRows.length === 1 ? '' : 's' }}</p></div></div>
+                      <div class="panel-h"><div><h2>Campaign performance</h2><p>{{ sortedCampaignRows.length }} published campaign{{ sortedCampaignRows.length === 1 ? '' : 's' }}</p></div></div>
                       <template v-if="sortedCampaignRows.length">
                         <div class="perf-head">
                           <span>Campaign</span>
@@ -408,7 +389,7 @@
                         >
                           <span class="pr-t">
                             <strong>{{ r.title }}</strong>
-                            <small>{{ r.status === 'live' ? daysLeftText(r.end) : statusInfo(r.status).label }}</small>
+                            <small>{{ r.status === 'live' ? daysLeftText(r.end) : 'Ended' }}</small>
                           </span>
                           <span class="num">{{ compact(r.v) }}</span>
                           <span class="num">{{ compact(r.c) }}</span>
@@ -424,21 +405,17 @@
                     <div class="panel">
                       <div class="panel-h"><div><h2>Workspace notes</h2><p>Quick actions &amp; hygiene</p></div></div>
                       <div class="ins">
-                        <div v-if="partner?.appStatus !== 'approved'" class="ins-i">
-                          <i>!</i>
-                          <span>Your partnership status is <strong>{{ statusInfo(partner?.appStatus).label }}</strong>. Active products and paid ads go live on HotBando once approved.</span>
-                        </div>
                         <div v-if="!liveCount" class="ins-i">
                           <i>!</i>
-                          <span>No campaigns are live right now. Review drafts or schedule and pay for a new advert.</span>
+                          <span>No campaigns are live right now. Review drafts or schedule a new advert.</span>
                         </div>
                         <div v-if="adsWithoutProductCount" class="ins-i">
                           <i>i</i>
-                          <span>{{ adsWithoutProductCount }} advert(s) have no Soko product linked. Link a product to track marketplace purchases.</span>
+                          <span>{{ adsWithoutProductCount }} advert(s) have no product linked. Link a product to track purchases.</span>
                         </div>
                         <div class="ins-i">
                           <i>✓</i>
-                          <span>Metrics are backed by live views, CTA clicks, and Soko orders across HotBando WiFi &amp; App.</span>
+                          <span>Live tracking events sync automatically from HotBando views, CTA clicks, and purchases.</span>
                         </div>
                       </div>
                     </div>
@@ -448,17 +425,17 @@
             </section>
 
             <!-- 3. CAMPAIGNS & ADS -->
-            <section v-if="currentNav === 'ads'" class="screen active">
-              <div class="stats-strip">
+            <section v-if="currentNav === 'ads'" id="screen-ads" class="screen active">
+              <div class="stats-strip" id="stats">
                 <div class="stat-mini"><div class="n">{{ ads.length }}</div><div class="l">Total ads</div></div>
                 <div class="stat-mini"><div class="n ac">{{ liveCount }}</div><div class="l">Live</div></div>
                 <div class="stat-mini"><div class="n">{{ scheduledCount }}</div><div class="l">Scheduled</div></div>
                 <div class="stat-mini"><div class="n">{{ draftCount + unpaidCount }}</div><div class="l">Draft / Unpaid</div></div>
-                <div class="stat-mini"><div class="n">{{ moneyC(totalPaidSpend) }}</div><div class="l">Paid spend</div></div>
+                <div class="stat-mini"><div class="n">{{ moneyC(totalPaidSpend) }}</div><div class="l">Campaign spend</div></div>
               </div>
 
               <div class="toolbar">
-                <div class="filter-pills">
+                <div class="filter-pills" id="adFilterPills">
                   <button
                     v-for="f in [['all', 'All'], ['live', 'Live'], ['scheduled', 'Scheduled'], ['draft', 'Drafts'], ['unpaid', 'Unpaid'], ['ended', 'Ended']]"
                     :key="f[0]"
@@ -468,92 +445,96 @@
                     @click="adFilter = f[0]"
                   >{{ f[1] }}</button>
                 </div>
-                <button type="button" class="btn btn-p btn-sm" @click="openAd()">+ New ad</button>
+                <button type="button" class="btn btn-p btn-sm" id="btnNewAd" @click="openAd()">+ New ad</button>
               </div>
 
-              <div v-if="!filteredAds.length" class="empty">
-                <strong>No {{ adFilter === 'all' ? 'adverts' : adFilter + ' adverts' }}</strong>
-                <span>{{ ads.length ? 'Try switching filters.' : 'Create your first advert to get started.' }}</span>
-                <button v-if="!ads.length" type="button" class="btn btn-p btn-sm" style="margin-top:8px" @click="openAd()">+ New ad</button>
-              </div>
+              <div id="adList">
+                <div v-if="!filteredAds.length" class="empty">
+                  <strong>No {{ adFilter === 'all' ? 'adverts' : adFilter + ' adverts' }}</strong>
+                  <span>{{ ads.length ? 'Try switching filters.' : 'Create your first advert to get started.' }}</span>
+                  <button v-if="!ads.length" type="button" class="btn btn-p btn-sm" style="margin-top:8px" @click="openAd()">+ New ad</button>
+                </div>
 
-              <div v-else class="ad-list-card">
-                <article v-for="ad in filteredAds" :key="ad.id" class="ad-row">
-                  <div class="ad-thumb">
-                    <video v-if="ad.video_url" :src="ad.video_url" muted playsinline preload="metadata"></video>
-                    <img v-else-if="ad.image_url" :src="ad.image_url" alt="" />
-                    <img v-else-if="ad.productSnapshot?.image_url" :src="ad.productSnapshot.image_url" alt="" />
-                    <div v-else class="ph">No media</div>
-                    <span v-if="ad.video_url" class="play">▶</span>
-                  </div>
-                  <div class="ad-main">
-                    <div class="ad-title">{{ ad.title || 'Untitled advert' }}</div>
-                    <div class="ad-sub">{{ ad.productSnapshot?.name ? 'Linked: ' + ad.productSnapshot.name : (ad.body || 'No description') }}</div>
-                    <div class="ad-meta">
-                      <span><b>{{ ad.hours || 0 }}h</b></span>
-                      <span><b>{{ money(ad.charge || 0) }}</b></span>
-                      <span v-if="ad.ctas?.length"><b>{{ ad.ctas.length }}</b>CTA{{ ad.ctas.length === 1 ? '' : 's' }}</span>
-                      <span>{{ ad.status === 'live' ? daysLeftText(ad.end) : when(ad.start) }}</span>
+                <div v-else class="ad-list-card">
+                  <article v-for="ad in filteredAds" :key="ad.id" class="ad-row">
+                    <div class="ad-thumb">
+                      <video v-if="ad.video_url" :src="ad.video_url" muted playsinline preload="metadata"></video>
+                      <img v-else-if="ad.image_url" :src="ad.image_url" alt="" />
+                      <img v-else-if="ad.productSnapshot?.image_url" :src="ad.productSnapshot.image_url" alt="" />
+                      <div v-else class="ph">No media</div>
+                      <span v-if="ad.video_url" class="play">▶</span>
                     </div>
-                  </div>
-                  <div class="ad-side">
-                    <span class="badge" :class="adBadgeClass(ad.status)">{{ adStatusLabel(ad.status) }}</span>
-                    <div class="actions">
-                      <button type="button" class="btn btn-g btn-sm" @click="openAdView(ad.id)">View</button>
-                      <button type="button" class="btn btn-g btn-sm" @click="openAd(ad.id)">Edit</button>
-                      <button type="button" class="btn btn-d btn-sm" @click="deleteAd(ad)">Delete</button>
+                    <div class="ad-main">
+                      <div class="ad-title">{{ ad.title || 'Untitled advert' }}</div>
+                      <div class="ad-sub">{{ ad.productSnapshot?.name ? 'Linked: ' + ad.productSnapshot.name : (ad.body || 'No description') }}</div>
+                      <div class="ad-meta">
+                        <span><b>{{ ad.hours || 0 }}h</b></span>
+                        <span><b>{{ money(ad.charge || 0) }}</b></span>
+                        <span v-if="ad.ctas?.length"><b>{{ ad.ctas.length }}</b>CTA{{ ad.ctas.length === 1 ? '' : 's' }}</span>
+                        <span>{{ ad.status === 'live' ? daysLeftText(ad.end) : when(ad.start) }}</span>
+                      </div>
                     </div>
-                  </div>
-                </article>
+                    <div class="ad-side">
+                      <span class="badge" :class="adBadgeClass(ad.status)">{{ adStatusLabel(ad.status) }}</span>
+                      <div class="actions">
+                        <button type="button" class="btn btn-g btn-sm" @click="openAdView(ad.id)">View</button>
+                        <button type="button" class="btn btn-g btn-sm" @click="openAd(ad.id)">Edit</button>
+                        <button type="button" class="btn btn-d btn-sm" @click="deleteAd(ad)">Delete</button>
+                      </div>
+                    </div>
+                  </article>
+                </div>
               </div>
             </section>
 
             <!-- 4. PRODUCTS -->
-            <section v-if="currentNav === 'products'" class="screen active">
+            <section v-if="currentNav === 'products'" id="screen-products" class="screen active">
               <div class="toolbar">
                 <div>
                   <h2>Marketplace products</h2>
-                  <p class="hint" style="margin-top:2px">Manage Soko products independently and link them to any campaign.</p>
+                  <p class="hint" style="margin-top:2px">Manage products independently and link them to any campaign.</p>
                 </div>
-                <button type="button" class="btn btn-p btn-sm" @click="openProdModal()">+ Add product</button>
+                <button type="button" class="btn btn-p btn-sm" id="btnNewProd" @click="openProdModal()">+ Add product</button>
               </div>
 
-              <div v-if="!products.length" class="empty">
-                <strong>No products yet</strong>
-                <span>Add products here to sell on Soko and link them into your advertising campaigns.</span>
-                <button type="button" class="btn btn-p btn-sm" style="margin-top:8px" @click="openProdModal()">+ Add product</button>
-              </div>
+              <div id="prodList">
+                <div v-if="!products.length" class="empty">
+                  <strong>No products yet</strong>
+                  <span>Add products here to link them into any advertising campaign.</span>
+                  <button type="button" class="btn btn-p btn-sm" style="margin-top:8px" @click="openProdModal()">+ Add product</button>
+                </div>
 
-              <div v-else class="prod-grid">
-                <article v-for="p in products" :key="p.id" class="prod-card">
-                  <div class="prod-top">
-                    <img v-if="p.image" class="prod-img" :src="p.image" alt="" />
-                    <div v-else class="prod-img">□</div>
-                    <div class="prod-info">
-                      <h3>{{ p.name }}</h3>
-                      <div class="prod-price">{{ money(p.price) }}</div>
-                      <div class="prod-meta">
-                        <span>{{ p.stock ?? 0 }} in stock</span>
-                        <span v-if="p.sku">SKU: {{ p.sku }}</span>
-                        <span v-if="p.category">{{ p.category }}</span>
+                <div v-else class="prod-grid">
+                  <article v-for="p in products" :key="p.id" class="prod-card">
+                    <div class="prod-top">
+                      <img v-if="p.image" class="prod-img" :src="p.image" alt="" />
+                      <div v-else class="prod-img">□</div>
+                      <div class="prod-info">
+                        <h3>{{ p.name }}</h3>
+                        <div class="prod-price">{{ money(p.price) }}</div>
+                        <div class="prod-meta">
+                          <span>{{ p.stock ?? 0 }} in stock</span>
+                          <span v-if="p.sku">SKU: {{ p.sku }}</span>
+                          <span v-if="p.category">{{ p.category }}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <p v-if="p.desc" class="prod-desc">{{ p.desc }}</p>
-                  <div class="prod-foot">
-                    <span class="badge" :class="p.status === 'active' ? 'b-live' : p.status === 'out' ? 'b-rejected' : 'b-draft'">{{ p.status || 'active' }}</span>
-                    <div class="actions">
-                      <button type="button" class="btn btn-g btn-sm" @click="openProdModal(p.id)">Edit</button>
-                      <button type="button" class="btn btn-d btn-sm" @click="deleteProduct(p)">Delete</button>
+                    <p v-if="p.desc" class="prod-desc">{{ p.desc }}</p>
+                    <div class="prod-foot">
+                      <span class="badge" :class="p.status === 'active' ? 'b-live' : p.status === 'out' ? 'b-rejected' : 'b-draft'">{{ p.status || 'active' }}</span>
+                      <div class="actions">
+                        <button type="button" class="btn btn-g btn-sm" @click="openProdModal(p.id)">Edit</button>
+                        <button type="button" class="btn btn-d btn-sm" @click="deleteProduct(p)">Delete</button>
+                      </div>
                     </div>
-                  </div>
-                </article>
+                  </article>
+                </div>
               </div>
             </section>
 
             <!-- 5. ACCOUNT & STATUS -->
-            <section v-if="currentNav === 'account'" class="screen active">
-              <div v-if="partner" class="card acct">
+            <section v-if="currentNav === 'account'" id="screen-account" class="screen active">
+              <div v-if="partner" id="accountCard" class="card acct">
                 <div class="acct-hero">
                   <div class="acct-av">{{ partnerInitial }}</div>
                   <div class="acct-id">
@@ -562,13 +543,9 @@
                     <div class="acct-chips">
                       <span class="badge" :class="statusInfo(partner.appStatus).cls">{{ statusInfo(partner.appStatus).label }}</span>
                       <span class="acct-chip">ID: {{ partner.accountId || '—' }}</span>
-                      <span class="acct-chip">Wallet: {{ money(walletBalance) }}</span>
                     </div>
                   </div>
-                  <div class="actions">
-                    <button type="button" class="btn btn-g btn-sm" @click="loadWorkspaceState()">Refresh status</button>
-                    <button type="button" class="btn btn-p btn-sm" @click="openEditApplication()">Edit application</button>
-                  </div>
+                  <button type="button" class="btn btn-g btn-sm" @click="openEditApplication()">Edit application</button>
                 </div>
 
                 <div class="acct-stats">
@@ -585,7 +562,7 @@
                   >
                     <span>
                       <strong>Application status:</strong>
-                      <template v-if="partner.appStatus === 'approved'"> Your partnership is approved. Active Soko products and paid adverts go live immediately.</template>
+                      <template v-if="partner.appStatus === 'approved'"> Your partnership is approved. Active products and paid adverts go live on schedule.</template>
                       <template v-else-if="partner.appStatus === 'info'"> Admin requested more information. Review the note below and update your application.</template>
                       <template v-else-if="partner.appStatus === 'rejected'"> This application was rejected. {{ partner.adminNote ? 'Note: ' + partner.adminNote : 'Update details and re-submit if eligible.' }}</template>
                       <template v-else> Your application is pending review by HotBando HQ. You can prepare draft ads and products in the meantime.</template>
@@ -612,16 +589,17 @@
                 </div>
               </div>
             </section>
+            </template>
           </template>
         </main>
       </div>
     </div>
 
     <!-- MODAL: AD CREATOR / EDITOR (WITH LIVE PREVIEW & MULTI-CTA) -->
-    <div class="bd" :class="{ open: modalAdOpen }" role="dialog" aria-modal="true" @click.self="modalAdOpen = false">
+    <div class="bd" id="modalAd" :class="{ open: modalAdOpen }" role="dialog" aria-modal="true" aria-labelledby="adModalTitle" @click.self="modalAdOpen = false">
       <div class="modal modal-wide">
         <div class="m-bar">
-          <h3>{{ adForm.id ? 'Edit advert' : 'New advert' }}</h3>
+          <h3 id="adModalTitle">{{ adForm.id ? 'Edit advert' : 'New advert' }}</h3>
           <button type="button" class="icon-btn" aria-label="Close" @click="modalAdOpen = false">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
@@ -629,8 +607,8 @@
         <div class="m-body">
           <div class="ad-creator-grid">
             <!-- Left: Form Steps -->
-            <form novalidate @submit.prevent>
-              <div class="ad-stepper">
+            <form id="formAd" novalidate @submit.prevent>
+              <div class="ad-stepper" id="adStepper">
                 <button type="button" class="ad-step-dot" :class="{ on: adStep === 1, done: adStep > 1 }" @click="adStep = 1"><span>1</span> Creative</button>
                 <button type="button" class="ad-step-dot" :class="{ on: adStep === 2, done: adStep > 2 }" @click="adStep = 2"><span>2</span> Product</button>
                 <button type="button" class="ad-step-dot" :class="{ on: adStep === 3 }" @click="adStep = 3"><span>3</span> Schedule</button>
@@ -641,40 +619,40 @@
                 <div class="field">
                   <label for="adTitle">Advert title</label>
                   <input id="adTitle" v-model="adForm.title" :class="{ 'is-invalid': adErr.title }" maxlength="80" placeholder="Short, clear headline" />
-                  <div class="field-err" :class="{ show: adErr.title }">Title is required.</div>
+                  <div class="field-err" id="errAdTitle" :class="{ show: adErr.title }">Title is required.</div>
                 </div>
                 <div class="field">
                   <label for="adBody">Message</label>
                   <textarea id="adBody" v-model="adForm.body" :class="{ 'is-invalid': adErr.body }" maxlength="280" rows="3" placeholder="Tell customers what you are offering"></textarea>
-                  <div class="field-err" :class="{ show: adErr.body }">Message is required.</div>
+                  <div class="field-err" id="errAdBody" :class="{ show: adErr.body }">Message is required.</div>
                 </div>
                 <div class="field">
                   <label>Media <span class="opt">Video or Image · optional</span></label>
                   <div class="media">
                     <div class="media-row">
-                      <div class="media-thumb">{{ adForm.previewUrl ? '✓' : '▶' }}</div>
+                      <div class="media-thumb" id="adVideoThumb">{{ adForm.previewUrl ? '✓' : '▶' }}</div>
                       <div class="media-meta">
-                        <strong>{{ adForm.mediaName || 'No media attached' }}</strong>
-                        <span>MP4, WebM, JPG or PNG</span>
+                        <strong id="adVideoName">{{ adForm.mediaName || 'No media attached' }}</strong>
+                        <span id="adVideoInfo">MP4, WebM, JPG or PNG</span>
                       </div>
                       <label class="btn btn-g btn-sm file-btn">
                         Upload
-                        <input type="file" accept="video/*,image/*" @change="onAdMediaSelect" />
+                        <input id="adVideo" type="file" accept="video/*,image/*" @change="onAdMediaSelect" />
                       </label>
                     </div>
-                    <div v-if="adUploadPct > 0 && adSaving" style="display:flex;align-items:center;gap:8px">
-                      <div style="flex:1;height:5px;background:var(--line);border-radius:999px;overflow:hidden"><div :style="{ width: adUploadPct + '%', height: '100%', background: 'var(--orange)' }"></div></div>
-                      <span style="font-size:11px;color:var(--muted)">{{ adUploadPct }}%</span>
+                    <div v-if="adUploadPct > 0 && adSaving" id="adVideoProgress" style="display:flex;align-items:center;gap:8px">
+                      <div style="flex:1;height:5px;background:var(--line);border-radius:999px;overflow:hidden"><div id="adVideoBar" :style="{ width: adUploadPct + '%', height: '100%', background: 'var(--orange)' }"></div></div>
+                      <span id="adVideoPct" style="font-size:11px;color:var(--muted)">{{ adUploadPct }}%</span>
                     </div>
-                    <button v-if="adForm.previewUrl" type="button" class="btn btn-g btn-sm" @click="clearAdMedia">Remove media</button>
+                    <button v-if="adForm.previewUrl" id="adVideoClear" type="button" class="btn btn-g btn-sm" @click="clearAdMedia">Remove media</button>
                   </div>
                 </div>
                 <div class="field">
                   <label>
                     <span>Call-to-action buttons</span>
-                    <button type="button" class="btn btn-g btn-sm" style="height:24px;font-size:11px" @click="adForm.ctas.push({ label: '', url: '' })">+ Add CTA</button>
+                    <button type="button" class="btn btn-g btn-sm" id="btnAddCta" style="height:24px;font-size:11px" @click="adForm.ctas.push({ label: '', url: '' })">+ Add CTA</button>
                   </label>
-                  <div class="cta-list">
+                  <div class="cta-list" id="ctaList">
                     <div v-for="(c, idx) in adForm.ctas" :key="idx" class="cta-item">
                       <input type="text" v-model="c.label" placeholder="Button label (e.g. Shop now)" maxlength="24" />
                       <input type="url" v-model="c.url" placeholder="https://example.com" />
@@ -689,18 +667,18 @@
               <div v-show="adStep === 2" class="ad-step">
                 <div class="field">
                   <label>Marketplace product</label>
-                  <div class="seg">
+                  <div class="seg" id="prodMode">
                     <button type="button" :class="{ on: adProdMode === 'none' }" @click="setAdProdMode('none')">None</button>
                     <button type="button" :class="{ on: adProdMode === 'link' }" @click="setAdProdMode('link')">Link existing</button>
                     <button type="button" :class="{ on: adProdMode === 'new' }" @click="setAdProdMode('new')">+ Create new</button>
                   </div>
                 </div>
 
-                <div v-if="adProdMode === 'link'">
+                <div id="prodLinkBox" v-show="adProdMode === 'link'">
                   <div class="field" style="margin-bottom:8px">
-                    <input v-model="prodPickSearch" type="search" placeholder="Search your products…" style="height:34px;font-size:12.5px" />
+                    <input id="prodPickSearch" v-model="prodPickSearch" type="search" placeholder="Search your products…" style="height:34px;font-size:12.5px" />
                   </div>
-                  <div class="pick-list">
+                  <div class="pick-list" id="prodPickList">
                     <button
                       v-for="p in filteredPickProducts"
                       :key="p.id"
@@ -716,10 +694,10 @@
                       <span class="pick-mark">✓</span>
                     </button>
                   </div>
-                  <p v-if="!filteredPickProducts.length" class="hint">No matching products.</p>
+                  <p v-if="!filteredPickProducts.length" id="prodPickEmpty" class="hint">No matching products.</p>
                 </div>
 
-                <div v-if="adProdMode === 'new'" class="form">
+                <div id="prodNewBox" v-show="adProdMode === 'new'" class="form">
                   <div class="row c2">
                     <div class="field">
                       <label for="npName">Product name</label>
@@ -798,31 +776,31 @@
             <div class="preview-shell">
               <div class="preview-label">
                 <span>Live preview</span>
-                <span>{{ adForm.status ? adForm.status.toUpperCase() : 'DRAFT' }}</span>
+                <span id="previewBadge">{{ adStatusLabel(adForm.status) }}</span>
               </div>
               <div class="ad-preview-card">
                 <div class="ap-header">
-                  <div class="ap-av">{{ partnerInitial }}</div>
+                  <div class="ap-av" id="prevAv">{{ partnerInitial }}</div>
                   <div class="ap-brand">
-                    <strong>{{ partner?.name || 'Your Business' }}</strong>
+                    <strong id="prevBrand">{{ partner?.name || 'Your Business' }}</strong>
                     <span>Sponsored · HotBando</span>
                   </div>
                 </div>
-                <div class="ap-media">
+                <div class="ap-media" id="prevMedia">
                   <template v-if="adForm.previewUrl">
                     <img v-if="adForm.previewIsImage" :src="adForm.previewUrl" alt="" />
                     <video v-else :src="adForm.previewUrl" muted playsinline controls></video>
                   </template>
-                  <template v-else>No media attached</template>
+                  <template v-else>Media preview</template>
                 </div>
                 <div class="ap-body">
-                  <div class="ap-title">{{ adForm.title.trim() || 'Your advert headline' }}</div>
-                  <div class="ap-msg">{{ adForm.body.trim() || 'Your message will appear here as you type.' }}</div>
-                  <div v-if="previewLinkedProduct" class="ap-prod">
-                    <strong>{{ previewLinkedProduct.name }}</strong>
-                    <span>{{ money(previewLinkedProduct.price) }}</span>
+                  <div class="ap-title" id="prevTitle">{{ adForm.title.trim() || 'Your advert headline' }}</div>
+                  <div class="ap-msg" id="prevMsg">{{ adForm.body.trim() || 'Your message will appear here as you type.' }}</div>
+                  <div v-if="previewLinkedProduct" class="ap-prod" id="prevProd">
+                    <strong id="prevProdName">{{ previewLinkedProduct.name }}</strong>
+                    <span id="prevProdPrice">{{ money(previewLinkedProduct.price) }}</span>
                   </div>
-                  <div class="ap-ctas">
+                  <div class="ap-ctas" id="prevCtas">
                     <template v-if="previewCtas.length">
                       <span v-for="(c, i) in previewCtas" :key="i" class="ap-cta-btn" :class="{ secondary: i > 0 }">{{ c.label }}</span>
                     </template>
@@ -834,19 +812,19 @@
           </div>
         </div>
         <div class="m-foot">
-          <button v-if="adStep > 1" type="button" class="btn btn-g" @click="adStep--">Back</button>
-          <button type="button" class="btn btn-g" :disabled="adSaving" @click="saveAd('draft')">{{ adSaving ? 'Saving…' : 'Save draft' }}</button>
-          <button v-if="adStep < 3" type="button" class="btn btn-p" @click="adStep++">Next</button>
-          <button v-else type="button" class="btn btn-p" :disabled="adSaving" @click="saveAd('unpaid')">{{ adSaving ? 'Saving…' : 'Review & pay' }}</button>
+          <button v-if="adStep > 1" id="adBack" type="button" class="btn btn-g" @click="adStep--">Back</button>
+          <button type="button" id="adSaveDraft" class="btn btn-g" :disabled="adSaving" @click="saveAd('draft')">{{ adSaving ? 'Saving…' : 'Save draft' }}</button>
+          <button v-if="adStep < 3" id="adNext" type="button" class="btn btn-p" @click="adStep++">Next</button>
+          <button v-else id="btnPublish" type="button" class="btn btn-p" :disabled="adSaving" @click="saveAd('unpaid')">{{ adSaving ? 'Saving…' : 'Review & pay' }}</button>
         </div>
       </div>
     </div>
 
     <!-- MODAL: PRODUCT -->
-    <div class="bd" :class="{ open: modalProdOpen }" role="dialog" aria-modal="true" @click.self="modalProdOpen = false">
+    <div class="bd" id="modalProd" :class="{ open: modalProdOpen }" role="dialog" aria-modal="true" aria-labelledby="prodModalTitle" @click.self="modalProdOpen = false">
       <div class="modal">
         <div class="m-bar">
-          <h3>{{ prodForm.id ? 'Edit product' : 'Add product' }}</h3>
+          <h3 id="prodModalTitle">{{ prodForm.id ? 'Edit product' : 'Add product' }}</h3>
           <button type="button" class="icon-btn" aria-label="Close" @click="modalProdOpen = false">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
@@ -931,67 +909,59 @@
       </div>
     </div>
 
-    <!-- MODAL: PAYMENT CONFIRMATION (REAL CLICKPESA & WALLET) -->
-    <div class="bd" :class="{ open: modalPayOpen }" role="dialog" aria-modal="true" @click.self="modalPayOpen = false">
+    <!-- MODAL: PAYMENT CONFIRMATION -->
+    <div class="bd" id="modalPay" :class="{ open: modalPayOpen }" role="dialog" aria-modal="true" aria-labelledby="payTitle" @click.self="modalPayOpen = false">
       <div class="modal">
         <div class="m-bar">
-          <h3>Payment confirmation</h3>
-          <button type="button" class="icon-btn" aria-label="Close" @click="modalPayOpen = false">
+          <h3 id="payTitle">Payment confirmation</h3>
+          <button type="button" class="icon-btn" id="payClose" aria-label="Close" @click="modalPayOpen = false">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
         <div class="m-body">
-          <div class="pay-box">
+          <div class="pay-box" id="paySummary">
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted)">Amount due</div>
-            <div class="pay-amt">{{ money(pendingPayAd?.charge || 0) }}</div>
+            <div class="pay-amt" id="payAmount">{{ money(pendingPayAd?.charge || 0) }}</div>
             <div class="hint" style="margin:0">{{ pendingPayAd?.title }} · {{ pendingPayAd?.hours }}h · {{ when(pendingPayAd?.start) }} → {{ when(pendingPayAd?.end) }}</div>
           </div>
           <div class="field">
-            <label>Payment method</label>
-            <div class="pay-methods">
+            <label>Mobile money method</label>
+            <div class="pay-methods" id="payMethods">
               <button type="button" class="pm-btn" :class="{ on: payMethod === 'mpesa' }" @click="payMethod = 'mpesa'">M-Pesa</button>
               <button type="button" class="pm-btn" :class="{ on: payMethod === 'tigopesa' }" @click="payMethod = 'tigopesa'">Tigo Pesa</button>
               <button type="button" class="pm-btn" :class="{ on: payMethod === 'airtel' }" @click="payMethod = 'airtel'">Airtel Money</button>
             </div>
-            <button
-              v-if="walletBalance >= (pendingPayAd?.charge || 0) && (pendingPayAd?.charge || 0) > 0"
-              type="button"
-              class="pm-btn"
-              style="margin-top:8px; width:100%;"
-              :class="{ on: payMethod === 'wallet' }"
-              @click="payMethod = 'wallet'"
-            >Use Wallet Balance ({{ money(walletBalance) }})</button>
           </div>
-          <div v-if="payMethod !== 'wallet'" class="field">
+          <div class="field">
             <label for="payPhone">Mobile money number</label>
             <input id="payPhone" v-model="payPhone" type="tel" :class="{ 'is-invalid': payErrPhone }" placeholder="+255 7XX XXX XXX" autocomplete="tel" />
-            <div class="field-err" :class="{ show: payErrPhone }">Enter a valid mobile money number.</div>
+            <div class="field-err" id="errPayPhone" :class="{ show: payErrPhone }">Enter a valid mobile money number.</div>
           </div>
           <div v-if="payErrorMsg" class="notice-bar" style="background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger);">
             <span>{{ payErrorMsg }}</span>
           </div>
         </div>
         <div class="m-foot">
-          <button type="button" class="btn btn-g" @click="modalPayOpen = false">Keep unpaid</button>
-          <button type="button" class="btn btn-p" :disabled="payBusy" @click="confirmPayment">
-            {{ payBusy ? 'Processing…' : (payMethod === 'wallet' ? 'Pay with wallet' : 'Pay & publish') }}
+          <button type="button" class="btn btn-g" id="payCancel" @click="modalPayOpen = false">Keep unpaid</button>
+          <button type="button" class="btn btn-p" id="payConfirm" :disabled="payBusy" @click="confirmPayment">
+            {{ payBusy ? 'Processing…' : 'Pay & publish' }}
           </button>
         </div>
       </div>
     </div>
 
     <!-- MODAL: AD DETAILS -->
-    <div class="bd" :class="{ open: !!viewingAd }" role="dialog" aria-modal="true" @click.self="viewingAd = null">
+    <div class="bd" id="modalAdView" :class="{ open: !!viewingAd }" role="dialog" aria-modal="true" @click.self="viewingAd = null">
       <div v-if="viewingAd" class="modal">
         <div class="m-bar">
           <h3>Advert details</h3>
-          <button type="button" class="icon-btn" aria-label="Close" @click="viewingAd = null">
+          <button type="button" class="icon-btn" id="avClose" aria-label="Close" @click="viewingAd = null">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
-        <div class="m-body">
-          <img v-if="viewingAd.image_url" :src="viewingAd.image_url" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px" />
-          <video v-else-if="viewingAd.video_url" :src="viewingAd.video_url" controls playsinline style="width:100%;max-height:220px;border-radius:10px;background:#000"></video>
+        <div class="m-body" id="adViewBody">
+          <img v-if="viewingAd.image_url" :src="viewingAd.image_url" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px" />
+          <video v-else-if="viewingAd.video_url" :src="viewingAd.video_url" controls playsinline style="width:100%;max-height:200px;border-radius:10px;background:#000"></video>
 
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
             <div>
@@ -1005,7 +975,7 @@
             <div class="acct-item"><span class="acct-label">Schedule</span><div class="acct-val">{{ when(viewingAd.start) }} → {{ when(viewingAd.end) }}</div></div>
             <div class="acct-item"><span class="acct-label">Price</span><div class="acct-val">{{ money(viewingAd.charge || 0) }} ({{ viewingAd.hours || 0 }}h)</div></div>
             <div class="acct-item"><span class="acct-label">Product</span><div class="acct-val">{{ viewingAd.productSnapshot?.name || 'None linked' }}</div></div>
-            <div class="acct-item"><span class="acct-label">Payment</span><div class="acct-val">{{ viewingAd.paidAt ? 'Paid (' + (viewingAd.paymentMethod || 'ClickPesa') + ')' : 'Unpaid' }}</div></div>
+            <div class="acct-item"><span class="acct-label">Payment</span><div class="acct-val">{{ viewingAd.paidAt ? (viewingAd.paymentMethod ? 'Paid (' + viewingAd.paymentMethod + ')' : 'Paid') : 'Unpaid' }}</div></div>
           </div>
 
           <div v-if="viewingAd.ctas?.length" class="actions">
@@ -1015,10 +985,10 @@
             </template>
           </div>
         </div>
-        <div class="m-foot">
-          <button type="button" class="btn btn-g" @click="editFromView(viewingAd.id)">Edit</button>
-          <button v-if="!viewingAd.paidAt" type="button" class="btn btn-p" @click="payFromView(viewingAd)">Review &amp; pay</button>
-          <button type="button" class="btn btn-d" @click="deleteAd(viewingAd, true)">Delete</button>
+        <div class="m-foot" id="adViewActions">
+          <button type="button" class="btn btn-g" id="avEdit" @click="editFromView(viewingAd.id)">Edit</button>
+          <button v-if="!viewingAd.paidAt" type="button" class="btn btn-p" id="avPay" @click="payFromView(viewingAd)">Review &amp; pay</button>
+          <button type="button" class="btn btn-d" id="avDel" @click="deleteAd(viewingAd, true)">Delete</button>
         </div>
       </div>
     </div>
@@ -1036,8 +1006,9 @@
     </div>
 
     <!-- TOAST -->
-    <div class="toast" :class="{ show: toastVisible }" role="status">
+    <div class="toast" id="toast" :class="{ show: toastVisible }" role="status">
       <span>{{ toastText }}</span>
+      <button v-if="toastUndoHandler" type="button" class="toast-undo" @click="runToastUndo">Undo</button>
     </div>
   </div>
 </template>
@@ -1088,6 +1059,7 @@ const loaderText = ref('Setting up your partner workspace…')
 
 const toastVisible = ref(false)
 const toastText = ref('')
+const toastUndoHandler = ref(null)
 let toastTimer = null
 let paymentPollTimer = null
 
@@ -1097,7 +1069,7 @@ let confirmResolver = null
 const isOnboardMode = computed(() => bootLoading.value || viewMode.value !== 'workspace')
 const activeMainView = computed(() => (viewMode.value === 'workspace' ? currentNav.value : 'onboard'))
 const topTitle = computed(() => {
-  if (viewMode.value === 'login') return 'Partner Sign In'
+  if (viewMode.value === 'login') return 'Partner application'
   if (viewMode.value === 'onboard') return 'Partner application'
   const map = { dashboard: 'Dashboard', ads: 'Campaigns & Ads', products: 'Products', account: 'Account & Status' }
   return map[currentNav.value] || 'Partner'
@@ -1174,11 +1146,23 @@ function adStatusLabel(status) {
   return map[status] || 'Draft'
 }
 
-function showToast(msg) {
+function showToast(msg, onUndo = null) {
   toastText.value = msg
+  toastUndoHandler.value = typeof onUndo === 'function' ? onUndo : null
   toastVisible.value = true
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toastVisible.value = false }, 2800)
+  toastTimer = setTimeout(() => {
+    toastVisible.value = false
+    toastUndoHandler.value = null
+  }, onUndo ? 5000 : 2800)
+}
+
+function runToastUndo() {
+  const fn = toastUndoHandler.value
+  toastVisible.value = false
+  toastUndoHandler.value = null
+  clearTimeout(toastTimer)
+  if (fn) fn()
 }
 
 function askConfirm(title, msg, ok = 'Confirm') {
@@ -1341,7 +1325,8 @@ function openEditApplication() {
 const dashRange = ref(localStorage.getItem('hb_dash_range_v1') || '7d')
 const dashMetric = ref('v')
 const dashSort = ref('rev')
-const RANGES = [['today', 'Today'], ['7d', '7D'], ['30d', '30D'], ['all', '90D']]
+const RANGES = [['today', 'Today', 'vs yesterday'], ['7d', '7D', 'vs prev 7 days'], ['30d', '30D', 'vs prev 30 days'], ['all', '90D', 'last 90 days']]
+const currentRangeLabel = computed(() => (analytics.value?.label || RANGES.find(r => r[0] === dashRange.value)?.[2] || 'vs prev 7 days'))
 const METRICS = {
   v: { label: 'Views', type: 'n' },
   c: { label: 'Clicks', type: 'n' },
@@ -1364,7 +1349,7 @@ const dashCvr = computed(() => dashTotals.value.c ? dashTotals.value.p / dashTot
 const dashRoas = computed(() => dashTotals.value.spend ? dashTotals.value.rev / dashTotals.value.spend : 0)
 
 const sortedCampaignRows = computed(() => {
-  const list = [...(analytics.value?.campaigns || [])]
+  const list = [...(analytics.value?.campaigns || [])].filter(r => ['live', 'ended'].includes(r.status))
   return list.sort((a, b) => Number(b[dashSort.value] || 0) - Number(a[dashSort.value] || 0))
 })
 
@@ -2021,24 +2006,52 @@ function handleEscKey(e) {
   }
 }
 
-watch(() => route.fullPath, () => {
-  if (route.name === 'partner-login' && !authenticated.value) viewMode.value = 'login'
-  else if ((route.name === 'partner-signup' || route.query.onboard === '1') && !partner.value) viewMode.value = 'onboard'
-})
+let previousDocTitle = ''
 
-onMounted(() => {
-  if (typeof document !== 'undefined' && !document.getElementById('hb-partner-inter-font')) {
+function ensureInterFont() {
+  if (typeof document === 'undefined') return
+  if (!document.getElementById('hb-partner-inter-font')) {
     const link = document.createElement('link')
     link.id = 'hb-partner-inter-font'
     link.rel = 'stylesheet'
     link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
     document.head.appendChild(link)
   }
+}
+
+function syncRootIsolation() {
+  if (typeof document === 'undefined') return
+  document.documentElement.classList.add('hb-partner-page')
+  document.documentElement.classList.toggle('hb-partner-dark', partnerTheme.value === 'dark')
+}
+
+ensureInterFont()
+
+watch(partnerTheme, () => {
+  syncRootIsolation()
+})
+
+watch(() => route.fullPath, () => {
+  if (route.name === 'partner-login' && !authenticated.value) viewMode.value = 'login'
+  else if ((route.name === 'partner-signup' || route.query.onboard === '1') && !partner.value) viewMode.value = 'onboard'
+})
+
+onMounted(() => {
+  ensureInterFont()
+  if (typeof document !== 'undefined') {
+    previousDocTitle = document.title
+    document.title = 'HotBando Partner — Advertising & Marketplace Workspace'
+  }
+  syncRootIsolation()
   document.addEventListener('keydown', handleEscKey)
   void loadWorkspaceState()
 })
 
 onUnmounted(() => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.remove('hb-partner-page', 'hb-partner-dark')
+    if (previousDocTitle) document.title = previousDocTitle
+  }
   document.removeEventListener('keydown', handleEscKey)
   stopPaymentPoll()
   clearTimeout(toastTimer)
@@ -2050,6 +2063,7 @@ onUnmounted(() => {
        HOTBANDO PARTNER — DESIGN SYSTEM TOKENS
        Refined, restrained, high-contrast neutral + HotBando Orange
        ══════════════════════════════════════════════════════════════ */
+    html.hb-partner-page, html.hb-partner-page[data-theme],
     #hb-partner-app, #hb-partner-app[data-partner-theme="light"] {
       --orange: #FF6A00;
       --orange-h: #E65C00;
@@ -2113,6 +2127,7 @@ onUnmounted(() => {
       --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
+    html.hb-partner-page.hb-partner-dark, html.hb-partner-page.hb-partner-dark[data-theme],
     #hb-partner-app[data-partner-theme="dark"] {
       --canvas: #09090B;
       --surface: #121215;
@@ -2149,6 +2164,17 @@ onUnmounted(() => {
       --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
       --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
       --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65), 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    html.hb-partner-page, html.hb-partner-page body, html.hb-partner-page #app {
+      background: var(--canvas) !important;
+      color: var(--ink) !important;
+      font-family: var(--font) !important;
+      -webkit-text-size-adjust: 100%;
+      color-scheme: light;
+    }
+    html.hb-partner-page.hb-partner-dark, html.hb-partner-page.hb-partner-dark body, html.hb-partner-page.hb-partner-dark #app {
+      color-scheme: dark;
     }
 
     #hb-partner-app *, #hb-partner-app *::before, #hb-partner-app *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -2988,7 +3014,7 @@ onUnmounted(() => {
     #hb-partner-app .cf-a .btn { flex: 1; }
   
 #hb-partner-app .card.acct { padding: 0; overflow: hidden; }
-#hb-partner-app svg { display: inline-block; }
+#hb-partner-app .card:hover, #hb-partner-app .panel:hover { border-color: var(--line); box-shadow: var(--shadow-xs); }
 #hb-partner-app input::placeholder, #hb-partner-app textarea::placeholder { color: var(--muted-2); opacity: 1; }
 #hb-partner-app .field select option { background: var(--surface); color: var(--ink); }
 </style>

@@ -21,4 +21,13 @@ router.post('/products', sokoImageUpload.single('image'), partnerWorkspaceContro
 router.put('/products/:id', sokoImageUpload.single('image'), partnerWorkspaceController.updateProduct);
 router.delete('/products/:id', partnerWorkspaceController.deleteProduct);
 
+router.use((err, _req, res, next) => {
+  if (!err) return next();
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ success: false, message: 'Uploaded file is too large.' });
+  }
+  const status = err.statusCode || 400;
+  return res.status(status).json({ success: false, message: err.message || 'Upload failed.' });
+});
+
 module.exports = router;

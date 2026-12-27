@@ -363,6 +363,17 @@ function serveSPA(req, res) {
     }
 }
 
+function servePartnerWorkspace(req, res) {
+    const partnerHtml = path.join(__dirname, 'views', 'partner-workspace.html');
+    if (fs.existsSync(partnerHtml)) {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.set('Pragma', 'no-cache');
+        res.set('Expires', '0');
+        return res.sendFile(partnerHtml);
+    }
+    return serveSPA(req, res);
+}
+
 // Captive Portal routes (detect and redirect unauthenticated users)
 
 // ALL API routes FIRST (before SPA catch-all)
@@ -664,9 +675,9 @@ app.get(['/bank', '/bank/*'], serveSPA);
 app.get(['/reseller', '/reseller/*'], serveSPA);
 app.get(['/investor', '/investor/*'], serveSPA);
 app.get(['/app', '/app/*'], serveSPA);
-app.get(['/partner', '/partner/*'], serveSPA);
-app.get(['/login', '/partners/login'], serveSPA);
 app.get(['/register', '/partner/register', '/partners/register'], serveSPA);
+app.get(['/partner', '/partner/login', '/partner/signup', '/partner/apply'], servePartnerWorkspace);
+app.get(['/login', '/partners/login'], serveSPA);
 app.get(['/services', '/pricing', '/about', '/partners', '/contact'], serveSPA);
 
 // Home route — the hotspot portal lives at the root

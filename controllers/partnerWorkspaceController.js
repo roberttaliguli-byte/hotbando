@@ -5,7 +5,7 @@ const db = require('../config/database');
 const clickpesa = require('../utils/clickpesa');
 const logger = require('../utils/logger');
 const { fulfillOrder } = require('../services/paymentFulfillment');
-const { ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES } = require('../utils/adUpload');
+const { ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES, classifyAdMedia } = require('../utils/adUpload');
 const { getMp4DurationSeconds } = require('../utils/mediaDuration');
 const { normalizeAdCta, removeAdMedia } = require('../utils/adPolicy');
 
@@ -736,10 +736,10 @@ exports.createAd = async (req, res) => {
         let imageUrl = '';
         let playbackDuration = Math.max(5, Math.min(45, parseInt(b.duration || '15', 10) || 15));
         if (file) {
-            const mediaType = ALLOWED_AD_MEDIA[file.mimetype];
+            const mediaType = classifyAdMedia(file) || ALLOWED_AD_MEDIA[file.mimetype];
             if (!mediaType) {
                 discardUpload();
-                return res.status(400).json({ success: false, message: 'Upload MP4, WebM, JPG, PNG, or WebP.' });
+                return res.status(400).json({ success: false, message: 'Upload MP4, WebM, MOV, JPG, PNG, or WebP.' });
             }
             if (mediaType === 'image' && file.size > MAX_IMAGE_BYTES) {
                 discardUpload();
@@ -839,7 +839,7 @@ exports.updateAd = async (req, res) => {
         }
 
         if (file) {
-            const mediaType = ALLOWED_AD_MEDIA[file.mimetype];
+            const mediaType = classifyAdMedia(file) || ALLOWED_AD_MEDIA[file.mimetype];
             if (!mediaType) {
                 discardUpload();
                 return res.status(400).json({ success: false, message: 'Unsupported media file.' });

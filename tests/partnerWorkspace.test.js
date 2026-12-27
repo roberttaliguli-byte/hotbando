@@ -47,13 +47,15 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         jest.clearAllMocks();
     });
 
-    test('Login.vue, Signup.vue, Dashboard.vue, and PartnerWorkspace.vue wire Partnership & Content Management faithfully without demo fakes', () => {
+    test('Login.vue, Signup.vue, Dashboard.vue, and standalone views/partner-workspace.html wire Partnership & Content Management faithfully without demo fakes', () => {
         const loginVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Login.vue'), 'utf8');
         const signupVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Signup.vue'), 'utf8');
         const dashboardVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
-        const partnerVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/partner/PartnerWorkspace.vue'), 'utf8');
+        const partnerHtml = fs.readFileSync(path.join(REPO_ROOT, 'views/partner-workspace.html'), 'utf8');
+        const refHtml = fs.readFileSync(path.join(REPO_ROOT, 'UI_UX-DESIGN/partnership_UIUX_SYSTEM_REFERENCE/hotbando-partner-premium.html'), 'utf8');
         const routerJs = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
         const appsVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/admin/Applications.vue'), 'utf8');
+        const swJs = fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/sw.js'), 'utf8');
 
         expect(loginVue).toContain('Sign in for Partnership');
         expect(loginVue).toContain('to="/partner/login"');
@@ -67,25 +69,29 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         expect(dashboardVue).toContain("router.push('/partner')");
 
         expect(routerJs).toContain("path: '/partner'");
-        expect(routerJs).toContain("path: '/partner/login'");
-        expect(routerJs).toContain("path: '/partner/signup'");
-        const indexJs = fs.readFileSync(path.join(REPO_ROOT, 'index.js'), 'utf8');
-        expect(indexJs).toContain("app.get(['/partner', '/partner/*'], serveSPA)");
+        expect(routerJs).toContain("to.path === '/partner'");
+        expect(swJs).toContain("'/partner'");
 
-        expect(partnerVue).toContain('id="hb-partner-app"');
-        expect(partnerVue).toContain("return 'light'");
-        expect(partnerVue).toContain('#hb-partner-app .card.acct');
-        expect(partnerVue).toContain('Complete 3 short steps to set up your HotBando Partner workspace.');
-        expect(partnerVue).toContain('HotBando <span>Partner</span>');
-        expect(partnerVue).toContain('Campaigns &amp; Ads');
-        expect(partnerVue).toContain('Account &amp; Status');
-        expect(partnerVue).toContain('Live preview');
-        expect(partnerVue).toContain('Payment confirmation');
-        expect(partnerVue).toContain('/partner-workspace/register-or-apply');
-        expect(partnerVue).toContain('/partner-workspace/analytics');
-        expect(partnerVue).not.toContain('Simulated demo data');
-        expect(partnerVue).not.toContain('demoAppStatus');
-        expect(partnerVue).not.toContain('hb_partner_v2');
+        const indexJs = fs.readFileSync(path.join(REPO_ROOT, 'index.js'), 'utf8');
+        expect(indexJs).toContain("app.get(['/partner', '/partner/login', '/partner/signup', '/partner/apply'], servePartnerWorkspace)");
+
+        // Exact reference <style> must be preserved byte-for-byte without Tailwind/Poppins leakage
+        const refCss = refHtml.match(/<style>([\s\S]*?)<\/style>/)[1];
+        const prodCss = partnerHtml.match(/<style>([\s\S]*?)<\/style>/)[1];
+        expect(prodCss).toBe(refCss);
+
+        expect(partnerHtml).toContain('HotBando <span>Partner</span>');
+        expect(partnerHtml).toContain('Campaigns &amp; Ads');
+        expect(partnerHtml).toContain('Account &amp; Status');
+        expect(partnerHtml).toContain('Live preview');
+        expect(partnerHtml).toContain('Payment confirmation');
+        expect(partnerHtml).toContain('/partner-workspace/register-or-apply');
+        expect(partnerHtml).toContain('/partner-workspace/analytics');
+        expect(partnerHtml).not.toContain('Simulated demo data');
+        expect(partnerHtml).not.toContain('demoAppStatus');
+        expect(partnerHtml).not.toContain('hb_partner_v2');
+        expect(partnerHtml).not.toContain('tailwind.js');
+        expect(partnerHtml).not.toContain('Poppins');
 
         expect(appsVue).toContain('/business/partner-applications');
     });
@@ -312,5 +318,72 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         });
         expect(res.body.campaigns[0].ctr).toBeCloseTo(0.5);
         expect(res.body.campaigns[0].roas).toBeCloseTo(3.0);
+    });
+
+    test('POST /api/partner-workspace/ads and /products accept multipart video and product image uploads and reject bad file types cleanly', async () => {
+        const uploadedPaths = [];
+        const mockDb = {
+            execute: jest.fn(async (sql) => {
+                if (sql.includes('SELECT * FROM partner_profiles')) {
+                    return [[{ id: 1, user_id: 42, account_code: 'PART42', business_name: 'Upload Co', partnership_type: 'merchant', business_category: 'retail', contact_person: 'Amina', phone: '0711000001', email: 'a@b.co', status: 'approved' }]];
+                }
+                if (sql.startsWith('INSERT INTO soko_products')) {
+                    return [{ insertId: 77 }];
+                }
+                if (sql.includes('SELECT * FROM soko_products WHERE id = ? LIMIT 1')) {
+                    return [[{ id: 77, partner_id: 42, name: 'Coffee Pack', price: 8000, stock_qty: 10, status: 'active', image_url: '/uploads/soko/test.png', is_active: 1 }]];
+                }
+                if (sql.startsWith('INSERT INTO ads')) {
+                    return [{ insertId: 88 }];
+                }
+                if (sql.includes('SELECT a.*') && sql.includes('FROM ads a')) {
+                    return [[{ id: 88, sponsor_id: 42, title: 'Video Ad', description: 'Watch now', video_url: '/uploads/ads/test.mp4', image_url: '', duration: 15, price_shilling: 48000, payment_status: 'draft', approved: 0, is_active: 0 }]];
+                }
+                return [[]];
+            })
+        };
+
+        const { app } = makeMockApp(mockDb, { sponsor_user: { id: 42, role: 'sponsor' } });
+
+        const prodRes = await request(app)
+            .post('/api/partner-workspace/products')
+            .field('name', 'Coffee Pack')
+            .field('price', '8000')
+            .field('stock', '10')
+            .attach('image', Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), { filename: 'product.png', contentType: 'image/png' });
+
+        expect(prodRes.status).toBe(200);
+        expect(prodRes.body.success).toBe(true);
+        const prodInsert = mockDb.execute.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO soko_products'));
+        expect(prodInsert[1][9]).toMatch(/^\/uploads\/soko\/soko_.*\.png$/);
+        uploadedPaths.push(path.join(REPO_ROOT, 'public', prodInsert[1][9]));
+
+        const adRes = await request(app)
+            .post('/api/partner-workspace/ads')
+            .field('title', 'Video Ad')
+            .field('body', 'Watch now')
+            .field('start', new Date(Date.now() + 3600000).toISOString())
+            .field('end', new Date(Date.now() + 86400000).toISOString())
+            .field('intent', 'draft')
+            .attach('media', Buffer.from('ftypmp42', 'utf8'), { filename: 'promo.mp4', contentType: 'video/mp4' });
+
+        expect(adRes.status).toBe(200);
+        expect(adRes.body.success).toBe(true);
+        const adInsert = mockDb.execute.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO ads'));
+        expect(adInsert[1][3]).toMatch(/^\/uploads\/ads\/ad_.*\.mp4$/);
+        uploadedPaths.push(path.join(REPO_ROOT, 'public', adInsert[1][3]));
+
+        const badRes = await request(app)
+            .post('/api/partner-workspace/ads')
+            .field('title', 'Bad File Ad')
+            .field('body', 'Invalid')
+            .attach('media', Buffer.from('hello'), { filename: 'malware.exe', contentType: 'application/x-msdownload' });
+
+        expect(badRes.status).toBe(400);
+        expect(badRes.body.success).toBe(false);
+
+        for (const p of uploadedPaths) {
+            try { fs.unlinkSync(p); } catch {}
+        }
     });
 });
