@@ -4,7 +4,7 @@ import { useHotspotStore } from '../stores/hotspot'
 
 const routes = [
   // Installable normal HotBando social app — works anywhere, upgrades on HotBando WiFi
-  { path: '/app', name: 'app-normal', component: () => import('../views/app/NormalApp.vue') },
+  { path: '/app', redirect: '/hotspot/dashboard' },
 
   // Website pages (public)
   { path: '/', name: 'landing', component: () => import('../views/website/Home.vue') },
@@ -210,7 +210,9 @@ router.beforeEach(async (to) => {
     return  // allow
   }
 
-  // Hotspot protected routes — require customer session + WiFi
+  // Hotspot protected routes — dashboard is the same app on/off WiFi.
+  // Off-WiFi users may not have a live hotspot session, so allow dashboard to
+  // open and let the UI hide WiFi-only controls; subscribe/ads still require WiFi.
   const hotspotAuthRoutes = ['hotspot-dashboard', 'hotspot-subscribe', 'hotspot-ads']
   if (hotspotAuthRoutes.includes(to.name)) {
     const hotspot = useHotspotStore()
@@ -219,8 +221,13 @@ router.beforeEach(async (to) => {
       return false
     }
     const cleanQuery = stripHandoffFromQuery(to.query) || to.query
-    if (!hotspot.isLoggedIn) return { path: '/hotspot/login', query: cleanQuery }
-    if (!hotspot.onWifi) return { path: '/hotspot', query: cleanQuery }
+    if (!hotspot.isLoggedIn) {
+      if (to.name === 'hotspot-dashboard') return  // allow same app shell; data loads when available
+      return { path: '/hotspot/login', query: cleanQuery }
+    }
+    if (!hotspot.onWifi && to.name !== 'hotspot-dashboard') {
+      return { path: '/hotspot/dashboard', query: cleanQuery }
+    }
     if (to.query.handoff) return { path: to.path, query: cleanQuery, replace: true }
     return  // allow
   }

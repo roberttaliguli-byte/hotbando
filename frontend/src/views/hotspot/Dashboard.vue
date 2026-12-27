@@ -722,8 +722,8 @@
               </button>
             </div>
 
-            <!-- Real WiFi Switch (No router ID / MAC exposed) -->
-            <div class="glass-card rounded-3xl p-4 space-y-3">
+            <!-- WiFi connect switch is only relevant on HotBando WiFi -->
+            <div v-if="store.onWifi" class="glass-card rounded-3xl p-4 space-y-3">
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <p class="text-sm font-bold">Hot Bando Wifi</p>
@@ -744,6 +744,10 @@
               <div v-if="connMsg" class="text-xs px-3 py-2 rounded-xl" :class="connError ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
                 {{ connMsg }}
               </div>
+            </div>
+            <div v-else class="glass-card rounded-3xl p-4 flex items-center gap-3 text-xs text-white/80">
+              <i class="fa-solid fa-wifi text-[#FF7A30]"></i>
+              <span>{{ t('Unganisha HotBando WiFi kuona muunganisho, kununua kifurushi na kutumia intaneti.', 'Connect to HotBando WiFi to manage connection, buy packages, and use internet.') }}</span>
             </div>
 
             <!-- Balance Card with live countdown, consistent lifetime & RADIUS freshness -->
@@ -2687,6 +2691,14 @@ async function refreshConnectionStatus({ background = false } = {}) {
 
 async function loadData({ background = false, retriesRemaining = 1 } = {}) {
   if (loadPromise) return loadPromise
+  // Installed PWA can open off-WiFi without a hotspot session. Show the same app
+  // shell/feed instead of blocking on session-only account data.
+  if (!store.isLoggedIn && !store.onWifi) {
+    hasLoaded.value = true
+    loading.value = false
+    loadError.value = null
+    return
+  }
   const isInitialBlockingLoad = !hasLoaded.value && !background
   if (isInitialBlockingLoad) {
     loading.value = true

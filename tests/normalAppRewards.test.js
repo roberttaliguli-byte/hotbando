@@ -137,12 +137,11 @@ describe('Normal (off-WiFi) HotBando App API', () => {
 });
 
 describe('Installable normal app wiring', () => {
-    test('landing page promotes app install and /app route is not gated to WiFi', () => {
+    test('landing page promotes install and PWA opens the same hotspot dashboard app', () => {
         const home = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/website/Home.vue'), 'utf8');
         expect(home).toContain('AppInstallCard');
         expect(home).toContain('triggerAppInstall');
         expect(home).toContain('Install HotBando App');
-        expect(home).toContain('Normal Mode');
 
         const layout = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/website/components/SiteLayout.vue'), 'utf8');
         expect(layout).toContain('triggerAppInstall');
@@ -150,12 +149,11 @@ describe('Installable normal app wiring', () => {
 
         const routerSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/router/index.js'), 'utf8');
         expect(routerSrc).toContain("path: '/app'");
-        expect(routerSrc).toContain("name: 'app-normal'");
+        expect(routerSrc).toContain("redirect: '/hotspot/dashboard'");
+        expect(routerSrc).toContain("if (to.name === 'hotspot-dashboard') return");
 
-        const normalApp = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/app/NormalApp.vue'), 'utf8');
-        expect(normalApp).toContain('hb_app_cache_feed');
-        expect(normalApp).toContain('offline');
-        expect(normalApp).toContain('༺ HOTBANDO 🔥🔥🔥 2G༻⫷⫸');
-        expect(normalApp).toContain('༺ HOTBANDO 🔥🔥🔥 5G༻⫷⫸');
+        const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/manifest.json'), 'utf8'));
+        expect(manifest.start_url).toBe('/hotspot/dashboard');
+        expect(manifest.id).toBe('/hotspot/dashboard');
     });
 });
