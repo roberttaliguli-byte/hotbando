@@ -69,6 +69,8 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         expect(routerJs).toContain("path: '/partner'");
         expect(routerJs).toContain("path: '/partner/login'");
         expect(routerJs).toContain("path: '/partner/signup'");
+        const indexJs = fs.readFileSync(path.join(REPO_ROOT, 'index.js'), 'utf8');
+        expect(indexJs).toContain("app.get(['/partner', '/partner/*'], serveSPA)");
 
         expect(partnerVue).toContain('HotBando <span>Partner</span>');
         expect(partnerVue).toContain('Campaigns &amp; Ads');
