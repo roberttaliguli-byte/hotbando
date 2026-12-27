@@ -3,6 +3,9 @@ import { useAuthStore } from '../stores/auth'
 import { useHotspotStore } from '../stores/hotspot'
 
 const routes = [
+  // Installable normal HotBando social app — works anywhere, upgrades on HotBando WiFi
+  { path: '/app', name: 'app-normal', component: () => import('../views/app/NormalApp.vue') },
+
   // Website pages (public)
   { path: '/', name: 'landing', component: () => import('../views/website/Home.vue') },
   { path: '/services', name: 'website-services', component: () => import('../views/website/Services.vue') },

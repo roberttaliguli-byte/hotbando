@@ -11,19 +11,19 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
     const frontendSwPath = path.join(REPO_ROOT, 'frontend/public/sw.js');
     const publicSwPath = path.join(REPO_ROOT, 'public/sw.js');
 
-    test('frontend and public manifest.json stay in sync and launch directly to /hotspot/dashboard with shortcuts', () => {
+    test('frontend and public manifest.json stay in sync and launch the installable normal app with full WiFi shortcuts', () => {
         const frontendManifest = JSON.parse(fs.readFileSync(frontendManifestPath, 'utf8'));
         const publicManifest = JSON.parse(fs.readFileSync(publicManifestPath, 'utf8'));
 
         expect(frontendManifest).toEqual(publicManifest);
-        expect(frontendManifest.id).toBe('/hotspot/dashboard');
-        expect(frontendManifest.start_url).toBe('/hotspot/dashboard');
+        expect(frontendManifest.id).toBe('/app');
+        expect(frontendManifest.start_url).toBe('/app');
         expect(frontendManifest.scope).toBe('/');
         expect(frontendManifest.display).toBe('standalone');
 
         const shortcutUrls = (frontendManifest.shortcuts || []).map((s) => s.url);
         expect(shortcutUrls).toEqual(
-            expect.arrayContaining(['/hotspot/dashboard', '/hotspot/subscribe', '/hotspot/ads'])
+            expect.arrayContaining(['/app', '/app?tab=bundles', '/app?tab=rewards', '/hotspot/dashboard'])
         );
 
         for (const icon of frontendManifest.icons || []) {
@@ -45,13 +45,14 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(frontendSw).toContain('/hotspotdetect.html');
         expect(frontendSw).toContain('url.origin !== self.location.origin');
         expect(frontendSw).toContain('/hotspot/dashboard');
+        expect(frontendSw).toContain('/app');
     });
 
-    test('InstallApp.vue avoids nagging WebView auto-popups and uses HTTPS dashboard URLs instead of plain HTTP', () => {
+    test('InstallApp.vue avoids nagging WebView auto-popups and uses HTTPS app URLs instead of plain HTTP', () => {
         const source = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/components/InstallApp.vue'), 'utf8');
         expect(source).toContain('isEmbeddedWebView');
         expect(source).toContain('showPopup && canInstall && !isEmbeddedWebView');
-        expect(source).toContain('/hotspot/dashboard');
+        expect(source).toContain('/app');
         expect(source).not.toContain("'http://10.5.50.1'");
     });
 

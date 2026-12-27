@@ -864,3 +864,5 @@ exports.completeQuickAd = async (req, res) => {
         res.status(500).json({ success: false, message: 'Imeshindikana kutoa zawadi ya tangazo.' });
     }
 };
+
+exports.formatAdForSocialFeed = formatAdForSocialFeed;

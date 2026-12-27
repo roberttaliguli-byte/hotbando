@@ -6,6 +6,20 @@
       <!-- Mandatory App Install Gate right after Login / Signup -->
       <MandatoryInstallGate />
 
+      <!-- Pending reward credits earned in the normal (off-WiFi) app -->
+      <div v-if="pendingRewardMB > 0" class="mx-4 mt-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 flex items-center gap-3 text-xs text-white">
+        <i class="fa-solid fa-gift text-emerald-400 text-base"></i>
+        <span class="flex-1">{{ t(`Zawadi zako za Normal Mode: ${pendingRewardMB} MB ziko tayari kubadilishwa kuwa intaneti.`, `Normal Mode rewards: ${pendingRewardMB} MB ready to convert into internet.`) }}</span>
+        <button
+          type="button"
+          :disabled="redeemingRewards"
+          class="px-3 py-1.5 rounded-xl bg-emerald-500 text-[#062810] font-bold whitespace-nowrap"
+          @click="redeemNormalRewards"
+        >
+          {{ redeemingRewards ? t('Inahamisha...', 'Converting...') : t('Badilisha kuwa MB', 'Convert to MB') }}
+        </button>
+      </div>
+
       <!-- Floating Toast -->
       <div class="toast glass-dark px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-semibold text-white whitespace-nowrap" :class="{ show: toastVisible }">
         <span class="w-2 h-2 rounded-full bg-[#F08A4B]"></span>
@@ -1348,7 +1362,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHotspotStore } from '../../stores/hotspot'
-import { apiPost, hotspotGet, hotspotPost } from '../../api/client'
+import { apiGet, apiPost, hotspotGet, hotspotPost } from '../../api/client'
 import PesapalCheckoutModal from '../../components/PesapalCheckoutModal.vue'
 import MandatoryInstallGate from '../../components/MandatoryInstallGate.vue'
 import ThemeToggle from '../../components/ThemeToggle.vue'
@@ -2761,6 +2775,31 @@ function handleVisibilityChange() {
   }
 }
 
+const pendingRewardMB = ref(0)
+const redeemingRewards = ref(false)
+
+async function loadPendingRewards() {
+  try {
+    const r = await apiGet('/app/rewards')
+    pendingRewardMB.value = Number(r.pending_mb || 0)
+  } catch (_) {}
+}
+
+async function redeemNormalRewards() {
+  if (redeemingRewards.value) return
+  redeemingRewards.value = true
+  try {
+    const r = await apiPost('/app/rewards/redeem', {})
+    showToast(r.message || t('Zawadi zimebadilishwa!', 'Rewards converted!'))
+    await loadPendingRewards()
+    await loadData({ background: true })
+  } catch (err) {
+    showToast(err.response?.data?.message || t('Imeshindikana kubadilisha zawadi.', 'Could not convert rewards.'))
+  } finally {
+    redeemingRewards.value = false
+  }
+}
+
 onMounted(async () => {
   await store.init()
 
@@ -2775,6 +2814,7 @@ onMounted(async () => {
   // Fetch core account state and social ad feed in parallel on open, then warm
   // secondary tabs (packages, soko) smoothly right after initial paint.
   void loadSocialFeed()
+  void loadPendingRewards()
   await loadData()
   deferredInitTimer = setTimeout(() => {
     void Promise.allSettled([loadPackages(), loadSokoProducts(), loadSokoOrders()])

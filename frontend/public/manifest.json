@@ -1,15 +1,15 @@
 {
-    "id": "/hotspot/dashboard",
-    "name": "HotBando - Intaneti Bure",
+    "id": "/app",
+    "name": "HotBando - Social & WiFi App",
     "short_name": "HotBando",
-    "description": "Pata intaneti bure kwa kutazama matangazo au nunua kifurushi cha mtandao wa haraka",
-    "start_url": "/hotspot/dashboard",
+    "description": "Tumia HotBando kila siku popote: tazama ofa na vifurushi, pata zawadi kwa kubonyeza, na ufungue intaneti kamili, salio na matumizi ukiwa kwenye WiFi ya HotBando.",
+    "start_url": "/app",
     "scope": "/",
     "display": "standalone",
     "orientation": "portrait",
     "background_color": "#0a0a0f",
     "theme_color": "#FF7A30",
-    "categories": ["utilities", "networking"],
+    "categories": ["social", "entertainment", "utilities", "networking"],
     "icons": [
         {
             "src": "/icons/icon-192.png",
@@ -32,24 +32,31 @@
     ],
     "shortcuts": [
         {
-            "name": "Dashboard",
-            "short_name": "Dashboard",
-            "description": "Fungua dashboard ya matumizi ya HotBando",
+            "name": "Home / Feed",
+            "short_name": "Home",
+            "description": "Fungua ofa na matangazo ya HotBando",
+            "url": "/app",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Bundles & Offers",
+            "short_name": "Bundles",
+            "description": "Angalia vifurushi na ofa za mtandao",
+            "url": "/app?tab=bundles",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "My Rewards",
+            "short_name": "Rewards",
+            "description": "Angalia zawadi zako zinazosubiri",
+            "url": "/app?tab=rewards",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Full HotBando WiFi Dashboard",
+            "short_name": "WiFi Dashboard",
+            "description": "Salio, matumizi na vifurushi ukiwa kwenye HotBando WiFi",
             "url": "/hotspot/dashboard",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-        },
-        {
-            "name": "Buy Package",
-            "short_name": "Packages",
-            "description": "Nunua kifurushi au weka vocha",
-            "url": "/hotspot/subscribe",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-        },
-        {
-            "name": "Watch Ads",
-            "short_name": "Watch Ads",
-            "description": "Tazama matangazo upate data bure",
-            "url": "/hotspot/ads",
             "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         }
     ]

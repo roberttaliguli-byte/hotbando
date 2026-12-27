@@ -126,7 +126,7 @@ const isIos = ref(false)
 const isAndroid = ref(false)
 const isEmbeddedWebView = ref(false)
 const installFeedback = ref('')
-const dashboardUrl = ref('https://www.hotbandowifi.online/hotspot/dashboard')
+const dashboardUrl = ref('https://www.hotbandowifi.online/app')
 const chromeIntentUrl = ref('')
 
 let deferredPrompt = null
@@ -150,7 +150,7 @@ function resolveDashboardUrl(handoffToken = '') {
   const origin = (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:')
     ? window.location.origin
     : 'https://www.hotbandowifi.online'
-  const url = new URL(`${origin}/hotspot/dashboard`)
+  const url = new URL(`${origin}/app`)
   if (handoffToken) url.searchParams.set('handoff', handoffToken)
   if (store.routerID) url.searchParams.set('router_id', store.routerID)
   return url.toString()

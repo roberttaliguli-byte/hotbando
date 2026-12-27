@@ -80,15 +80,15 @@ const isAndroid = ref(false)
 const isEmbeddedWebView = ref(false)
 const showPopup = ref(false)
 const copied = ref(false)
-const dashboardUrl = ref('https://www.hotbandowifi.online/hotspot/dashboard')
+const dashboardUrl = ref('https://www.hotbandowifi.online/app')
 const chromeIntentUrl = ref('')
 let deferredPrompt = null
 
 function resolveDashboardUrl() {
   if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
-    return `${window.location.origin}/hotspot/dashboard`
+    return `${window.location.origin}/app`
   }
-  return 'https://www.hotbandowifi.online/hotspot/dashboard'
+  return 'https://www.hotbandowifi.online/app'
 }
 
 function buildChromeIntentUrl(targetUrl) {

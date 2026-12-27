@@ -312,6 +312,7 @@ app.use((req, res, next) => {
 
 // Routes
 const hotspotApiRoutes = require('./routes/hotspotApi');
+const appApiRoutes = require('./routes/appApi');
 const captivePortalRoutes = require('./routes/captivePortal');
 const adminRoutes = require('./routes/admin');
 const campaignRoutes = require('./routes/campaignRoutes');
@@ -351,6 +352,7 @@ function serveSPA(req, res) {
 
 // ALL API routes FIRST (before SPA catch-all)
 app.use('/api/hotspot', hotspotApiRoutes);
+app.use('/api/app', appApiRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/hq', hqRoutes);
 // Keep the pre-SPA admin API routes available while newer admin modules are

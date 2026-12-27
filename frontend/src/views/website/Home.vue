@@ -42,6 +42,13 @@
               >
                 Our Plans <i class="fas fa-arrow-right"></i>
               </router-link>
+              <button
+                type="button"
+                @click="installFromLanding"
+                class="border-2 border-white/20 text-white hover:border-[#FF7A30] hover:text-[#FF7A30] px-8 py-3.5 rounded-full text-lg font-semibold transition-all inline-flex items-center justify-center gap-2"
+              >
+                <i class="fas fa-download"></i> Install App
+              </button>
             </div>
           </div>
 
@@ -68,6 +75,54 @@
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Installable HotBando normal app -->
+    <section id="app" class="py-16 lg:py-20 bg-[#0d0d14] border-y border-[#1e1e2a]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+          <div>
+            <span class="inline-flex items-center gap-2 bg-[#FF7A30]/10 border border-[#FF7A30]/30 text-[#FF7A30] text-xs font-bold px-3.5 py-1.5 rounded-full mb-5">
+              <i class="fas fa-mobile-alt"></i> HotBando App · Tumia Popote
+            </span>
+            <h2 class="text-3xl lg:text-4xl font-bold text-white mb-4 leading-tight">
+              App ya Kijamii na Ofa — <span class="text-[#FF7A30]">hata hauko kwenye WiFi yetu</span>
+            </h2>
+            <p class="text-white/60 mb-6 leading-relaxed">
+              Sakinisha HotBando kwenye simu yako kama app ya kila siku. Tazama matangazo na ofa, vinjari vifurushi, na bonyeza ofa upate zawadi za MB popote ulipo — kwenye data yako au WiFi nyingine.
+            </p>
+            <div class="space-y-3 mb-6">
+              <div class="flex items-start gap-3">
+                <span class="w-7 h-7 rounded-lg bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center flex-shrink-0 mt-0.5"><i class="fas fa-mobile-screen text-xs"></i></span>
+                <div>
+                  <p class="text-sm font-semibold text-white">Normal Mode — Popote</p>
+                  <p class="text-white/55 text-xs">Social feed, vifurushi, ofa za mtandao na zawadi za kubonyeza zinapatikana hata kabla ya kuungana na HotBando WiFi.</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0 mt-0.5"><i class="fas fa-wifi text-xs"></i></span>
+                <div>
+                  <p class="text-sm font-semibold text-white">Full Mode — Ukiwa kwenye HotBando WiFi</p>
+                  <p class="text-white/55 text-xs">App inafungua kiotomatiki intaneti kamili: kununua vifurushi, salio, asilimia ya data na muda uliobaki, na zawadi zako kubadilika kuwa MB.</p>
+                </div>
+              </div>
+            </div>
+            <router-link
+              to="/app"
+              class="inline-flex items-center gap-2 text-[#FF7A30] font-semibold hover:gap-3 transition-all"
+            >
+              Fungua App moja kwa moja <i class="fas fa-arrow-right"></i>
+            </router-link>
+          </div>
+
+          <div>
+            <AppInstallCard />
+            <p class="text-white/45 text-xs mt-3 text-center">
+              Hakuna WiFi ya HotBando inahitajika kusakinisha au kutumia Normal Mode.
+            </p>
           </div>
         </div>
       </div>
@@ -304,6 +359,20 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import SiteLayout from './components/SiteLayout.vue'
+import AppInstallCard from '../../components/AppInstallCard.vue'
+
+function installFromLanding() {
+  const prompt = window.deferredPrompt
+  if (prompt && typeof prompt.prompt === 'function') {
+    prompt.prompt().then((choice) => {
+      if (choice?.outcome === 'accepted') {
+        window.deferredPrompt = null
+      }
+    }).catch(() => {})
+    return
+  }
+  window.location.href = '/app'
+}
 
 const stats = ref([
   { value: '10K+', label: 'Active Users' },
