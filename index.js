@@ -42,6 +42,7 @@ const { hydrateObservedRouterPublicIps } = require('./utils/portalRouterIdentity
 const { securityHeaders, sanitizeBody, rateLimit, csrfProtection } = require('./middleware/security');
 const { setupCollectorTunnel } = require('./utils/collectorTunnel');
 const requestContext = require('./middleware/requestContext');
+const { gzipMiddleware, staticCacheHeaders } = require('./utils/responseCompression');
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -93,9 +94,15 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Input sanitization
 app.use(sanitizeBody);
 
+// Compress static bundles, vendor assets, HTML, and JSON API responses
+app.use(gzipMiddleware);
+
 // Static files (uploads/icons/manifest/sw/vendor). Never serve index.html from
 // public/ — the SPA shell is served explicitly from frontend/dist.
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+app.use(express.static(path.join(__dirname, 'public'), {
+    index: false,
+    setHeaders: staticCacheHeaders
+}));
 
 // Session configuration: reuse the shared MySQL pool and avoid running
 // constructor-time DDL before startup retry establishes DB readiness.
@@ -335,7 +342,10 @@ const legacyAdminRoutes = require('./routes/adminLegacy');
 
 // Vue SPA build — served for ALL portals
 const frontendDist = path.join(__dirname, 'frontend', 'dist');
-app.use(express.static(frontendDist, { index: false }));
+app.use(express.static(frontendDist, {
+    index: false,
+    setHeaders: staticCacheHeaders
+}));
 
 function serveSPA(req, res) {
     const indexFile = path.join(frontendDist, 'index.html');

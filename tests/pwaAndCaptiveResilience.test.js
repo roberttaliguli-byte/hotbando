@@ -89,18 +89,23 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(indexHtml).toContain('class="hb-boot-shell"');
         expect(indexHtml).toContain('hb-app-boot');
         expect(indexHtml).toContain('<script src="/vendor/js/tailwind.js"></script>');
+        expect(indexHtml).not.toContain('leaflet.js');
+        expect(indexHtml).not.toContain('chart.umd.min.js');
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v18'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v19'");
+        expect(swSrc).toContain('/api/app/soko/products');
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
 
         // /hotspot/dashboard never stalls or redirects away on PWA startup, exposes login/signup on Account UI, and keeps social feed working off-WiFi
         expect(routerSrc).toContain("if (to.name === 'hotspot-dashboard' && !hotspot.initialized && !hasCaptiveParams)");
+        expect(routerSrc).toContain('ensurePortalVendorAssets');
         expect(layoutSrc).toContain('!store.initialized && !isFullscreenAuth');
         expect(layoutSrc).toContain("route.name !== 'hotspot-dashboard' && authRoutes.includes(route.name)");
         expect(dashSrc).not.toMatch(/onMounted\(async \(\) => \{[\s\S]{0,200}router\.replace\('\/hotspot\/login'\)/);
         expect(dashSrc).toContain("apiGet('/app/feed')");
+        expect(dashSrc).toContain("apiGet('/app/soko/products')");
         expect(dashSrc).toContain('data-testid="settings-login-btn"');
         expect(dashSrc).toContain('data-testid="settings-signup-btn"');
         expect(dashSrc).toContain("apiPost(`/app/feed/${ad.id}/like`");
@@ -109,15 +114,20 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         const loginSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Login.vue'), 'utf8');
         const signupSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Signup.vue'), 'utf8');
         const storeSrc = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/stores/hotspot.js'), 'utf8');
+        const appApiSrc = fs.readFileSync(path.join(REPO_ROOT, 'routes/appApi.js'), 'utf8');
         expect(loginSrc).not.toContain('Unganisha kwenye HotBando WiFi');
         expect(signupSrc).not.toContain('Unganisha kwenye HotBando WiFi');
         expect(loginSrc).toContain('handleLogin');
         expect(signupSrc).toContain('handleRegister');
         expect(storeSrc).toContain("hotspotGet('/session', { timeout: 4000 })");
+        expect(appApiSrc).toContain("router.get('/soko/products'");
 
-        // Off-WiFi hides Packages/Soko/Lifetime UI and shows plain social feed; WiFi Connect prompts Login/Signup if unauthenticated; rewards unlock when balance/lifetime depletes
+        // Off-WiFi hides Packages & Lifetime UI while keeping Videos & Soko Marketplace browsable and requiring Login/Signup to buy
         expect(dashSrc).toContain('v-if="store.onWifi" id="tab-packages"');
-        expect(dashSrc).toContain('v-if="store.onWifi" id="tab-soko"');
+        expect(dashSrc).toContain('<div id="tab-soko"');
+        expect(dashSrc).toContain('data-testid="soko-auth-required-box"');
+        expect(dashSrc).toContain('data-testid="soko-login-btn"');
+        expect(dashSrc).toContain('data-testid="soko-signup-btn"');
         expect(dashSrc).toContain('data-testid="settings-lifetime-card"');
         expect(dashSrc).toContain('v-if="store.onWifi && store.isLoggedIn" data-testid="settings-lifetime-card"');
         expect(dashSrc).toContain('data-testid="wifi-auth-required-box"');
@@ -126,6 +136,25 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(dashSrc).toContain('const adRewardsEnabled = computed');
         expect(dashSrc).toContain('if (adRewardsEnabled.value)');
         expect(dashSrc).toContain('data-testid="normal-social-cta-btn"');
+    });
+
+    test('Express gzipMiddleware compresses large vendor/JS/CSS responses and sets immutable static cache headers', async () => {
+        const { gzipMiddleware, staticCacheHeaders } = require('../utils/responseCompression');
+        const testApp = express();
+        testApp.use(gzipMiddleware);
+        testApp.use(express.static(path.join(REPO_ROOT, 'public'), {
+            index: false,
+            setHeaders: staticCacheHeaders
+        }));
+
+        const res = await request(testApp)
+            .get('/vendor/js/tailwind.js')
+            .set('Accept-Encoding', 'gzip');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-encoding']).toBe('gzip');
+        expect(res.headers['cache-control']).toBe('public, max-age=604800');
+        expect(res.text.length).toBeGreaterThan(100000);
     });
 });
 

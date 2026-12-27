@@ -34,9 +34,9 @@
   <meta name="apple-mobile-web-app-title" content="HotBando">
   <meta name="theme-color" content="#0A0A0F">
   <link rel="apple-touch-icon" href="/logo.png">
+  <link rel="preload" as="script" href="/vendor/js/tailwind.js">
   <link href="/vendor/fonts/poppins/poppins.css" rel="stylesheet">
   <link href="/vendor/css/font-awesome.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="/vendor/css/leaflet.css" />
   <script src="/vendor/js/tailwind.js"></script>
   <script>
     tailwind.config = {
@@ -50,8 +50,6 @@
       }
     }
   </script>
-  <script defer src="/vendor/js/leaflet.js"></script>
-  <script defer src="/vendor/js/chart.umd.min.js"></script>
   <script type="module" src="/src/main.js"></script>
   <script>
     window.addEventListener('beforeinstallprompt', (e) => {

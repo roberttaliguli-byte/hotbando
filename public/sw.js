@@ -1,7 +1,7 @@
 // HotBando PWA worker: the installed app opens on /hotspot/dashboard immediately
 // and works anywhere. Captive-portal probes and session APIs always go to the
 // network so HotBando WiFi verification is never stale.
-const CACHE = 'hotbando-app-v18';
+const CACHE = 'hotbando-app-v19';
 const APP_SHELL = [
   '/hotspot/dashboard',
   '/',
@@ -14,13 +14,10 @@ const APP_SHELL = [
   '/icons/maskable-512.png',
   '/vendor/fonts/poppins/poppins.css',
   '/vendor/css/font-awesome.min.css',
-  '/vendor/css/leaflet.css',
-  '/vendor/js/tailwind.js',
-  '/vendor/js/leaflet.js',
-  '/vendor/js/chart.umd.min.js'
+  '/vendor/js/tailwind.js'
 ];
 const BYPASS_PREFIXES = ['/api/', '/captive/', '/generate_204', '/ncsi.txt', '/hotspotdetect.html'];
-const CACHEABLE_API = ['/api/app/feed', '/api/app/packages', '/api/hotspot/packages'];
+const CACHEABLE_API = ['/api/app/feed', '/api/app/soko/products', '/api/app/packages', '/api/hotspot/packages'];
 const STATIC_PATTERN = /\.(?:js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|mp4|webm)$/i;
 
 self.addEventListener('install', (event) => {

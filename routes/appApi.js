@@ -101,6 +101,22 @@ router.get('/packages', async (req, res) => {
     }
 });
 
+router.get('/soko/products', async (_req, res) => {
+    try {
+        const [products] = await db.execute(
+            `SELECT id, name, description, category, price, stock_qty, image_url, icon_class, badge_label, bonus_mb, bonus_minutes, total_sold
+             FROM soko_products
+             WHERE is_active = 1
+             ORDER BY total_sold DESC, id DESC`
+        );
+        res.set('Cache-Control', 'public, max-age=30');
+        res.json({ success: true, products: products || [] });
+    } catch (error) {
+        console.error('❌ App soko products error:', error);
+        res.status(500).json({ success: false, message: 'Imeshindikana kupakia bidhaa za Soko.' });
+    }
+});
+
 router.get('/rewards', async (req, res) => {
     try {
         const identity = resolveIdentity(req);

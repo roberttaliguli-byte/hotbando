@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useHotspotStore } from '../stores/hotspot'
+import { ensurePortalVendorAssets } from '../utils/vendorLoader'
 
 const routes = [
   // Installable normal HotBando social app — works anywhere, upgrades on HotBando WiFi
@@ -242,11 +243,11 @@ router.beforeEach(async (to) => {
   // Portal routes — require auth + role check
   if (to.meta.requiresAuth) {
     const auth = useAuthStore()
-    // Only call checkSession if we don't already have a user
-    if (!auth.user) {
-      const ok = await auth.checkSession()
-      if (!ok) return '/login'
-    }
+    const [, ok] = await Promise.all([
+      ensurePortalVendorAssets(),
+      auth.user ? Promise.resolve(true) : auth.checkSession()
+    ])
+    if (!ok) return '/login'
     // Role check — meta.roles defines allowed roles for this portal
     if (to.meta.roles && to.meta.roles.length > 0) {
       if (!auth.hasRole(...to.meta.roles)) {

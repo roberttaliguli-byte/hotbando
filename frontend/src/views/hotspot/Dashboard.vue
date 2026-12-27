@@ -610,8 +610,8 @@
         </div>
       </div>
 
-      <!-- =================== TAB 3: SOKO (Available ONLY on HotBando WiFi) =================== -->
-      <div v-if="store.onWifi" id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko' }">
+      <!-- =================== TAB 3: SOKO (Browsable anytime; purchase requires Sign In / Sign Up) =================== -->
+      <div id="tab-soko" class="tab-page page-bg" :class="{ active: activeTab === 'soko', 'hb-desktop-soko-default': !store.onWifi }">
         <div class="h-full flex flex-col page-orbs bg-gradient-to-b from-[#4a1e0c] via-[#2b1207] to-[#190a04]">
           <div class="px-4 pt-8 pb-2 flex items-center justify-between">
             <div>
@@ -932,11 +932,11 @@
       </div>
 
       <!-- =================== FLOATING BOTTOM NAV =================== -->
-      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40" :class="{ 'hb-offwifi-desktop-hide': !store.onWifi }">
+      <div class="mobile-nav-wrap absolute bottom-4 left-3.5 right-3.5 z-40">
         <nav
           id="bottomNav"
           class="glass-orange-soft rounded-full px-1.5 py-1.5 grid items-stretch relative gap-1"
-          :class="navTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-4'"
+          :class="navTabs.length === 3 ? 'grid-cols-3' : 'grid-cols-4'"
         >
           <div id="navIndicator" :style="navIndicatorStyle"></div>
           <button
@@ -1415,12 +1415,38 @@
           <div v-if="sokoOrderMsg" class="text-xs px-3 py-2 rounded-xl" :class="sokoOrderErr ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'">
             {{ sokoOrderMsg }}
           </div>
-            <div class="flex gap-2 pt-1">
-              <button type="button" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm" @click="cart = []">{{ t('Futa', 'Clear') }}</button>
-              <button type="button" :disabled="sokoOrderBusy || !cart.length" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm disabled:opacity-50" @click="submitSokoOrder">
-                {{ sokoOrderBusy ? t('Inahifadhi...', 'Saving...') : t('Kamilisha Oda & Pata MB', 'Complete Order & Earn MB') }}
-              </button>
+          <!-- Buying requires authentication: Sign In or Register First -->
+          <div
+            v-if="!store.isLoggedIn"
+            data-testid="soko-auth-required-box"
+            class="rounded-2xl bg-[#FF7A30]/12 border border-[#FF7A30]/35 p-3 space-y-2.5"
+          >
+            <p class="text-[11px] text-white/85 leading-relaxed">
+              {{ t('Unaweza kuangalia bidhaa zote bure. Ili kuanza kununua, ingia au jisajili kwanza.', 'You can browse all products freely. To start buying, sign in or register first.') }}
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <router-link
+                to="/hotspot/login"
+                data-testid="soko-login-btn"
+                class="py-2.5 rounded-xl glass-orange text-white text-xs font-extrabold text-center tap-scale"
+              >
+                {{ t('Ingia', 'Sign In') }}
+              </router-link>
+              <router-link
+                to="/hotspot/signup"
+                data-testid="soko-signup-btn"
+                class="py-2.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-extrabold text-center tap-scale"
+              >
+                {{ t('Jisajili Kwanza', 'Register First') }}
+              </router-link>
             </div>
+          </div>
+          <div v-else class="flex gap-2 pt-1">
+            <button type="button" class="tap-scale flex-1 bg-white/10 border border-white/15 py-3 rounded-2xl font-semibold text-sm" @click="cart = []">{{ t('Futa', 'Clear') }}</button>
+            <button type="button" :disabled="sokoOrderBusy || !cart.length" class="tap-scale flex-[2] cta-shimmer glass-orange py-3 rounded-2xl font-extrabold text-sm disabled:opacity-50" @click="submitSokoOrder">
+              {{ sokoOrderBusy ? t('Inahifadhi...', 'Saving...') : t('Kamilisha Oda & Pata MB', 'Complete Order & Earn MB') }}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1504,10 +1530,22 @@ const connBusy = ref(false)
 const connMsg = ref('')
 const connError = ref(false)
 
-// Social Feed Recommended Ads state (real MySQL data only)
+function readCachedJson(key) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return []
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+// Social Feed Recommended Ads state (real MySQL data only; instant hydration from cache)
 const activeSubTab = ref('foryou')
 const feedLoading = ref(false)
-const feedAds = ref([])
+const feedAds = ref(readCachedJson('hb_app_cache_feed'))
 const recommendationWindow = ref({ capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 })
 const cooldownSecondsLeft = ref(0)
 const activeCommentAd = ref(null)
@@ -1585,9 +1623,9 @@ const checkoutAmount = ref(0)
 const checkoutFee = ref(0)
 const checkoutTotal = ref(0)
 
-// Real DB Soko state
+// Real DB Soko state (instant hydration from cache)
 const sokoLoading = ref(false)
-const sokoProducts = ref([])
+const sokoProducts = ref(readCachedJson('hb_app_cache_soko'))
 const sokoOrders = ref([])
 const sokoSearch = ref('')
 const sokoCategory = ref('all')
@@ -1631,6 +1669,7 @@ const navTabs = computed(() => {
   if (!store.onWifi) {
     return [
       { key: 'home', label: t('Nyumbani', 'Home'), icon: 'fa-solid fa-house' },
+      { key: 'soko', label: t('Soko', 'Market'), icon: 'fa-solid fa-bag-shopping' },
       { key: 'setting', label: t('Akaunti', 'Setting'), icon: 'fa-solid fa-gear' }
     ]
   }
@@ -1691,7 +1730,7 @@ const userInitials = computed(() => {
 const navIndicatorStyle = computed(() => {
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
   if (isDesktop) {
-    const desktopTabs = store.onWifi ? ['packages', 'soko', 'setting'] : ['setting']
+    const desktopTabs = store.onWifi ? ['packages', 'soko', 'setting'] : ['soko', 'setting']
     const idx = Math.max(0, desktopTabs.indexOf(activeTab.value === 'home' ? desktopTabs[0] : activeTab.value))
     const pct = (100 / desktopTabs.length).toFixed(4)
     return {
@@ -1944,7 +1983,7 @@ function onFeedScroll() {
 }
 
 function switchTab(tab) {
-  const target = !store.onWifi && (tab === 'packages' || tab === 'soko') ? 'setting' : tab
+  const target = !store.onWifi && tab === 'packages' ? 'setting' : tab
   const prevTab = activeTab.value
   activeTab.value = target
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
@@ -1953,8 +1992,10 @@ function switchTab(tab) {
   }
   const now = Date.now()
   if (target === 'packages' && store.onWifi && !packages.value.length) void loadPackages()
-  if (target === 'soko' && store.onWifi && (!sokoProducts.value.length || now - lastSokoFetchAt > 30000)) {
-    void Promise.allSettled([loadSokoProducts(), loadSokoOrders()])
+  if (target === 'soko' && (!sokoProducts.value.length || now - lastSokoFetchAt > 30000)) {
+    const tasks = [loadSokoProducts()]
+    if (store.onWifi && store.isLoggedIn) tasks.push(loadSokoOrders())
+    void Promise.allSettled(tasks)
   }
   if (target === 'home') {
     if (!feedAds.value.length) void loadSocialFeed()
@@ -2774,17 +2815,37 @@ async function redeemVoucher() {
 async function loadSokoProducts() {
   if (!sokoProducts.value.length) sokoLoading.value = true
   try {
-    const res = await hotspotGet('/soko/products')
-    sokoProducts.value = Array.isArray(res?.products) ? res.products : []
+    let res = null
+    if (store.onWifi) {
+      try {
+        res = await hotspotGet('/soko/products', { timeout: 5000 })
+      } catch {
+        res = null
+      }
+    }
+    if (!res) {
+      res = await apiGet('/app/soko/products')
+    }
+    const list = Array.isArray(res?.products) ? res.products : []
+    if (list.length || !sokoProducts.value.length) {
+      sokoProducts.value = list
+    }
+    if (list.length) {
+      try { localStorage.setItem('hb_app_cache_soko', JSON.stringify(list)) } catch (_) {}
+    }
     lastSokoFetchAt = Date.now()
   } catch {
-    sokoProducts.value = []
+    if (!sokoProducts.value.length) sokoProducts.value = readCachedJson('hb_app_cache_soko')
   } finally {
     sokoLoading.value = false
   }
 }
 
 async function loadSokoOrders() {
+  if (!store.onWifi || !store.isLoggedIn) {
+    sokoOrders.value = []
+    return
+  }
   try {
     const res = await hotspotGet('/soko/orders')
     sokoOrders.value = Array.isArray(res?.orders) ? res.orders : []
@@ -2794,6 +2855,15 @@ async function loadSokoOrders() {
 }
 
 function addToCart(item) {
+  if (!store.isLoggedIn) {
+    const existing = cart.value.find(c => c.id === item.id)
+    if (!existing) cart.value.push({ ...item, qty: 1 })
+    sokoOrderErr.value = true
+    sokoOrderMsg.value = t('Ingia au jisajili kwanza ili kuanza kununua bidhaa za Soko.', 'Sign in or register first to start buying Soko products.')
+    showToast(t('Ingia au jisajili kwanza kuanza manunuzi.', 'Sign in or register first to start buying.'))
+    activeSheet.value = 'cart'
+    return
+  }
   const existing = cart.value.find(c => c.id === item.id)
   if (existing) {
     if (existing.qty < item.stock_qty) existing.qty += 1
@@ -2818,6 +2888,16 @@ function openCartDrawer() {
 
 async function submitSokoOrder() {
   if (!cart.value.length || sokoOrderBusy.value) return
+  if (!store.isLoggedIn) {
+    sokoOrderErr.value = true
+    sokoOrderMsg.value = t('Ingia au jisajili kwanza kuanza manunuzi.', 'Sign in or register first to start buying.')
+    return
+  }
+  if (!store.onWifi) {
+    sokoOrderErr.value = true
+    sokoOrderMsg.value = t('Unganisha kwenye HotBando WiFi kukamilisha oda na kupata zawadi ya MB.', 'Connect to HotBando WiFi to complete order and receive MB bonus.')
+    return
+  }
   sokoOrderBusy.value = true
   sokoOrderMsg.value = ''
   sokoOrderErr.value = false
@@ -3053,7 +3133,7 @@ watch(
   ([initDone]) => {
     if (!initDone) return
     user.value = store.user || null
-    if (!store.onWifi && (activeTab.value === 'packages' || activeTab.value === 'soko')) {
+    if (!store.onWifi && activeTab.value === 'packages') {
       activeTab.value = 'home'
     }
     if (store.isLoggedIn && store.onWifi) {
@@ -3075,18 +3155,15 @@ onMounted(async () => {
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  // Fetch social feed and account state cleanly; Packages & Soko only load when on HotBando WiFi.
+  // Fetch social feed and marketplace immediately in parallel; Packages load when on WiFi.
   void loadSocialFeed()
+  void loadSokoProducts()
   if (store.onWifi) void loadPackages()
-  if (store.onWifi && store.isLoggedIn) void loadPendingRewards()
+  if (store.onWifi && store.isLoggedIn) {
+    void loadPendingRewards()
+    void loadSokoOrders()
+  }
   await loadData()
-  deferredInitTimer = setTimeout(() => {
-    if (store.onWifi) {
-      const tasks = [loadPackages()]
-      if (store.isLoggedIn) tasks.push(loadSokoProducts(), loadSokoOrders())
-      void Promise.allSettled(tasks)
-    }
-  }, 250)
 
   countdownTimer = setInterval(() => {
     if (remainingSeconds.value > 0) {
@@ -3300,13 +3377,12 @@ async function logout() {
     pointer-events: auto;
     z-index: 2;
   }
-  #tab-packages.active, #tab-soko.active, #tab-setting.active, #tab-setting.hb-desktop-left-always {
+  #tab-packages.active, #tab-soko.active, #tab-setting.active, #tab-soko.hb-desktop-soko-default {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
     z-index: 4;
   }
-  .hb-offwifi-desktop-hide { display: none !important; }
   .mobile-nav-wrap {
     left: 12px !important;
     right: auto !important;
@@ -3314,7 +3390,8 @@ async function logout() {
     bottom: 18px !important;
     z-index: 45;
   }
-  #bottomNav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #bottomNav.grid-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #bottomNav.grid-cols-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #bottomNav [data-nav="home"] { display: none; }
   #commentsSheet { left: 42%; right: 0; width: auto; max-height: 76%; border-radius: 24px 24px 0 0; }
   #backdrop.comments-backdrop { left: 42%; }
