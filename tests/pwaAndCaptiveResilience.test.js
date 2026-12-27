@@ -93,8 +93,12 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(indexHtml).not.toContain('chart.umd.min.js');
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
-        // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v21'");
+        // Service worker serves cached navigation shell fast, always returns network response from putIfOk, and bypasses video ranges
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v22'");
+        expect(swSrc).toContain('/uploads/');
+        expect(swSrc).toContain("headers.has('range')");
+        expect(swSrc).toContain('return response;');
+        expect(swSrc).not.toContain('mp4|webm');
         expect(swSrc).toContain('/hot-bando-logo.png');
         expect(swSrc).toContain('/api/app/soko/products');
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
@@ -109,7 +113,11 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(dashSrc).toContain("apiGet('/app/feed')");
         expect(dashSrc).toContain("apiGet('/app/soko/products')");
         expect(dashSrc).toContain('playActiveFeedVideo');
+        expect(dashSrc).toContain('onFeedVideoCanPlay');
         expect(dashSrc).toContain('toggleFeedMute');
+        const themeCss = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/styles/theme.css'), 'utf8');
+        expect(themeCss).toContain('.hb-theme-toggle');
+        expect(themeCss).toContain('.hb-theme-toggle__thumb');
         expect(dashSrc).toContain('hb-panel-bg');
         expect(dashSrc).toContain('hb-video-stage');
         expect(dashSrc).toContain('data-testid="social-online-pill"');

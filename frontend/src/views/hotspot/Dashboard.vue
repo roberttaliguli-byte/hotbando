@@ -326,10 +326,12 @@
                 webkit-playsinline
                 :preload="adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'"
                 @loadedmetadata="onFeedVideoMetadata(ad, $event)"
+                @canplay="onFeedVideoCanPlay(ad, adIdx)"
                 @play="onFeedVideoPlay(ad)"
                 @pause="onFeedVideoPause(ad)"
                 @timeupdate="onFeedVideoProgress(ad)"
                 @ended="onFeedVideoEnded(ad)"
+                @error="onFeedVideoError(ad)"
               ></video>
               <img
                 v-else-if="ad.image_url"
@@ -1621,6 +1623,7 @@ const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
 const feedMuted = ref(true)
 const feedPausedIds = ref({})
+const feedUserPausedIds = ref({})
 const feedVideoTimes = ref({})
 const playRippleAdId = ref(null)
 const playRipplePaused = ref(false)
@@ -2288,13 +2291,34 @@ function handleFeedMediaTap(ad, evt) {
       const el = feedVideoEls.get(ad.id)
       if (!el) return
       if (el.paused) {
+        feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: false }
         void el.play().catch(() => {})
         triggerPlayRipple(ad.id, false)
       } else {
+        feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: true }
         el.pause()
         triggerPlayRipple(ad.id, true)
       }
     }, 240)
+  }
+}
+
+function onFeedVideoCanPlay(ad, adIdx) {
+  if (!ad?.id || adIdx !== activeFeedIndex.value) return
+  if (feedUserPausedIds.value[ad.id]) return
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
+  if (activeTab.value !== 'home' && !isDesktop) return
+  const el = feedVideoEls.get(ad.id)
+  if (!el || !el.paused) return
+  el.muted = feedMuted.value
+  void el.play().catch(() => {
+    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+  })
+}
+
+function onFeedVideoError(ad) {
+  if (ad?.id) {
+    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
   }
 }
 

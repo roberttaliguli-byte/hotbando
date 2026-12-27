@@ -1,7 +1,7 @@
 // HotBando PWA worker: the installed app opens on /hotspot/dashboard immediately
 // and works anywhere. Captive-portal probes and session APIs always go to the
 // network so HotBando WiFi verification is never stale.
-const CACHE = 'hotbando-app-v21';
+const CACHE = 'hotbando-app-v22';
 const APP_SHELL = [
   '/hotspot/dashboard',
   '/',
@@ -16,9 +16,9 @@ const APP_SHELL = [
   '/vendor/css/font-awesome.min.css',
   '/vendor/js/tailwind.js'
 ];
-const BYPASS_PREFIXES = ['/api/', '/captive/', '/generate_204', '/ncsi.txt', '/hotspotdetect.html'];
+const BYPASS_PREFIXES = ['/api/', '/captive/', '/uploads/', '/generate_204', '/ncsi.txt', '/hotspotdetect.html'];
 const CACHEABLE_API = ['/api/app/feed', '/api/app/soko/products', '/api/app/packages', '/api/hotspot/packages'];
-const STATIC_PATTERN = /\.(?:js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|mp4|webm)$/i;
+const STATIC_PATTERN = /\.(?:js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,9 +37,10 @@ self.addEventListener('activate', (event) => {
 });
 
 async function putIfOk(cache, request, response) {
-  if (response && response.ok && response.type === 'basic') {
+  if (response && response.ok && response.status === 200 && response.type === 'basic') {
     try { await cache.put(request, response.clone()); } catch (_) {}
   }
+  return response;
 }
 
 async function handleApi(request, url) {
@@ -101,6 +102,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleApi(event.request, url));
     return;
   }
+  if (event.request.headers && event.request.headers.has('range')) return;
   if (BYPASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
   if (event.request.mode === 'navigate') {
     event.respondWith(handleNavigate(event, event.request));
@@ -111,17 +113,17 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(event.request);
       const network = fetch(event.request)
-        .then((response) => putIfOk(cache, event.request, response))
+        .then(async (response) => {
+          await putIfOk(cache, event.request, response);
+          return response;
+        })
         .catch(() => null);
       if (cached) {
         event.waitUntil(network);
         return cached;
       }
       const response = await network;
-      if (response) {
-        const fresh = await cache.match(event.request);
-        if (fresh) return fresh;
-      }
+      if (response) return response;
       return Response.error();
     })());
   }
