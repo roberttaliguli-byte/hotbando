@@ -58,8 +58,34 @@
       window.dispatchEvent(new CustomEvent('appinstallavailable'));
     });
     if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
+      let swReg = null;
+      let lastSwCheckAt = 0;
+      const checkSwUpdate = () => {
+        if (!swReg) return;
+        const now = Date.now();
+        if (now - lastSwCheckAt < 15000) return;
+        lastSwCheckAt = now;
+        swReg.update().catch(() => {});
+      };
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            swReg = reg;
+            lastSwCheckAt = Date.now();
+            reg.update().catch(() => {});
+          })
+          .catch(() => {});
+      });
+      window.addEventListener('pageshow', checkSwUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkSwUpdate();
       });
     }
   </script>

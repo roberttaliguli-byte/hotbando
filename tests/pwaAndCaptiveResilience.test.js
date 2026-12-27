@@ -94,11 +94,11 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast, always returns network response from putIfOk, and bypasses video ranges
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v22'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v23'");
         expect(swSrc).toContain('/uploads/');
         expect(swSrc).toContain("headers.has('range')");
         expect(swSrc).toContain('return response;');
-        expect(swSrc).not.toContain('mp4|webm');
+        expect(swSrc).toContain('const STATIC_PATTERN = /\\.(?:js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot)$/i;');
         expect(swSrc).toContain('/hot-bando-logo.png');
         expect(swSrc).toContain('/api/app/soko/products');
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
@@ -413,5 +413,28 @@ describe('Captive portal session resilience & RouterOS connection retry', () => 
         const layoutVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/layouts/HotspotLayout.vue'), 'utf8');
         expect(layoutVue).toContain('MAX_UNAVAILABLE_RETRIES');
         expect(layoutVue).toContain('scheduleUnavailableRetry');
+    });
+
+    test('PWA SW never breaks video range/media streaming, auto-updates on resume, and Dashboard handles video load/retry', () => {
+        const frontendSw = fs.readFileSync(path.join(REPO_ROOT, 'frontend/public/sw.js'), 'utf8');
+        const rootSw = fs.readFileSync(path.join(REPO_ROOT, 'public/sw.js'), 'utf8');
+        expect(frontendSw).toBe(rootSw);
+        expect(frontendSw).toContain('if (response && response.ok && response.status === 200');
+        expect(frontendSw).toContain('return response;');
+        expect(frontendSw).toContain("event.request.destination === 'video'");
+        expect(frontendSw).toContain('/\\.(?:mp4|webm|mov|m4v|m3u8|ts|mp3|ogg|wav)$/i');
+        expect(frontendSw).toContain("'/uploads/'");
+
+        const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'frontend/index.html'), 'utf8');
+        expect(indexHtml).toContain("addEventListener('controllerchange'");
+        expect(indexHtml).toContain("addEventListener('visibilitychange'");
+        expect(indexHtml).toContain('reg.update()');
+
+        const dashboardVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        expect(dashboardVue).toContain("adIdx === activeFeedIndex ? 'auto'");
+        expect(dashboardVue).toContain('retryFeedVideo');
+        expect(dashboardVue).toContain('feed-video-retry');
+        expect(dashboardVue).toContain('el.defaultMuted = true');
+        expect(dashboardVue).toContain('el.load()');
     });
 });

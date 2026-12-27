@@ -460,7 +460,7 @@ describe('master_04 Customer Dashboard Truthfulness, Social Interactions & Seaml
         // Feed scrolling pauses offscreen videos and defers non-adjacent preloading
         expect(dashSrc).toContain('onFeedScroll');
         expect(dashSrc).toContain('pauseFeedVideos');
-        expect(dashSrc).toContain("adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'");
+        expect(dashSrc).toContain("adIdx === activeFeedIndex ? 'auto' : (adIdx === activeFeedIndex + 1 ? 'metadata' : 'none')");
 
         // Parallel dashboard API queries and non-waterfall mount
         expect(hotspotApiSrc).toContain('balanceFreshness\n        ] = await Promise.all([');

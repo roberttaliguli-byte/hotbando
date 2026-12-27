@@ -324,9 +324,13 @@
                 loop
                 playsinline
                 webkit-playsinline
-                :preload="adIdx <= activeFeedIndex + 1 ? 'metadata' : 'none'"
+                :preload="adIdx === activeFeedIndex ? 'auto' : (adIdx === activeFeedIndex + 1 ? 'metadata' : 'none')"
+                @loadstart="onFeedVideoLoadStart(ad)"
                 @loadedmetadata="onFeedVideoMetadata(ad, $event)"
+                @loadeddata="onFeedVideoReady(ad)"
                 @canplay="onFeedVideoCanPlay(ad, adIdx)"
+                @playing="onFeedVideoPlaying(ad)"
+                @waiting="onFeedVideoWaiting(ad)"
                 @play="onFeedVideoPlay(ad)"
                 @pause="onFeedVideoPause(ad)"
                 @timeupdate="onFeedVideoProgress(ad)"
@@ -344,9 +348,35 @@
                 <i class="fa-solid fa-play text-[90px] text-white/60"></i>
               </div>
 
+              <!-- Subtle loading spinner while active video buffers -->
+              <div
+                v-if="ad.is_video && ad.video_url && feedLoadingIds[ad.id] && !feedErrorIds[ad.id]"
+                class="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
+              >
+                <div class="w-12 h-12 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center">
+                  <i class="fa-solid fa-circle-notch fa-spin text-orange-400 text-xl"></i>
+                </div>
+              </div>
+
+              <!-- Retry button if video fails to load -->
+              <div
+                v-else-if="ad.is_video && ad.video_url && feedErrorIds[ad.id]"
+                class="absolute inset-0 flex items-center justify-center z-25"
+              >
+                <button
+                  type="button"
+                  data-testid="feed-video-retry"
+                  class="px-4 py-2.5 rounded-full bg-black/75 border border-white/25 text-white text-xs font-bold flex items-center gap-2 tap-scale"
+                  @click.stop="retryFeedVideo(ad)"
+                >
+                  <i class="fa-solid fa-rotate-right text-orange-400"></i>
+                  <span>{{ t('Video haikupakia · Gusa kujaribu tena', 'Video failed to load · Tap to retry') }}</span>
+                </button>
+              </div>
+
               <!-- Subtle paused indicator on active paused video -->
               <div
-                v-if="ad.is_video && ad.video_url && feedPausedIds[ad.id] && playRippleAdId !== ad.id"
+                v-else-if="ad.is_video && ad.video_url && feedPausedIds[ad.id] && playRippleAdId !== ad.id"
                 class="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
               >
                 <div class="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center">
@@ -1136,7 +1166,10 @@
                 :src="resolveMediaUrl(galleryAd.video_url)"
                 class="w-full h-full object-contain"
                 autoplay
+                muted
                 playsinline
+                webkit-playsinline
+                preload="auto"
                 controls
                 @loadedmetadata="onGalleryVideoMetadata"
                 @timeupdate="onGalleryVideoProgress"
@@ -1622,6 +1655,8 @@ const FEED_DESC_LIMIT = 85
 const feedVideoEls = new Map()
 const feedWatchIntervals = new Map()
 const feedMuted = ref(true)
+const feedLoadingIds = ref({})
+const feedErrorIds = ref({})
 const feedPausedIds = ref({})
 const feedUserPausedIds = ref({})
 const feedVideoTimes = ref({})
@@ -2077,8 +2112,14 @@ function feedCardBg(idx) {
 }
 
 function setFeedVideoRef(adId, el) {
-  if (el) feedVideoEls.set(adId, el)
-  else feedVideoEls.delete(adId)
+  if (el) {
+    el.defaultMuted = true
+    el.muted = feedMuted.value
+    el.playsInline = true
+    feedVideoEls.set(adId, el)
+  } else {
+    feedVideoEls.delete(adId)
+  }
 }
 
 function feedEffectiveDuration(ad) {
@@ -2126,9 +2167,20 @@ function playActiveFeedVideo() {
   pauseFeedVideos(ad.id)
   const el = feedVideoEls.get(ad.id)
   if (!el) return
+  el.defaultMuted = true
   el.muted = feedMuted.value
+  if (el.error || el.networkState === 3) {
+    retryFeedVideo(ad)
+    return
+  }
+  if (el.readyState === 0) {
+    feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
+    try { el.load() } catch {}
+  }
   if (el.paused) {
-    void el.play().catch(() => {})
+    void el.play().catch(() => {
+      feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+    })
   }
 }
 
@@ -2290,9 +2342,16 @@ function handleFeedMediaTap(ad, evt) {
     singleTapTimer = setTimeout(() => {
       const el = feedVideoEls.get(ad.id)
       if (!el) return
+      if (feedErrorIds.value[ad.id] || el.error || el.networkState === 3 || el.readyState === 0) {
+        retryFeedVideo(ad)
+        return
+      }
       if (el.paused) {
         feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: false }
-        void el.play().catch(() => {})
+        el.muted = feedMuted.value
+        void el.play().catch(() => {
+          feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+        })
         triggerPlayRipple(ad.id, false)
       } else {
         feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: true }
@@ -2303,13 +2362,56 @@ function handleFeedMediaTap(ad, evt) {
   }
 }
 
+function onFeedVideoLoadStart(ad) {
+  if (!ad?.id) return
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
+}
+
+function onFeedVideoWaiting(ad) {
+  if (!ad?.id) return
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
+}
+
+function onFeedVideoReady(ad) {
+  if (!ad?.id) return
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
+}
+
+function onFeedVideoPlaying(ad) {
+  if (!ad?.id) return
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
+  feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: false }
+}
+
+function retryFeedVideo(ad) {
+  if (!ad?.id) return
+  const el = feedVideoEls.get(ad.id)
+  if (!el) return
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
+  feedUserPausedIds.value = { ...feedUserPausedIds.value, [ad.id]: false }
+  el.defaultMuted = true
+  el.muted = feedMuted.value
+  try { el.load() } catch {}
+  void el.play().catch(() => {
+    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+  })
+}
+
 function onFeedVideoCanPlay(ad, adIdx) {
-  if (!ad?.id || adIdx !== activeFeedIndex.value) return
+  if (!ad?.id) return
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
+  if (adIdx !== activeFeedIndex.value) return
   if (feedUserPausedIds.value[ad.id]) return
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 980
   if (activeTab.value !== 'home' && !isDesktop) return
   const el = feedVideoEls.get(ad.id)
   if (!el || !el.paused) return
+  el.defaultMuted = true
   el.muted = feedMuted.value
   void el.play().catch(() => {
     feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
@@ -2318,12 +2420,16 @@ function onFeedVideoCanPlay(ad, adIdx) {
 
 function onFeedVideoError(ad) {
   if (ad?.id) {
+    feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+    feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: true }
     feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
   }
 }
 
 function onFeedVideoPlay(ad) {
   if (ad?.id) {
+    feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+    feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: false }
     feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: false }
     pauseFeedVideos(ad.id)
   }
@@ -3261,7 +3367,7 @@ watch(
 )
 
 watch(
-  () => [filteredFeedAds.value.length, activeFeedIndex.value, activeTab.value],
+  () => [filteredFeedAds.value.map(a => `${a.id}:${a.video_url || ''}`).join('|'), activeFeedIndex.value, activeTab.value],
   () => {
     void nextTick(() => playActiveFeedVideo())
   }
@@ -3438,7 +3544,7 @@ async function logout() {
 
 .feed-media-stage {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   width: 100%;
   display: flex;
@@ -3448,11 +3554,13 @@ async function logout() {
   background: transparent;
 }
 .feed-media-el {
+  display: block;
   width: 100%;
   height: 100%;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  background: #000;
 }
 
 @media (min-width: 980px) {
