@@ -75,6 +75,7 @@ describe('Embedded HotBando Partner Workspace & Customer Auth Flow', () => {
         expect(partnerVue).toContain('id="hb-partner-app"');
         expect(partnerVue).toContain("return 'light'");
         expect(partnerVue).toContain('#hb-partner-app .card.acct');
+        expect(partnerVue).toContain('Complete 3 short steps to set up your HotBando Partner workspace.');
         expect(partnerVue).toContain('HotBando <span>Partner</span>');
         expect(partnerVue).toContain('Campaigns &amp; Ads');
         expect(partnerVue).toContain('Account &amp; Status');

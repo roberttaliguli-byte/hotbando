@@ -86,13 +86,15 @@
         </header>
 
         <main class="main" :data-view="activeMainView">
-          <!-- Loading state -->
-          <div v-if="bootLoading" class="empty">
-            <div class="empty-ic">
-              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5" /></svg>
+          <!-- Loading state (uses exact reference .loader arch ring) -->
+          <div v-if="bootLoading" class="loader on">
+            <div class="arch" aria-hidden="true">
+              <svg viewBox="0 0 56 56">
+                <circle class="track" cx="28" cy="28" r="20" />
+                <circle class="prog" cx="28" cy="28" r="20" />
+              </svg>
             </div>
-            <strong>Loading HotBando Partner…</strong>
-            <span>Connecting to your partner account and live telemetry.</span>
+            <p>Setting up your partner workspace…</p>
           </div>
 
           <!-- 0. PARTNER SIGN IN (for /partner/login or signed-out visitors choosing Sign in) -->
@@ -135,7 +137,7 @@
               <div class="card">
                 <div class="card-h">
                   <h1>Partner application</h1>
-                  <p>{{ authenticated ? 'Complete 3 short steps to apply for Partnership & open your workspace.' : 'Create your HotBando Partner account in 3 short steps.' }}</p>
+                  <p>Complete 3 short steps to set up your HotBando Partner workspace.</p>
                 </div>
                 <div class="steps" aria-hidden="true">
                   <div class="step-dot" :class="{ on: regStep === 1, done: regStep > 1 }"></div>
@@ -993,7 +995,7 @@
 
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
             <div>
-              <h3 style="font-size:17px">{{ viewingAd.title }}</h3>
+              <h3 style="font-size:17px;font-weight:700;letter-spacing:-0.015em">{{ viewingAd.title }}</h3>
               <p class="hint" style="margin-top:4px">{{ viewingAd.body }}</p>
             </div>
             <span class="badge" :class="adBadgeClass(viewingAd.status)">{{ adStatusLabel(viewingAd.status) }}</span>
@@ -1096,7 +1098,7 @@ const isOnboardMode = computed(() => bootLoading.value || viewMode.value !== 'wo
 const activeMainView = computed(() => (viewMode.value === 'workspace' ? currentNav.value : 'onboard'))
 const topTitle = computed(() => {
   if (viewMode.value === 'login') return 'Partner Sign In'
-  if (viewMode.value === 'onboard') return 'Partner'
+  if (viewMode.value === 'onboard') return 'Partner application'
   const map = { dashboard: 'Dashboard', ads: 'Campaigns & Ads', products: 'Products', account: 'Account & Status' }
   return map[currentNav.value] || 'Partner'
 })
@@ -2025,6 +2027,13 @@ watch(() => route.fullPath, () => {
 })
 
 onMounted(() => {
+  if (typeof document !== 'undefined' && !document.getElementById('hb-partner-inter-font')) {
+    const link = document.createElement('link')
+    link.id = 'hb-partner-inter-font'
+    link.rel = 'stylesheet'
+    link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
+    document.head.appendChild(link)
+  }
   document.addEventListener('keydown', handleEscKey)
   void loadWorkspaceState()
 })
@@ -2980,4 +2989,6 @@ onUnmounted(() => {
   
 #hb-partner-app .card.acct { padding: 0; overflow: hidden; }
 #hb-partner-app svg { display: inline-block; }
+#hb-partner-app input::placeholder, #hb-partner-app textarea::placeholder { color: var(--muted-2); opacity: 1; }
+#hb-partner-app .field select option { background: var(--surface); color: var(--ink); }
 </style>
