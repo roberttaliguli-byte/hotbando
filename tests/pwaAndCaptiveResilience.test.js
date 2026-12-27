@@ -94,7 +94,7 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast and revalidates in background
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v19'");
+        expect(swSrc).toContain("CACHE = 'hotbando-app-v20'");
         expect(swSrc).toContain('/api/app/soko/products');
         expect(swSrc).toContain('event.waitUntil(networkFetch)');
 
@@ -155,6 +155,39 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(res.headers['content-encoding']).toBe('gzip');
         expect(res.headers['cache-control']).toBe('public, max-age=604800');
         expect(res.text.length).toBeGreaterThan(100000);
+
+        // Simulate express-session triggering writeHead before res.end on res.sendFile
+        const sessionApp = express();
+        sessionApp.use(gzipMiddleware);
+        sessionApp.use((_req, r, next) => {
+            const prevEnd = r.end.bind(r);
+            r.end = function sessionEndShim(...args) {
+                if (!r.headersSent) {
+                    r.setHeader('Set-Cookie', 'hotbando.sid.v2=test; Path=/');
+                    r.writeHead(r.statusCode || 200);
+                }
+                return prevEnd(...args);
+            };
+            next();
+        });
+        sessionApp.get('/', (_req, r) => {
+            r.sendFile(path.join(REPO_ROOT, 'frontend/index.html'));
+        });
+
+        const htmlRes = await request(sessionApp)
+            .get('/')
+            .set('Accept-Encoding', 'gzip');
+
+        expect(htmlRes.status).toBe(200);
+        expect(htmlRes.headers['content-encoding']).toBe('gzip');
+        expect(htmlRes.text).toContain('<!DOCTYPE html>');
+
+        const emptyApp = express();
+        emptyApp.use(gzipMiddleware);
+        emptyApp.get('/empty', (_req, r) => r.type('text/plain').send(''));
+        const emptyRes = await request(emptyApp).get('/empty').set('Accept-Encoding', 'gzip');
+        expect(emptyRes.status).toBe(200);
+        expect(emptyRes.headers['content-encoding']).toBeUndefined();
     });
 });
 

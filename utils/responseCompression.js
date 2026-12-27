@@ -40,17 +40,26 @@ function gzipMiddleware(req, res, next) {
         if (mode !== null) return mode;
         const ct = String(res.getHeader('content-type') || '');
         const enc = res.getHeader('content-encoding');
+        const knownLen = Number(res.getHeader('content-length'));
         if (
             res.statusCode !== 200 ||
             req.method === 'HEAD' ||
             enc ||
-            !COMPRESSIBLE_RE.test(ct)
+            !COMPRESSIBLE_RE.test(ct) ||
+            (Number.isFinite(knownLen) && knownLen < 1024)
         ) {
             mode = 'passthrough';
             return mode;
         }
         mode = 'gzip';
         return mode;
+    }
+
+    function applyGzipHeaders() {
+        if (res.headersSent) return;
+        res.removeHeader('content-length');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
     }
 
     res.writeHead = function wrappedWriteHead(...args) {
@@ -63,8 +72,7 @@ function gzipMiddleware(req, res, next) {
         }
         res.statusCode = args[0] || res.statusCode;
         if (decideMode() === 'gzip') {
-            res.removeHeader('content-length');
-            res.setHeader('Vary', 'Accept-Encoding');
+            applyGzipHeaders();
         }
         return origWriteHead.apply(res, args);
     };
@@ -76,7 +84,7 @@ function gzipMiddleware(req, res, next) {
         if (chunk) {
             const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
             totalBytes += buf.length;
-            if (totalBytes > MAX_BUFFER_BYTES) {
+            if (!res.headersSent && totalBytes > MAX_BUFFER_BYTES) {
                 mode = 'passthrough';
                 for (const prev of chunks) origWrite(prev);
                 chunks.length = 0;
@@ -108,7 +116,7 @@ function gzipMiddleware(req, res, next) {
         if (chunk) {
             const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
             totalBytes += buf.length;
-            if (totalBytes > MAX_BUFFER_BYTES) {
+            if (!res.headersSent && totalBytes > MAX_BUFFER_BYTES) {
                 mode = 'passthrough';
                 for (const prev of chunks) origWrite(prev);
                 chunks.length = 0;
@@ -118,22 +126,30 @@ function gzipMiddleware(req, res, next) {
         }
         const raw = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
         chunks.length = 0;
-        if (raw.length < 1024) {
+
+        // Only skip gzip for tiny payloads when headers have NOT been committed yet
+        const alreadySentGzipHeader = res.headersSent && String(res.getHeader('content-encoding') || '').toLowerCase() === 'gzip';
+        if (!alreadySentGzipHeader && raw.length < 1024) {
             if (!res.headersSent) res.setHeader('Content-Length', raw.length);
             return origEnd(raw, undefined, cb);
         }
+
         const cacheKey = STATIC_CACHE_RE.test(req.path || '') ? `${req.path}:${raw.length}` : null;
         if (cacheKey && gzipCache.has(cacheKey)) {
             const gz = gzipCache.get(cacheKey);
             if (!res.headersSent) {
-                res.setHeader('Content-Encoding', 'gzip');
-                res.setHeader('Vary', 'Accept-Encoding');
+                applyGzipHeaders();
                 res.setHeader('Content-Length', gz.length);
             }
             return origEnd(gz, undefined, cb);
         }
         zlib.gzip(raw, { level: 6 }, (err, gz) => {
-            if (err || !gz || gz.length >= raw.length) {
+            if (err || !gz || (!alreadySentGzipHeader && gz.length >= raw.length)) {
+                if (alreadySentGzipHeader) {
+                    // Must still send valid gzip payload if header already committed
+                    const fallbackGz = zlib.gzipSync(raw, { level: 1 });
+                    return origEnd(fallbackGz, undefined, cb);
+                }
                 if (!res.headersSent) res.setHeader('Content-Length', raw.length);
                 return origEnd(raw, undefined, cb);
             }
@@ -142,8 +158,7 @@ function gzipMiddleware(req, res, next) {
                 gzipCache.set(cacheKey, gz);
             }
             if (!res.headersSent) {
-                res.setHeader('Content-Encoding', 'gzip');
-                res.setHeader('Vary', 'Accept-Encoding');
+                applyGzipHeaders();
                 res.setHeader('Content-Length', gz.length);
             }
             return origEnd(gz, undefined, cb);

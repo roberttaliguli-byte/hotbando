@@ -97,12 +97,23 @@ app.use(sanitizeBody);
 // Compress static bundles, vendor assets, HTML, and JSON API responses
 app.use(gzipMiddleware);
 
-// Static files (uploads/icons/manifest/sw/vendor). Never serve index.html from
-// public/ — the SPA shell is served explicitly from frontend/dist.
+// Static files (uploads/icons/manifest/sw/vendor) and built SPA assets before
+// sessionMiddleware so JS/CSS chunks never hit session storage. Never serve
+// index.html from public/ or frontendDist implicitly; the SPA shell is served
+// explicitly by serveSPA().
 app.use(express.static(path.join(__dirname, 'public'), {
     index: false,
     setHeaders: staticCacheHeaders
 }));
+const frontendDist = path.join(__dirname, 'frontend', 'dist');
+app.use(express.static(frontendDist, {
+    index: false,
+    setHeaders: staticCacheHeaders
+}));
+app.get('/favicon.ico', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=604800');
+    res.sendFile(path.join(__dirname, 'public', 'logo.png'));
+});
 
 // Session configuration: reuse the shared MySQL pool and avoid running
 // constructor-time DDL before startup retry establishes DB readiness.
@@ -339,13 +350,6 @@ const webhookRoutes = require('./routes/webhooks');
 const partnerRoutes = require('./routes/partners');
 const hqRoutes = require('./routes/hq');
 const legacyAdminRoutes = require('./routes/adminLegacy');
-
-// Vue SPA build — served for ALL portals
-const frontendDist = path.join(__dirname, 'frontend', 'dist');
-app.use(express.static(frontendDist, {
-    index: false,
-    setHeaders: staticCacheHeaders
-}));
 
 function serveSPA(req, res) {
     const indexFile = path.join(frontendDist, 'index.html');
