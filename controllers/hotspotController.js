@@ -14,6 +14,7 @@ const {
 } = require('../utils/adPolicy');
 const { claimPendingGrants } = require('../utils/pendingGrants');
 const { currentPortalIdentity } = require('../utils/hotspotLogout');
+const portalRouterIdentity = require('../utils/portalRouterIdentity');
 const { resolveEffectiveAdDuration } = require('../utils/mediaDuration');
 const { findOrCreateQuickPortalCustomer } = require('../utils/portalQuickCustomer');
 const { checkDeviceAccountLimit, recordDeviceAccountBinding } = require('../utils/deviceAccountLimit');
@@ -284,12 +285,29 @@ const hotspotController = {
             }
             
             const currentIP = req.ip;
-            const currentIdentity = req.session.portalIdentityVerified === true &&
+            let currentIdentity = req.session.portalIdentityVerified === true &&
                 normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(currentIP);
-            const currentRouterID = currentIdentity
+            let currentRouterID = currentIdentity
                 ? await resolveRegisteredRouter(req.session.routerID)
                 : null;
-            const currentMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
+            let currentMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
+
+            // Fallback live router verification on login if client reached login directly
+            // behind a registered HotBando router NAT before /session completed.
+            if (!currentIdentity || !currentRouterID || !currentMAC) {
+                const candidateRouter = await resolveRegisteredRouter(
+                    req.body.router_id || req.body.routerID || req.session.routerID || await portalRouterIdentity.findRouterByObservedPublicIpAsync(currentIP).catch(() => null)
+                );
+                if (candidateRouter) {
+                    const liveMac = await mikrotikService.resolveClientMAC(candidateRouter, currentIP).catch(() => null);
+                    const normalizedLiveMac = normalizeMAC(liveMac);
+                    if (normalizedLiveMac) {
+                        currentIdentity = true;
+                        currentRouterID = candidateRouter;
+                        currentMAC = normalizedLiveMac;
+                    }
+                }
+            }
 
             const currentLocation = currentRouterID ? await getRealLocation(currentRouterID) : null;
             // Account history may be retained in the database, but it is not
@@ -326,6 +344,8 @@ const hotspotController = {
             }
             
             const savedHotspotClientIP = req.session.hotspotClientIP || null;
+            const savedHotspotAliases = Array.isArray(req.session.hotspotClientAliases) ? req.session.hotspotClientAliases : [];
+            const savedSsidShow = req.session.ssidshow || getRealSSID(req);
             await new Promise((resolve, reject) => {
                 req.session.regenerate((err) => {
                     if (err) reject(err);
@@ -347,14 +367,25 @@ const hotspotController = {
             req.session.portalIdentityVerified = !!(currentIdentity && bindMAC && bindRouter);
             req.session.portalClientIP = req.session.portalIdentityVerified ? normalizeClientIP(currentIP) : null;
             req.session.hotspotClientIP = req.session.portalIdentityVerified ? (savedHotspotClientIP || normalizeClientIP(currentIP)) : null;
-            req.session.ssidshow = req.session.ssidshow || getRealSSID(req);
+            req.session.hotspotClientAliases = req.session.portalIdentityVerified ? savedHotspotAliases : [];
+            req.session.ssidshow = savedSsidShow;
             
             console.log(`✅ REAL User ${user.name} logged in (awaiting dashboard view / explicit connect):`, {
                 mac: bindMAC,
-                router: bindRouter
+                router: bindRouter,
+                onWifi: req.session.onWifi
             });
 
-            return res.json({ success: true });
+            return res.json({
+                success: true,
+                onWifi: req.session.onWifi,
+                identityStatus: req.session.portalIdentityVerified ? 'verified' : 'unverified',
+                routerID: bindRouter || '',
+                mac: bindMAC || '',
+                ssidshow: req.session.ssidshow || '',
+                location: currentLocation || 'Tanzania',
+                user: req.session.hotbando_user
+            });
             
         } catch (error) {
             console.error('❌ REAL Login error:', error);
@@ -415,10 +446,24 @@ const hotspotController = {
             
             const hashedPassword = await bcrypt.hash(password, 12);
             
-            const currentIdentity = req.session.portalIdentityVerified === true &&
+            let currentIdentity = req.session.portalIdentityVerified === true &&
                 normalizeClientIP(req.session.portalClientIP) === normalizeClientIP(req.ip);
-            const routerID = currentIdentity ? await resolveRegisteredRouter(req.session.routerID) : null;
-            const clientMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
+            let routerID = currentIdentity ? await resolveRegisteredRouter(req.session.routerID) : null;
+            let clientMAC = currentIdentity ? normalizeMAC(req.session.mac) : null;
+            if (!currentIdentity || !routerID || !clientMAC) {
+                const candidateRouter = await resolveRegisteredRouter(
+                    req.body.router_id || req.body.routerID || req.session.routerID || await portalRouterIdentity.findRouterByObservedPublicIpAsync(req.ip).catch(() => null)
+                );
+                if (candidateRouter) {
+                    const liveMac = await mikrotikService.resolveClientMAC(candidateRouter, req.ip).catch(() => null);
+                    const normalizedLiveMac = normalizeMAC(liveMac);
+                    if (normalizedLiveMac) {
+                        currentIdentity = true;
+                        routerID = candidateRouter;
+                        clientMAC = normalizedLiveMac;
+                    }
+                }
+            }
             const location = routerID ? await getRealLocation(routerID) : (req.session.location || null);
             const clientIP = req.ip || null;
             
@@ -474,6 +519,8 @@ const hotspotController = {
             
             const user = newUsers[0];
             const savedHotspotClientIP = req.session.hotspotClientIP || null;
+            const savedHotspotAliases = Array.isArray(req.session.hotspotClientAliases) ? req.session.hotspotClientAliases : [];
+            const savedSsidShow = req.session.ssidshow || getRealSSID(req);
             await new Promise((resolve, reject) => {
                 req.session.regenerate((err) => {
                     if (err) reject(err);
@@ -489,13 +536,15 @@ const hotspotController = {
             req.session.portalIdentityVerified = !!(currentIdentity && routerID && clientMAC);
             req.session.portalClientIP = req.session.portalIdentityVerified ? normalizeClientIP(req.ip) : null;
             req.session.hotspotClientIP = req.session.portalIdentityVerified ? (savedHotspotClientIP || normalizeClientIP(req.ip)) : null;
-            req.session.ssidshow = req.session.ssidshow || getRealSSID(req);
+            req.session.hotspotClientAliases = req.session.portalIdentityVerified ? savedHotspotAliases : [];
+            req.session.ssidshow = savedSsidShow;
             
             console.log(`✅ REAL New user registered:`, {
                 name,
                 phone: normalizedPhone,
                 mac: clientMAC,
                 router: routerID,
+                onWifi: req.session.onWifi,
                 freeBytes: freeBytes
             });
             
@@ -504,9 +553,14 @@ const hotspotController = {
             return res.json({
                 success: true,
                 routerConnected,
-                mac: clientMAC,
-                routerID,
-                freeBytes
+                onWifi: req.session.onWifi,
+                identityStatus: req.session.portalIdentityVerified ? 'verified' : 'unverified',
+                mac: clientMAC || '',
+                routerID: routerID || '',
+                ssidshow: req.session.ssidshow || '',
+                location: location || 'Tanzania',
+                freeBytes,
+                user: safeRegUser
             });
             
         } catch (error) {

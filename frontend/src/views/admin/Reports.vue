@@ -142,6 +142,9 @@
       </div>
     </template>
 
+    <!-- Investor Data Mining Matrix & Printable Dossier -->
+    <InvestorIntelligencePanel />
+
     <div v-if="toast.show" class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl text-sm font-medium" :style="toast.type === 'success' ? 'background: rgba(16,185,129,0.9); color: #fff' : 'background: rgba(239,68,68,0.9); color: #fff'">{{ toast.message }}</div>
   </div>
 </template>
@@ -149,6 +152,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { adminGet } from '../../api/client'
+import InvestorIntelligencePanel from '../../components/InvestorIntelligencePanel.vue'
 
 const activeTab = ref('top')
 const period = ref('30d')

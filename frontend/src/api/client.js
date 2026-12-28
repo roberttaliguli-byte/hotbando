@@ -68,6 +68,20 @@ function installInterceptors(instance) {
         }
       }
 
+      // Automatic backoff retry for idempotent GET/HEAD requests on harsh/spotty mobile networks
+      const method = String(config.method || 'get').toLowerCase()
+      const transientStatus = !status || [408, 429, 502, 503, 504].includes(status)
+      const isAborted = err.code === 'ERR_CANCELED'
+      if ((method === 'get' || method === 'head') && !isAborted && transientStatus) {
+        const retryCount = Number(config.__netRetryCount || 0)
+        if (retryCount < 2) {
+          config.__netRetryCount = retryCount + 1
+          const delayMs = 450 * (retryCount + 1)
+          await new Promise(resolve => setTimeout(resolve, delayMs))
+          return instance.request(config)
+        }
+      }
+
       const p = window.location.pathname
       if (status === 401 && !p.startsWith('/login') && !p.startsWith('/hotspot') && !p.startsWith('/partner')) {
         window.location.href = '/login'

@@ -186,7 +186,7 @@ describe('HotBando Customer Access & Captive Portal Scenarios A-N', () => {
             body: { phone_number: '0712000002', password: 'secret123' },
             session
         }, loginRes);
-        expect(loginRes.body).toEqual({ success: true });
+        expect(loginRes.body).toMatchObject({ success: true, onWifi: true, mac: '4E:7E:8C:EA:3C:FB', routerID: 'HB-RB2011' });
         expect(session.onWifi).toBe(true);
 
         const connectRes = makeRes();
@@ -507,7 +507,7 @@ describe('HotBando Customer Access & Captive Portal Scenarios A-N', () => {
             session
         }, res);
 
-        expect(res.body).toEqual({ success: true });
+        expect(res.body).toMatchObject({ success: true, onWifi: true, mac: 'BB:BB:BB:BB:BB:BB', routerID: 'HB-B' });
         expect(session.mac).toBe('BB:BB:BB:BB:BB:BB');
         expect(session.routerID).toBe('HB-B');
         expect(session.hotbando_user.mac_address).toBe('BB:BB:BB:BB:BB:BB');

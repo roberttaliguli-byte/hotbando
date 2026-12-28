@@ -995,14 +995,14 @@
 
                     <div class="grid grid-cols-1 gap-2">
                       <button
-                        v-if="!partnerSummary || partnerSummary.appStatus !== 'approved'"
+                        v-if="!partnerSummary"
                         type="button"
                         data-testid="settings-apply-partnership-btn"
                         class="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-extrabold tap-scale flex items-center justify-center gap-2"
                         @click="openApplyPartnership"
                       >
                         <i class="fa-solid fa-handshake text-[#FF7A30]"></i>
-                        <span>{{ partnerSummary ? t('Hariri Ombi la Partnership', 'Edit Partnership Application') : 'Apply for Partnership' }}</span>
+                        <span>Apply for Partnership</span>
                       </button>
 
                       <button
@@ -1023,10 +1023,10 @@
                     data-testid="settings-logout-btn"
                     :disabled="logoutBusy"
                     class="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-extrabold tap-scale flex items-center justify-center gap-2 disabled:opacity-65"
-                    @click="logout"
+                    @click="requestLogout"
                   >
                     <i class="fa-solid" :class="logoutBusy ? 'fa-circle-notch fa-spin' : 'fa-power-off'"></i>
-                    <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Logout') }}</span>
+                    <span>{{ logoutBusy ? t('Inatoka...', 'Signing out...') : t('Toka kwenye Akaunti', 'Sign Out') }}</span>
                   </button>
                 </div>
 
@@ -1613,6 +1613,44 @@
         </div>
       </div>
 
+      <!-- Sign Out Confirmation Popup Card -->
+      <div
+        v-if="showLogoutConfirm"
+        data-testid="logout-confirm-modal"
+        class="fixed inset-0 z-[150] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5"
+        @click.self="showLogoutConfirm = false"
+      >
+        <div class="w-full max-w-xs rounded-3xl p-5 bg-[#16100c] border border-white/20 shadow-2xl text-white space-y-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-power-off"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold">{{ t('Toka kwenye Akaunti?', 'Sign out of account?') }}</h3>
+              <p class="text-[11px] text-white/65 leading-snug">{{ t('Utahitaji kuingia tena ili kutumia akaunti yako.', 'You will need to sign in again to access your account.') }}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              data-testid="logout-cancel-btn"
+              class="py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white tap-scale"
+              @click="showLogoutConfirm = false"
+            >
+              {{ t('Ghairi', 'Cancel') }}
+            </button>
+            <button
+              type="button"
+              data-testid="logout-confirm-btn"
+              class="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-extrabold text-white tap-scale"
+              @click="confirmLogout"
+            >
+              {{ t('Ndio, Toka', 'Sign Out') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Real ClickPesa Checkout Modal -->
       <PesapalCheckoutModal
         :show="showCheckout"
@@ -1760,6 +1798,8 @@ const packagesLoading = ref(false)
 const voucherCode = ref('')
 const voucherBusy = ref(false)
 const logoutBusy = ref(false)
+const showLogoutConfirm = ref(false)
+const feedVideoRetries = ref({})
 const voucherMsg = ref('')
 const voucherErr = ref(false)
 const buyTarget = ref(null)
@@ -2512,11 +2552,24 @@ function onFeedVideoCanPlay(ad, adIdx) {
 }
 
 function onFeedVideoError(ad) {
-  if (ad?.id) {
-    feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
-    feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: true }
-    feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+  if (!ad?.id) return
+  const tries = Number(feedVideoRetries.value[ad.id] || 0)
+  if (tries < 2 && ad.video_url) {
+    feedVideoRetries.value = { ...feedVideoRetries.value, [ad.id]: tries + 1 }
+    feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
+    setTimeout(() => {
+      const el = feedVideoEls.get(ad.id)
+      if (!el) return
+      try { el.load() } catch {}
+      if (filteredFeedAds.value[activeFeedIndex.value]?.id === ad.id && !feedUserPausedIds.value[ad.id]) {
+        playVideoPreferSound(el, ad)
+      }
+    }, 650 * (tries + 1))
+    return
   }
+  feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
+  feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: true }
+  feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
 }
 
 function onFeedVideoPlay(ad) {
@@ -2733,6 +2786,11 @@ async function playGalleryAd(ad) {
     galleryAd.value = fetched
     galleryRequiredSeconds.value = Number(fetched.duration || 15)
     galleryStartedAt.value = Date.now()
+    void nextTick(() => {
+      if (galleryVideoEl.value) {
+        playVideoPreferSound(galleryVideoEl.value, fetched)
+      }
+    })
     galleryTimer = setInterval(() => {
       if (galleryView.value !== 'player') return
       const el = galleryVideoEl.value
@@ -2753,6 +2811,9 @@ function onGalleryVideoMetadata() {
   if (Number.isFinite(dur) && dur > 0 && galleryAd.value) {
     const declared = Number(galleryAd.value.duration || dur)
     galleryRequiredSeconds.value = Math.min(declared, Math.round(dur))
+  }
+  if (galleryVideoEl.value && galleryVideoEl.value.paused) {
+    playVideoPreferSound(galleryVideoEl.value, galleryAd.value)
   }
 }
 
@@ -3612,8 +3673,19 @@ async function toggleConnection() {
   }
 }
 
+function requestLogout() {
+  if (logoutBusy.value) return
+  showLogoutConfirm.value = true
+}
+
+function confirmLogout() {
+  showLogoutConfirm.value = false
+  void logout()
+}
+
 async function logout() {
   if (logoutBusy.value) return
+  showLogoutConfirm.value = false
   logoutBusy.value = true
   try {
     await hotspotPost('/logout').catch(() => {})

@@ -899,12 +899,15 @@ async function submitLogin() {
   try {
     const res = await hotspotPost('/login', {
       phone_number: normalizePhone(loginPhone.value) || loginPhone.value,
-      password: loginPassword.value
+      password: loginPassword.value,
+      router_id: store.routerID || '',
+      mac: store.mac || ''
     })
     if (res?.success) {
+      store.hydrateAuthResponse(res)
       await store.refreshUser()
       showAuthModal.value = false
-      router.replace('/hotspot/dashboard')
+      router.replace({ path: '/hotspot/dashboard', query: route.query })
       return
     }
     authMsg.value = res?.error || 'Namba ya simu au password si sahihi.'
@@ -932,12 +935,15 @@ async function submitSignup() {
       name: signupName.value.trim(),
       phone_number: normalizePhone(signupPhone.value) || signupPhone.value,
       password: signupPassword.value,
-      password_confirm: signupConfirm.value
+      password_confirm: signupConfirm.value,
+      router_id: store.routerID || '',
+      mac: store.mac || ''
     })
     if (res?.success) {
+      store.hydrateAuthResponse(res)
       await store.refreshUser()
       showAuthModal.value = false
-      router.replace('/hotspot/dashboard')
+      router.replace({ path: '/hotspot/dashboard', query: route.query })
       return
     }
     authMsg.value = res?.error || 'Imeshindikana kutengeneza akaunti.'

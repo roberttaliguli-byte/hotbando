@@ -1351,6 +1351,41 @@
     .hb-pcard-foot { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
     .hb-pcard-foot .btn { height: 30px; font-size: 11.5px; padding: 0 8px; }
     .hb-reel-stage { cursor: default; }
+
+    /* Upload Spinner Arch -> Green Spinner with Check Mark */
+    .hb-up-ring {
+      width: 30px; height: 30px; position: relative; flex: none;
+      display: grid; place-items: center;
+    }
+    .hb-up-ring svg { width: 30px; height: 30px; transform: rotate(-90deg); overflow: visible; }
+    .hb-up-ring.spin svg { animation: hbRingSpin 1s linear infinite; }
+    @keyframes hbRingSpin { to { transform: rotate(270deg); } }
+    .hb-up-ring .hb-up-track { fill: none; stroke: var(--line-2); stroke-width: 3; }
+    .hb-up-ring .hb-up-arc {
+      fill: none; stroke: var(--orange); stroke-width: 3; stroke-linecap: round;
+      stroke-dasharray: 88; stroke-dashoffset: 66; transition: stroke-dashoffset .18s ease, stroke .2s ease;
+    }
+    .hb-up-ring .hb-up-check {
+      fill: none; stroke: #16a34a; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 24; stroke-dashoffset: 24; opacity: 0; transition: stroke-dashoffset .28s ease .08s, opacity .16s ease;
+    }
+    .hb-up-ring.done svg { animation: none; transform: rotate(0deg); }
+    .hb-up-ring.done .hb-up-track { stroke: rgba(22, 163, 74, .22); }
+    .hb-up-ring.done .hb-up-arc { stroke: #16a34a; stroke-dashoffset: 0; }
+    .hb-up-ring.done .hb-up-check { opacity: 1; stroke-dashoffset: 0; }
+    .hb-ad-upbox {
+      display: none; align-items: center; gap: 10px;
+      margin: 0 20px 10px; padding: 10px 12px; border-radius: 11px;
+      background: var(--surface-2); border: 1px solid var(--line-2);
+    }
+    .hb-ad-upbox.done { background: rgba(22, 163, 74, .09); border-color: rgba(22, 163, 74, .35); }
+    .hb-pv-sound-btn {
+      pointer-events: auto; display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.24);
+      background: rgba(12,12,16,.72); color: #fff; font-size: 10.5px; font-weight: 700;
+      cursor: pointer; backdrop-filter: blur(8px);
+    }
+    .hb-pv-sound-btn:hover { background: var(--orange); border-color: var(--orange); }
   </style>
   <!-- Loader after partnership / payment -->
   <div class="loader" id="loader" aria-live="polite">
@@ -1645,9 +1680,19 @@
                 </div>
                 <label class="btn btn-g btn-sm file-btn">Upload media<input type="file" id="adVideo" accept="video/*,image/*,video/mp4,video/webm,video/quicktime" /></label>
               </div>
-              <div class="media-progress" id="adVideoProgress" style="display:none;gap:8px;align-items:center">
-                <div style="flex:1;height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="adVideoBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s"></div></div>
-                <span id="adVideoPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right">0%</span>
+              <div class="media-progress" id="adVideoProgress" style="display:none;gap:10px;align-items:center">
+                <div class="hb-up-ring spin" id="adVideoRing" aria-hidden="true">
+                  <svg viewBox="0 0 36 36">
+                    <circle class="hb-up-track" cx="18" cy="18" r="14"/>
+                    <circle class="hb-up-arc" id="adVideoArc" cx="18" cy="18" r="14"/>
+                    <path class="hb-up-check" d="M11.5 18.5l4.2 4.2 8.8-9.2"/>
+                  </svg>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="adVideoBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s,background .2s"></div></div>
+                  <div id="adVideoState" style="font-size:10.5px;color:var(--muted);margin-top:3px">Uploading media…</div>
+                </div>
+                <span id="adVideoPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right;font-weight:700">0%</span>
               </div>
               <video id="adVideoPreview" controls playsinline style="display:none;width:100%;max-height:180px;border-radius:8px;background:#000"></video>
               <img id="adImagePreview" alt="Ad image preview" style="display:none;width:100%;max-height:160px;object-fit:contain;border-radius:8px;background:#111;border:1px solid var(--line)" />
@@ -1717,9 +1762,19 @@
                     </div>
                     <label class="btn btn-g btn-sm file-btn">Upload image<input type="file" id="npImg" accept="image/*" /></label>
                   </div>
-                  <div class="media-progress" id="npImgProgress" style="display:none;gap:8px;align-items:center">
-                    <div style="flex:1;height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="npImgBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s"></div></div>
-                    <span id="npImgPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right">0%</span>
+                  <div class="media-progress" id="npImgProgress" style="display:none;gap:10px;align-items:center">
+                    <div class="hb-up-ring spin" id="npImgRing" aria-hidden="true">
+                      <svg viewBox="0 0 36 36">
+                        <circle class="hb-up-track" cx="18" cy="18" r="14"/>
+                        <circle class="hb-up-arc" id="npImgArc" cx="18" cy="18" r="14"/>
+                        <path class="hb-up-check" d="M11.5 18.5l4.2 4.2 8.8-9.2"/>
+                      </svg>
+                    </div>
+                    <div style="flex:1;min-width:0">
+                      <div style="height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="npImgBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s,background .2s"></div></div>
+                      <div id="npImgState" style="font-size:10.5px;color:var(--muted);margin-top:3px">Uploading image…</div>
+                    </div>
+                    <span id="npImgPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right;font-weight:700">0%</span>
                   </div>
                   <img id="npImgPreview" alt="Product image preview" style="display:none;width:100%;max-height:160px;object-fit:contain;border-radius:8px;background:#f3f3f3;border:1px solid var(--line)" />
                   <button type="button" class="btn btn-g btn-sm" id="npImgClear" hidden>Remove image</button>
@@ -1776,6 +1831,20 @@
           <p class="hint" style="margin:0">Pay on publish · M-Pesa / mobile money</p>
         </div>
       </form>
+      <div class="hb-ad-upbox" id="adSaveProgress" aria-live="polite">
+        <div class="hb-up-ring spin" id="adSaveRing" aria-hidden="true">
+          <svg viewBox="0 0 36 36">
+            <circle class="hb-up-track" cx="18" cy="18" r="14"/>
+            <circle class="hb-up-arc" id="adSaveArc" cx="18" cy="18" r="14"/>
+            <path class="hb-up-check" d="M11.5 18.5l4.2 4.2 8.8-9.2"/>
+          </svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div id="adSaveState" style="font-size:12px;font-weight:700;color:var(--ink)">Uploading ad…</div>
+          <div style="height:5px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:5px"><div id="adSaveBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s,background .2s"></div></div>
+        </div>
+        <span id="adSavePct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right;font-weight:700">0%</span>
+      </div>
       <div class="m-foot ad-form-foot">
         <button type="button" class="btn btn-g" id="adBack" style="display:none">Back</button>
         <button type="button" class="btn btn-g" id="adSaveDraft">Save draft</button>
@@ -1864,9 +1933,19 @@
                 </div>
                 <label class="btn btn-g btn-sm file-btn">Upload image<input type="file" id="pImg" accept="image/*" /></label>
               </div>
-              <div class="media-progress" id="pImgProgress" style="display:none;gap:8px;align-items:center">
-                <div style="flex:1;height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="pImgBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s"></div></div>
-                <span id="pImgPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right">0%</span>
+              <div class="media-progress" id="pImgProgress" style="display:none;gap:10px;align-items:center">
+                <div class="hb-up-ring spin" id="pImgRing" aria-hidden="true">
+                  <svg viewBox="0 0 36 36">
+                    <circle class="hb-up-track" cx="18" cy="18" r="14"/>
+                    <circle class="hb-up-arc" id="pImgArc" cx="18" cy="18" r="14"/>
+                    <path class="hb-up-check" d="M11.5 18.5l4.2 4.2 8.8-9.2"/>
+                  </svg>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="height:6px;background:var(--line);border-radius:999px;overflow:hidden"><div id="pImgBar" style="width:0%;height:100%;background:var(--orange);transition:width .15s,background .2s"></div></div>
+                  <div id="pImgState" style="font-size:10.5px;color:var(--muted);margin-top:3px">Uploading image…</div>
+                </div>
+                <span id="pImgPct" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right;font-weight:700">0%</span>
               </div>
               <img id="pImgPreview" alt="Product image preview" style="display:none;width:100%;max-height:180px;object-fit:contain;border-radius:8px;background:#f3f3f3;border:1px solid var(--line)" />
               <button type="button" class="btn btn-g btn-sm" id="pImgClear" hidden>Remove image</button>
@@ -2017,7 +2096,7 @@
       return csrfPromise;
     }
 
-    async function apiRequest(url, opts = {}, retry = false) {
+    async function apiRequest(url, opts = {}, retry = false, netAttempt = 0) {
       const method = (opts.method || "GET").toUpperCase();
       const headers = { ...(opts.headers || {}) };
       if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
@@ -2027,15 +2106,28 @@
           headers["Content-Type"] = "application/json";
         }
       }
-      const res = await fetch("/api" + url, {
-        method,
-        credentials: "include",
-        headers,
-        body: opts.body instanceof FormData ? opts.body : (opts.body ? JSON.stringify(opts.body) : undefined)
-      });
+      let res;
+      try {
+        res = await fetch("/api" + url, {
+          method,
+          credentials: "include",
+          headers,
+          body: opts.body instanceof FormData ? opts.body : (opts.body ? JSON.stringify(opts.body) : undefined)
+        });
+      } catch (netErr) {
+        if ((method === "GET" || method === "HEAD") && netAttempt < 2) {
+          await new Promise((r) => setTimeout(r, 450 * (netAttempt + 1)));
+          return apiRequest(url, opts, retry, netAttempt + 1);
+        }
+        throw netErr;
+      }
       const data = await res.json().catch(() => ({}));
       if (res.status === 403 && !retry && String(data.error || data.message || "").toLowerCase().includes("csrf")) {
-        return apiRequest(url, opts, true);
+        return apiRequest(url, opts, true, netAttempt);
+      }
+      if ((method === "GET" || method === "HEAD") && [502, 503, 504].includes(res.status) && netAttempt < 2) {
+        await new Promise((r) => setTimeout(r, 450 * (netAttempt + 1)));
+        return apiRequest(url, opts, retry, netAttempt + 1);
       }
       if (!res.ok) throw new Error(data.message || data.error || ("Request failed (" + res.status + ")"));
       return data;
@@ -2158,7 +2250,9 @@
 
     async function uploadMediaChunked(file, onProgress, isCancelled) {
       const CHUNK_BYTES = 192 * 1024;
-      const CONCURRENCY = 2;
+      const conn = typeof navigator !== "undefined" ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+      const slowNet = Boolean(conn && (conn.saveData || /2g/i.test(String(conn.effectiveType || ""))));
+      const CONCURRENCY = slowNet ? 1 : 2;
       const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
       const uploadId = fileUploadFingerprint(file, CHUNK_BYTES);
       const loadedPerChunk = new Array(totalChunks).fill(0);
@@ -2237,13 +2331,37 @@
       return done;
     }
 
-    function showProgress(prefix, pct, show) {
+    function showProgress(prefix, pct, show, label = "", isDone = false) {
       const wrap = document.getElementById(prefix + "Progress");
       const bar = document.getElementById(prefix + "Bar");
       const txt = document.getElementById(prefix + "Pct");
-      if (wrap) wrap.style.display = show ? "flex" : "none";
-      if (bar) bar.style.width = (pct || 0) + "%";
-      if (txt) txt.textContent = (pct || 0) + "%";
+      const ring = document.getElementById(prefix + "Ring");
+      const arc = document.getElementById(prefix + "Arc");
+      const stateEl = document.getElementById(prefix + "State");
+      const val = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      const done = !!isDone || (show && val >= 100);
+      if (wrap) {
+        wrap.style.display = show ? "flex" : "none";
+        wrap.classList.toggle("done", done);
+      }
+      if (bar) {
+        bar.style.width = val + "%";
+        bar.style.background = done ? "#16a34a" : "var(--orange)";
+      }
+      if (txt) {
+        txt.textContent = done ? "✓" : (val + "%");
+        txt.style.color = done ? "#16a34a" : "var(--muted)";
+      }
+      if (ring) {
+        ring.classList.toggle("done", done);
+        ring.classList.toggle("spin", show && !done);
+      }
+      if (arc) {
+        const dash = 88;
+        const arcFill = done ? dash : Math.max(14, (dash * val) / 100);
+        arc.style.strokeDashoffset = String(Math.max(0, dash - arcFill));
+      }
+      if (stateEl && label) stateEl.textContent = label;
     }
 
     function startAdBackgroundPreupload(file) {
@@ -2255,7 +2373,7 @@
       const totalMb = (file.size / 1048576).toFixed(1);
       const state = { token, mediaUrl: "", duration: 15, error: null, done: false, pct: 0, onTick: null, promise: null };
       adPreupload = state;
-      showProgress("adVideo", 1, true);
+      showProgress("adVideo", 2, true, `Uploading 0% (0.0 / ${totalMb} MB)…`, false);
       $("#adVideoInfo").textContent = `Uploading 0% (0.0 / ${totalMb} MB)…`;
 
       state.promise = uploadMediaChunked(
@@ -2263,9 +2381,10 @@
         (pct, loadedBytes) => {
           if (adPreupload?.token !== token) return;
           state.pct = pct;
-          showProgress("adVideo", pct, true);
           const sentMb = ((loadedBytes || 0) / 1048576).toFixed(1);
-          $("#adVideoInfo").textContent = `Uploading ${pct}% (${sentMb} / ${totalMb} MB)…`;
+          const lbl = `Uploading ${pct}% (${sentMb} / ${totalMb} MB)…`;
+          showProgress("adVideo", pct, true, lbl, false);
+          $("#adVideoInfo").textContent = lbl;
           if (typeof state.onTick === "function") state.onTick(pct);
         },
         () => adPreupload?.token !== token
@@ -2274,7 +2393,7 @@
         state.mediaUrl = res.mediaUrl;
         state.duration = res.duration || 15;
         state.done = true;
-        showProgress("adVideo", 100, false);
+        showProgress("adVideo", 100, true, "Media uploaded · Ready to save", true);
         $("#adVideoInfo").textContent = "Uploaded · Ready to save";
         if (typeof state.onTick === "function") state.onTick(100);
         return state;
@@ -2958,6 +3077,7 @@
       $("#adVideoName").textContent = "No video"; $("#adVideoInfo").textContent = "MP4 / WebM / Image · fast chunked upload";
       $("#adVideoClear").hidden = true; $("#adVideoThumb").textContent = "▶";
       showProgress("adVideo", 0, false);
+      showProgress("adSave", 0, false);
       const vprev = $("#adVideoPreview"); if (vprev) { vprev.removeAttribute("src"); vprev.style.display = "none"; vprev.load(); }
       const iprev = $("#adImagePreview"); if (iprev) { iprev.removeAttribute("src"); iprev.style.display = "none"; }
       $$("#durChips .dur-chip").forEach((c) => c.classList.remove("on"));
@@ -3019,12 +3139,14 @@
         if (intent === "unpaid") $("#btnPublish").textContent = t;
         else $("#adSaveDraft").textContent = t;
       };
-      setBtn(adMediaFile ? "Preparing…" : "Saving…");
+      setBtn(adMediaFile ? "Uploading…" : "Saving…");
+      showProgress("adSave", adMediaFile ? 8 : 25, true, adMediaFile ? "Preparing ad media…" : "Uploading ad details…", false);
 
       let productId = prodMode === "link" ? ($("#linkedProdId").value || null) : null;
       try {
         if (prodMode === "new") {
           setBtn("Saving product…");
+          showProgress("adSave", 18, true, "Saving linked product…", false);
           const pfd = new FormData();
           pfd.append("name", $("#npName").value.trim());
           pfd.append("category", $("#npCategory").value || "other");
@@ -3035,9 +3157,13 @@
           if (npImgFile) {
             const optProdImg = await optimizeImageFile(npImgFile);
             pfd.append("image", optProdImg);
+            showProgress("npImg", 10, true, "Uploading product image…", false);
           }
-          const pRes = await xhrUpload("/partner-workspace/products", "POST", pfd, (pct) => showProgress("npImg", pct, !!npImgFile));
-          showProgress("npImg", 100, false);
+          const pRes = await xhrUpload("/partner-workspace/products", "POST", pfd, (pct) => {
+            showProgress("npImg", pct, !!npImgFile, pct >= 100 ? "Product image uploaded" : `Uploading image ${pct}%…`, false);
+            showProgress("adSave", Math.min(45, 18 + Math.round(pct * 0.25)), true, "Uploading product & image…", false);
+          });
+          if (npImgFile) showProgress("npImg", 100, true, "Product image uploaded", true);
           if (pRes?.product) {
             productId = pRes.product.id;
             STATE.products.unshift(pRes.product);
@@ -3054,12 +3180,18 @@
         if (adMediaFile) {
           if (adMediaIsImage) {
             setBtn("Optimizing image…");
+            showProgress("adVideo", 10, true, "Optimizing image…", false);
+            showProgress("adSave", 25, true, "Optimizing image…", false);
             singleMediaFile = await optimizeImageFile(adMediaFile);
           }
           if (singleMediaFile && (!adMediaIsImage || singleMediaFile.size > 384 * 1024) && singleMediaFile.size > 384 * 1024) {
             if (adPreupload && adPreupload.promise) {
               setBtn(adPreupload.done ? "Finalizing…" : `Uploading ${adPreupload.pct || 0}%`);
-              adPreupload.onTick = (pct) => setBtn(pct >= 100 ? "Saving ad…" : `Uploading ${pct}%`);
+              showProgress("adSave", Math.max(20, Math.min(88, adPreupload.pct || 20)), true, adPreupload.done ? "Media ready · Saving ad…" : `Uploading ad media ${adPreupload.pct || 0}%…`, false);
+              adPreupload.onTick = (pct) => {
+                setBtn(pct >= 100 ? "Saving ad…" : `Uploading ${pct}%`);
+                showProgress("adSave", Math.max(20, Math.min(90, pct)), true, pct >= 100 ? "Saving ad to HotBando…" : `Uploading ad media ${pct}%…`, false);
+              };
               await adPreupload.promise;
               adPreupload.onTick = null;
             }
@@ -3070,22 +3202,28 @@
             } else {
               const token = Symbol("retry_chunk");
               adPreupload = { token, mediaUrl: "", duration: 15, done: false, pct: 0, onTick: null };
-              showProgress("adVideo", 1, true);
+              showProgress("adVideo", 4, true, "Uploading media…", false);
               const resUp = await uploadMediaChunked(
                 singleMediaFile,
-                (pct) => { showProgress("adVideo", pct, true); setBtn(`Uploading ${pct}%`); },
+                (pct) => {
+                  showProgress("adVideo", pct, true, `Uploading media ${pct}%…`, false);
+                  showProgress("adSave", Math.max(15, Math.min(90, pct)), true, `Uploading ad media ${pct}%…`, false);
+                  setBtn(`Uploading ${pct}%`);
+                },
                 () => false
               );
               uploadedMediaUrl = resUp.mediaUrl;
               uploadedDuration = resUp.duration || 15;
               adPreupload.mediaUrl = uploadedMediaUrl;
               adPreupload.done = true;
+              showProgress("adVideo", 100, true, "Media uploaded", true);
               singleMediaFile = null;
             }
           }
         }
 
         setBtn("Saving ad…");
+        showProgress("adSave", 92, true, "Publishing ad campaign…", false);
         const fd = new FormData();
         fd.append("title", $("#adTitle").value.trim());
         fd.append("body", $("#adBody").value.trim());
@@ -3100,7 +3238,7 @@
           fd.append("duration", String(uploadedDuration));
         } else if (singleMediaFile) {
           fd.append("media", singleMediaFile);
-          showProgress("adVideo", 5, true);
+          showProgress("adVideo", 12, true, "Uploading media…", false);
         }
 
         const existingId = $("#adId").value;
@@ -3109,20 +3247,26 @@
           "POST",
           fd,
           (pct) => {
-            showProgress("adVideo", pct, !!singleMediaFile);
+            if (singleMediaFile) showProgress("adVideo", pct, true, pct >= 100 ? "Media uploaded" : `Uploading media ${pct}%…`, false);
+            showProgress("adSave", singleMediaFile ? Math.max(30, pct) : Math.max(60, pct), true, singleMediaFile ? `Uploading ad ${pct}%…` : "Saving ad campaign…", false);
             if (singleMediaFile) setBtn(`Uploading ${pct}%`);
           }
         );
 
+        if (adMediaFile || singleMediaFile) showProgress("adVideo", 100, true, "Media uploaded", true);
+        showProgress("adSave", 100, true, intent === "unpaid" ? "Ad uploaded · Ready for payment" : "Ad uploaded & saved!", true);
+        await new Promise((r) => setTimeout(r, 750));
         showProgress("adVideo", 0, false);
+        showProgress("adSave", 0, false);
         adPreupload = null;
         $("#modalAd").classList.remove("open");
         await refreshWorkspaceState(true);
         if (currentNav === "dashboard") await fetchAndRenderAnalytics();
         if (intent === "unpaid" && res?.ad) openPay(res.ad);
-        else toast("Draft saved");
+        else toast("Ad uploaded successfully");
       } catch (e) {
         showProgress("adVideo", 0, false);
+        showProgress("adSave", 0, false);
         toast(e.message || "Failed to save ad");
       } finally {
         $("#adSaveDraft").disabled = false;
@@ -3144,7 +3288,7 @@
       const brandInitial = brandName.trim().charAt(0).toUpperCase() || "P";
 
       const stageContent = ad.video_url
-        ? `<video id="avPreviewVid" src="${esc(ad.video_url)}" controls playsinline webkit-playsinline preload="auto" autoplay muted></video>
+        ? `<video id="avPreviewVid" src="${esc(ad.video_url)}" controls playsinline webkit-playsinline preload="auto" autoplay></video>
            <div class="hb-pv-loader" id="avVidLoader"><div class="hb-pv-spin"></div><span>Loading video preview…</span></div>
            <div class="hb-pv-err" id="avVidErr" hidden><span>Could not stream video preview</span><button type="button" class="btn btn-p btn-sm" id="avVidRetry">Retry video</button></div>`
         : (ad.image_url
@@ -3156,7 +3300,10 @@
           ${stageContent}
           <div class="hb-pv-topbar">
             <span class="hb-pv-chip ${live ? "live" : ""}">${live ? "Live on Customer Feed" : esc(st.charAt(0).toUpperCase() + st.slice(1))}</span>
-            <span class="hb-pv-chip">${ad.video_url ? `${ad.duration || 15}s · 15 MB reward` : `${ad.hours || 0}h`}</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              ${ad.video_url ? `<button type="button" class="hb-pv-sound-btn" id="avSoundBtn">Sound on</button>` : ""}
+              <span class="hb-pv-chip">${ad.video_url ? `${ad.duration || 15}s · 15 MB reward` : `${ad.hours || 0}h`}</span>
+            </div>
           </div>
         </div>
 
@@ -3193,14 +3340,34 @@
         <button type="button" class="btn btn-d" id="avDelete">Delete</button>`;
 
       const vid = $("#avPreviewVid");
+      const soundBtn = $("#avSoundBtn");
       const loaderEl = $("#avVidLoader");
       const errEl = $("#avVidErr");
       if (vid) {
+        vid.defaultMuted = false;
+        vid.muted = false;
+        try { vid.volume = 1; } catch {}
+        const syncSoundLabel = () => {
+          if (soundBtn) soundBtn.textContent = vid.muted ? "Sound off · Tap" : "Sound on";
+        };
+        const tryPlayWithSound = () => {
+          vid.play().then(syncSoundLabel).catch(() => {
+            vid.muted = true;
+            syncSoundLabel();
+            vid.play().catch(() => {});
+          });
+        };
         const hideLoader = () => { if (loaderEl) loaderEl.hidden = true; };
         const showErr = () => {
           if (loaderEl) loaderEl.hidden = true;
           if (errEl) errEl.hidden = false;
         };
+        soundBtn?.addEventListener("click", () => {
+          vid.muted = !vid.muted;
+          if (!vid.muted) { try { vid.volume = 1; } catch {} }
+          syncSoundLabel();
+        });
+        vid.addEventListener("volumechange", syncSoundLabel);
         vid.addEventListener("loadeddata", hideLoader, { once: true });
         vid.addEventListener("canplay", hideLoader);
         vid.addEventListener("playing", hideLoader);
@@ -3210,8 +3377,9 @@
           if (errEl) errEl.hidden = true;
           if (loaderEl) loaderEl.hidden = false;
           vid.load();
-          vid.play().catch(() => {});
+          tryPlayWithSound();
         });
+        tryPlayWithSound();
       }
 
       $("#avEdit").onclick = () => { closeAdView(); openAd(ad.id); };
@@ -3298,8 +3466,16 @@
             ${p.adminNote ? `<div class="acct-note"><span class="acct-label">Reviewer note</span><div class="acct-val">${esc(p.adminNote)}</div></div>` : ""}
             ${p.note ? `<div class="acct-note"><span class="acct-label">About / notes</span><div class="acct-val">${esc(p.note)}</div></div>` : ""}
           </div>
+          <div class="acct-sec" style="border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <div>
+              <strong style="font-size:13px">Sign out of workspace</strong>
+              <p class="hint" style="margin:2px 0 0">End your current HotBando Partner session on this device.</p>
+            </div>
+            <button type="button" class="btn btn-d btn-sm" id="btnAcctLogout">Sign out</button>
+          </div>
         </div>`;
       $("#btnEditApp")?.addEventListener("click", () => openOnboardScreen());
+      $("#btnAcctLogout")?.addEventListener("click", () => performPartnerSignOut());
     }
 
     /* Payment modal (ClickPesa real checkout) */
@@ -3605,13 +3781,14 @@
     $("#menuBtnRight").onclick = () => $("#shell").classList.toggle("side-open");
     $("#sideScrim").onclick = () => $("#shell").classList.remove("side-open");
     $("#sideTheme").onclick = toggleTheme;
-    $("#sideLogout").onclick = async () => {
+    async function performPartnerSignOut() {
       if (!(await askConfirm("Sign out?", "Sign out of your HotBando Partner session on this device?", "Sign out"))) return;
       try { await apiRequest("/logout", { method: "POST", body: {} }); } catch {}
       try { await apiRequest("/hotspot/logout", { method: "POST", body: {} }); } catch {}
       STATE.authenticated = false; STATE.user = null; STATE.partner = null; STATE.ads = []; STATE.products = []; STATE.analytics = null;
       openLoginScreen();
-    };
+    }
+    $("#sideLogout").onclick = performPartnerSignOut;
 
     $("#btnNewAd").onclick = () => openAd();
     $("#btnNewProd").onclick = () => openProdModal();
@@ -3820,15 +3997,22 @@
           const optImg = await optimizeImageFile(pImgFile);
           fd.append("image", optImg);
           saveBtn.textContent = "Uploading…";
-          showProgress("pImg", 5, true);
+          showProgress("pImg", 10, true, "Uploading product image…", false);
         }
         const id = $("#pId").value;
         await xhrUpload(
           id ? `/partner-workspace/products/${id}` : "/partner-workspace/products",
           "POST",
           fd,
-          (pct) => { showProgress("pImg", pct, !!pImgFile); if (pImgFile) saveBtn.textContent = `Uploading ${pct}%`; }
+          (pct) => {
+            showProgress("pImg", pct, !!pImgFile, pct >= 100 ? "Image uploaded" : `Uploading image ${pct}%…`, false);
+            if (pImgFile) saveBtn.textContent = `Uploading ${pct}%`;
+          }
         );
+        if (pImgFile) {
+          showProgress("pImg", 100, true, "Image uploaded", true);
+          await new Promise((r) => setTimeout(r, 550));
+        }
         showProgress("pImg", 0, false);
         $("#modalProd").classList.remove("open");
         await refreshWorkspaceState(true);

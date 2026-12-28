@@ -215,6 +215,9 @@
         </div>
       </div>
 
+      <!-- Investor Intelligence Data Mining Matrix & Printable Executive Report -->
+      <InvestorIntelligencePanel />
+
       <!-- Recent Activity -->
       <div class="section-card">
         <div class="section-header">
@@ -247,6 +250,7 @@
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import { adminGet, adminPost } from '../../api/client'
+import InvestorIntelligencePanel from '../../components/InvestorIntelligencePanel.vue'
 
 const stats = ref({})
 const chartRef = ref(null)

@@ -124,17 +124,6 @@ router.get('/session', async (req, res) => {
             } catch (_) {}
         }
 
-        const reportedMac = getRealClientMAC(req)
-            || handoffData?.mac
-            || (sameVerifiedClient ? req.session.mac : null)
-            || null;
-        const rawQueryIp = req.query?.ip ? normalizeClientIP(req.query.ip) : null;
-        const handoffHotspotIp = handoffData?.hotspotClientIP ? normalizeClientIP(handoffData.hotspotClientIP) : null;
-        const queryHotspotIp = (rawQueryIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(rawQueryIp))
-            ? rawQueryIp
-            : (handoffHotspotIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(handoffHotspotIp)
-                ? handoffHotspotIp
-                : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null));
         const checkObservedRouterIp = async (routerId, clientIp) => {
             if (typeof portalRouterIdentity.isRouterObservedPublicIpAsync === 'function') {
                 return portalRouterIdentity.isRouterObservedPublicIpAsync(routerId, clientIp);
@@ -147,6 +136,41 @@ router.get('/session', async (req, res) => {
             }
             return findRouterByObservedPublicIp(clientIp);
         };
+
+        // Fallback: when user lands directly on /hotspot/dashboard or /hotspot/login
+        // behind a registered HotBando router NAT without ?router_id query params,
+        // inspect the observed router NAT IP so logged-in / connecting clients
+        // keep HotBando WiFi mode unlocked seamlessly.
+        if (!registeredRouter) {
+            const observedRouterId = await findObservedRouterByIp(req.ip);
+            if (observedRouterId) {
+                try {
+                    const [routers] = await db.execute(
+                        `SELECT m.id, m.router_id, m.router_name, m.status, m.ssid, m.latitude, m.longitude,
+                                COALESCE(l.name, m.router_name, 'Tanzania') AS location
+                         FROM mikrotiks m
+                         LEFT JOIN locations l ON m.location_id = l.id
+                         WHERE m.router_id = ? AND m.is_active = 1`,
+                        [observedRouterId]
+                    );
+                    if (routers.length > 0) {
+                        registeredRouter = routers[0];
+                    }
+                } catch (_) {}
+            }
+        }
+
+        const reportedMac = getRealClientMAC(req)
+            || handoffData?.mac
+            || (sameVerifiedClient ? req.session.mac : null)
+            || null;
+        const rawQueryIp = req.query?.ip ? normalizeClientIP(req.query.ip) : null;
+        const handoffHotspotIp = handoffData?.hotspotClientIP ? normalizeClientIP(handoffData.hotspotClientIP) : null;
+        const queryHotspotIp = (rawQueryIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(rawQueryIp))
+            ? rawQueryIp
+            : (handoffHotspotIp && /^(\d{1,3}\.){3}\d{1,3}$/.test(handoffHotspotIp)
+                ? handoffHotspotIp
+                : (sameVerifiedClient && req.session.hotspotClientIP ? normalizeClientIP(req.session.hotspotClientIP) : null));
 
         let observedMac = null;
         let matchedHotspotIp = null;
@@ -466,6 +490,9 @@ router.get('/dashboard', requireWifi, async (req, res) => {
             mac: macAddr,
             mac_address: macAddr,
             last_router_id: routerId,
+            onWifi: Boolean(req.session.onWifi),
+            portalIdentityVerified: Boolean(req.session.portalIdentityVerified),
+            identityStatus: req.session.portalIdentityVerified ? 'verified' : 'unavailable',
             clientIP: req.session.clientIP || req.ip,
             accountActive: balance.accountActive,
             isActive: balance.isActive,

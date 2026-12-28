@@ -35,7 +35,7 @@
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
         <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? t('Inasajili...', 'Registering...') : t('Jisajili Sasa', 'Register Now') }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">{{ t('Tayari una akaunti?', 'Already have an account?') }} <router-link to="/hotspot/login" class="text-[#FF7A30] hover:underline">{{ t('Ingia Hapa', 'Sign In') }}</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">{{ t('Tayari una akaunti?', 'Already have an account?') }} <router-link :to="{ path: '/hotspot/login', query: route.query }" class="text-[#FF7A30] hover:underline">{{ t('Ingia Hapa', 'Sign In') }}</router-link></p>
 
       <!-- Partnership Entry Point below main Sign Up card -->
       <div class="mt-5 pt-4 border-t border-white/10 text-center space-y-2" data-testid="signup-partnership-box">
@@ -116,7 +116,7 @@ async function handleRegister() {
   loading.value = true; error.value = ''
   const localPhone = normalizePhone(phoneFull.value)
   try {
-    await hotspotPost('/register', {
+    const r = await hotspotPost('/register', {
       name: name.value,
       phone_number: localPhone,
       email: email.value,
@@ -126,8 +126,9 @@ async function handleRegister() {
       router_id: store.routerID || '',
       mac: store.mac || ''
     })
+    store.hydrateAuthResponse(r)
     await store.refreshUser()
-    router.replace('/hotspot/dashboard')
+    router.replace({ path: '/hotspot/dashboard', query: route.query })
   } catch (e) {
     error.value = e.response?.data?.error || 'Imeshindikana kukamilisha usajili.'
   } finally { loading.value = false }

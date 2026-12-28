@@ -2608,6 +2608,462 @@ async getAdViewsForAnalytics(req, res) {
       return res.status(500).json({ success: false, message: 'Imeshindikana kubadilisha neno la siri.' });
     }
   }
+
+  // ==================== INVESTOR DATA MINING & TELEMETRY MATRIX ====================
+  async getInvestorIntelligence(req, res) {
+    const allowedDays = new Set([7, 30, 90, 365]);
+    const requestedDays = parseInt(req.query.days, 10);
+    const days = allowedDays.has(requestedDays) ? requestedDays : 30;
+    const seriesDays = Math.min(days, 30);
+
+    const safeQuery = async (sql, params = [], fallback = []) => {
+      try {
+        const [rows] = await db.execute(sql, params);
+        return Array.isArray(rows) ? rows : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    };
+
+    try {
+      const [
+        custRows,
+        deviceRows,
+        pkgPayRows,
+        clickpesaRows,
+        voucherRows,
+        adRevRows,
+        sokoSummaryRows,
+        adWatchSummaryRows,
+        ctaSummaryRows,
+        radiusSummaryRows,
+        routerSummaryRows,
+        adMatrixRows,
+        sokoMatrixRows,
+        routerProofRows,
+        dailyPayRows,
+        dailyUserRows,
+        dailyViewRows,
+        dailyCtaRows
+      ] = await Promise.all([
+        safeQuery(
+          `SELECT
+             COUNT(*) AS total_customers,
+             SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) THEN 1 ELSE 0 END) AS new_customers_period,
+             SUM(CASE WHEN is_active = 1 AND ((usage_until > NOW() AND (paid_data_limit_bytes = 0 OR paid_bytes_remaining > 0)) OR free_bytes > 0) THEN 1 ELSE 0 END) AS active_customers,
+             SUM(CASE WHEN is_active = 1 AND usage_until > NOW() AND (paid_data_limit_bytes = 0 OR paid_bytes_remaining > 0) THEN 1 ELSE 0 END) AS paid_active,
+             SUM(CASE WHEN is_active = 1 AND (usage_until IS NULL OR usage_until <= NOW()) AND free_bytes > 0 THEN 1 ELSE 0 END) AS free_ad_active
+           FROM users WHERE role = 'customer'`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT COUNT(DISTINCT mac_hex) AS verified_devices FROM device_mac_accounts`,
+          []
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS tx_count,
+             COUNT(DISTINCT user_id) AS unique_payers,
+             COALESCE(SUM(amount), 0) AS settled_amount
+           FROM payments
+           WHERE LOWER(status) IN ('completed', 'paid', 'settled', 'success')
+             AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS tx_count,
+             COUNT(DISTINCT user_id) AS unique_payers,
+             COALESCE(SUM(amount), 0) AS settled_amount
+           FROM clickpesa_transactions
+           WHERE processed = 0
+             AND UPPER(status) IN ('SUCCESS', 'SETTLED', 'COMPLETED')
+             AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS redeemed_count,
+             COUNT(DISTINCT used_by) AS unique_redeemers,
+             COALESCE(SUM(price), 0) AS settled_amount
+           FROM vouchers
+           WHERE is_used = 1 AND used_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS campaign_count,
+             COALESCE(SUM(price_shilling), 0) AS ad_spend
+           FROM ads
+           WHERE deleted_at IS NULL AND approved = 1
+             AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS orders_count,
+             COUNT(DISTINCT user_id) AS unique_buyers,
+             COALESCE(SUM(total_amount), 0) AS gmv_amount,
+             COALESCE(SUM(bonus_mb_granted), 0) AS bonus_mb_granted
+           FROM soko_orders
+           WHERE status IN ('paid', 'fulfilled')
+             AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS total_views,
+             COUNT(DISTINCT av.user_id) AS unique_viewers,
+             SUM(CASE WHEN av.watched_duration >= GREATEST(1, COALESCE(a.duration, 15) * 0.8) THEN 1 ELSE 0 END) AS completed_views,
+             COUNT(DISTINCT CASE WHEN av.watched_duration >= GREATEST(1, COALESCE(a.duration, 15) * 0.8) THEN av.user_id END) AS unique_completers,
+             COALESCE(AVG(NULLIF(av.watched_duration, 0)), 0) AS avg_watch_seconds,
+             COALESCE(SUM(av.data_earned), 0) AS bytes_distributed
+           FROM ad_views av
+           JOIN ads a ON a.id = av.ad_id
+           WHERE av.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS cta_clicks,
+             COUNT(DISTINCT user_id) AS unique_clickers,
+             COALESCE(SUM(reward_bytes_granted), 0) AS cta_bytes_granted,
+             COALESCE(SUM(reward_minutes_granted), 0) AS cta_minutes_granted
+           FROM ad_cta_events
+           WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS total_sessions,
+             COUNT(DISTINCT mac_address) AS unique_radius_macs,
+             COALESCE(SUM(COALESCE(input_octets, 0) + COALESCE(output_octets, 0)), 0) AS total_octets
+           FROM radius_usage_sessions
+           WHERE last_accounting_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             COUNT(*) AS total_routers,
+             SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) AS online_routers,
+             COALESCE(SUM(active_users), 0) AS reported_active_users
+           FROM mikrotiks WHERE is_active = 1`,
+          []
+        ),
+        safeQuery(
+          `SELECT
+             a.id, a.title, a.cta_tier, a.cta_type,
+             COALESCE(NULLIF(a.video_url, ''), NULLIF(a.image_url, '')) AS media_src,
+             CASE WHEN NULLIF(a.video_url, '') IS NOT NULL THEN 'video' WHEN NULLIF(a.image_url, '') IS NOT NULL THEN 'image' ELSE 'text' END AS media_type,
+             COALESCE(u.company_name, u.name, 'HotBando') AS sponsor_name,
+             COALESCE(a.price_shilling, 0) AS ad_spend,
+             COALESCE(a.likes_count, 0) AS likes_count,
+             COALESCE(a.comments_count, 0) AS comments_count,
+             COALESCE(a.shares_count, 0) AS shares_count,
+             COALESCE(a.cta_clicks_count, 0) AS cta_clicks_count,
+             COUNT(av.id) AS period_views,
+             SUM(CASE WHEN av.watched_duration >= GREATEST(1, COALESCE(a.duration, 15) * 0.8) THEN 1 ELSE 0 END) AS completed_views,
+             ROUND(COALESCE(AVG(NULLIF(av.watched_duration, 0)), 0), 1) AS avg_watch_sec,
+             COALESCE(SUM(av.data_earned), 0) AS bytes_rewarded
+           FROM ads a
+           LEFT JOIN users u ON u.id = a.sponsor_id
+           LEFT JOIN ad_views av ON av.ad_id = a.id AND av.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+           WHERE a.deleted_at IS NULL
+           GROUP BY a.id
+           ORDER BY period_views DESC, a.likes_count DESC, a.cta_clicks_count DESC
+           LIMIT 25`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT
+             p.id, p.name, p.category, p.price, p.stock_qty, p.bonus_mb, p.bonus_minutes, p.is_active,
+             COALESCE(SUM(oi.quantity), 0) AS units_sold,
+             COALESCE(SUM(oi.subtotal), 0) AS gross_revenue
+           FROM soko_products p
+           LEFT JOIN soko_order_items oi ON oi.product_id = p.id
+           GROUP BY p.id
+           ORDER BY units_sold DESC, gross_revenue DESC
+           LIMIT 25`,
+          []
+        ),
+        safeQuery(
+          `SELECT
+             m.router_id, m.router_name, m.model, m.status, m.setup_status,
+             m.cpu_load, m.memory_usage, m.active_users, m.last_heartbeat_at,
+             COALESCE(m.location_name, l.name, 'Tanzania') AS location_name,
+             COUNT(DISTINCT rus.id) AS radius_sessions,
+             COALESCE(SUM(COALESCE(rus.input_octets, 0) + COALESCE(rus.output_octets, 0)), 0) AS radius_bytes
+           FROM mikrotiks m
+           LEFT JOIN locations l ON l.id = m.location_id
+           LEFT JOIN radius_usage_sessions rus
+             ON rus.nas_identity = m.router_id AND rus.last_accounting_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+           WHERE m.is_active = 1
+           GROUP BY m.id
+           ORDER BY radius_bytes DESC, m.active_users DESC
+           LIMIT 30`,
+          [days]
+        ),
+        safeQuery(
+          `SELECT DATE(created_at) AS day, COALESCE(SUM(amount), 0) AS total
+           FROM payments
+           WHERE LOWER(status) IN ('completed', 'paid', 'settled', 'success')
+             AND created_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+           GROUP BY DATE(created_at)`,
+          [seriesDays]
+        ),
+        safeQuery(
+          `SELECT DATE(created_at) AS day, COUNT(*) AS total
+           FROM users WHERE role = 'customer' AND created_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+           GROUP BY DATE(created_at)`,
+          [seriesDays]
+        ),
+        safeQuery(
+          `SELECT DATE(created_at) AS day, COUNT(*) AS total
+           FROM ad_views WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+           GROUP BY DATE(created_at)`,
+          [seriesDays]
+        ),
+        safeQuery(
+          `SELECT DATE(created_at) AS day, COUNT(*) AS total
+           FROM ad_cta_events WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+           GROUP BY DATE(created_at)`,
+          [seriesDays]
+        )
+      ]);
+
+      // Repeat buyer calculation across payments + vouchers + soko
+      const repeatRows = await safeQuery(
+        `SELECT COUNT(*) AS repeat_buyers, SUM(CASE WHEN tx_cnt >= 1 THEN 1 ELSE 0 END) AS all_buyers
+         FROM (
+           SELECT user_id, COUNT(*) AS tx_cnt FROM (
+             SELECT user_id FROM payments WHERE LOWER(status) IN ('completed', 'paid', 'settled', 'success') AND user_id IS NOT NULL
+             UNION ALL
+             SELECT used_by AS user_id FROM vouchers WHERE is_used = 1 AND used_by IS NOT NULL
+             UNION ALL
+             SELECT user_id FROM soko_orders WHERE status IN ('paid', 'fulfilled') AND user_id IS NOT NULL
+           ) t GROUP BY user_id
+         ) agg WHERE tx_cnt >= 2`,
+        []
+      );
+      const allBuyersRows = await safeQuery(
+        `SELECT COUNT(DISTINCT user_id) AS all_buyers FROM (
+           SELECT user_id FROM payments WHERE LOWER(status) IN ('completed', 'paid', 'settled', 'success') AND user_id IS NOT NULL
+           UNION ALL
+           SELECT used_by AS user_id FROM vouchers WHERE is_used = 1 AND used_by IS NOT NULL
+           UNION ALL
+           SELECT user_id FROM soko_orders WHERE status IN ('paid', 'fulfilled') AND user_id IS NOT NULL
+         ) buyers`,
+        []
+      );
+
+      const c = custRows[0] || {};
+      const pkg = pkgPayRows[0] || {};
+      const cp = clickpesaRows[0] || {};
+      const vch = voucherRows[0] || {};
+      const adr = adRevRows[0] || {};
+      const soko = sokoSummaryRows[0] || {};
+      const av = adWatchSummaryRows[0] || {};
+      const cta = ctaSummaryRows[0] || {};
+      const rad = radiusSummaryRows[0] || {};
+      const rtr = routerSummaryRows[0] || {};
+
+      const totalCustomers = Number(c.total_customers || 0);
+      const activeCustomers = Number(c.active_customers || 0);
+      const paidActive = Number(c.paid_active || 0);
+      const freeAdActive = Number(c.free_ad_active || 0);
+      const dormantCustomers = Math.max(0, totalCustomers - activeCustomers);
+      const verifiedDevices = Math.max(Number(deviceRows[0]?.verified_devices || 0), Number(rad.unique_radius_macs || 0));
+
+      const packagesSettled = Number(pkg.settled_amount || 0) + Number(cp.settled_amount || 0);
+      const packagesTxCount = Number(pkg.tx_count || 0) + Number(cp.tx_count || 0);
+      const vouchersSettled = Number(vch.settled_amount || 0);
+      const vouchersCount = Number(vch.redeemed_count || 0);
+      const adsSettled = Number(adr.ad_spend || 0);
+      const adsCount = Number(adr.campaign_count || 0);
+      const sokoSettled = Number(soko.gmv_amount || 0);
+      const sokoOrders = Number(soko.orders_count || 0);
+      const grandTotalRevenue = packagesSettled + vouchersSettled + adsSettled + sokoSettled;
+
+      const payingUsers = Number(allBuyersRows[0]?.all_buyers || 0);
+      const repeatBuyers = Number(repeatRows[0]?.repeat_buyers || 0);
+      const repeatRatePct = payingUsers > 0 ? Number(((repeatBuyers / payingUsers) * 100).toFixed(1)) : 0;
+      const paidConversionRatePct = totalCustomers > 0 ? Number(((payingUsers / totalCustomers) * 100).toFixed(1)) : 0;
+      const arpuTzs = activeCustomers > 0
+        ? Math.round(grandTotalRevenue / activeCustomers)
+        : (totalCustomers > 0 ? Math.round(grandTotalRevenue / totalCustomers) : 0);
+
+      const totalViews = Number(av.total_views || 0);
+      const completedViews = Number(av.completed_views || 0);
+      const uniqueViewers = Number(av.unique_viewers || 0);
+      const uniqueCompleters = Number(av.unique_completers || 0);
+      const ctaClicks = Number(cta.cta_clicks || 0);
+      const uniqueClickers = Number(cta.unique_clickers || 0);
+      const adCompletionRatePct = totalViews > 0 ? Number(((completedViews / totalViews) * 100).toFixed(1)) : 0;
+      const ctaConversionRatePct = totalViews > 0 ? Number(((ctaClicks / totalViews) * 100).toFixed(2)) : 0;
+      const dataDistributedGb = Number(((Number(av.bytes_distributed || 0) + Number(cta.cta_bytes_granted || 0)) / (1024 ** 3)).toFixed(2));
+      const radiusTrafficGb = Number((Number(rad.total_octets || 0) / (1024 ** 3)).toFixed(2));
+
+      const effectiveEcpm = totalViews > 0 ? Math.round((adsSettled / totalViews) * 1000) : 0;
+      const effectiveCpc = ctaClicks > 0 ? Math.round(adsSettled / ctaClicks) : 0;
+      const effectiveCpcv = completedViews > 0 ? Math.round(adsSettled / completedViews) : 0;
+
+      const rawFunnel = [
+        { stage: 'devices', label: 'Verified Physical Devices (MACs)', count: Math.max(verifiedDevices, totalCustomers) },
+        { stage: 'customers', label: 'Registered Customer Accounts', count: totalCustomers },
+        { stage: 'viewers', label: 'Unique Ad Viewers', count: uniqueViewers },
+        { stage: 'completers', label: 'Full-Watch Ad Completers', count: uniqueCompleters },
+        { stage: 'cta', label: 'CTA Offer Clickers', count: uniqueClickers },
+        { stage: 'payers', label: 'Paying Customers (Packages / Vouchers / Soko)', count: payingUsers },
+        { stage: 'repeat', label: 'Repeat Buyers (2+ Transactions)', count: repeatBuyers }
+      ];
+      const topFunnel = Math.max(1, rawFunnel[0].count || 1);
+      const funnel = rawFunnel.map((row, idx) => {
+        const prev = idx === 0 ? row.count : Math.max(1, rawFunnel[idx - 1].count);
+        const stepConvPct = idx === 0 ? 100 : (rawFunnel[idx - 1].count > 0 ? Number(((row.count / prev) * 100).toFixed(1)) : 0);
+        return {
+          ...row,
+          pctOfTop: Number(((row.count / topFunnel) * 100).toFixed(1)),
+          stepConvPct
+        };
+      });
+
+      const adMatrix = (adMatrixRows || []).map((row) => {
+        const views = Number(row.period_views || 0);
+        const done = Number(row.completed_views || 0);
+        const clicks = Number(row.cta_clicks_count || 0);
+        return {
+          id: row.id,
+          title: row.title,
+          sponsor_name: row.sponsor_name,
+          media_type: row.media_type,
+          cta_tier: row.cta_tier,
+          cta_type: row.cta_type || 'website',
+          views,
+          completed_views: done,
+          completion_pct: views > 0 ? Number(((done / views) * 100).toFixed(1)) : 0,
+          avg_watch_sec: Number(row.avg_watch_sec || 0),
+          likes: Number(row.likes_count || 0),
+          comments: Number(row.comments_count || 0),
+          shares: Number(row.shares_count || 0),
+          cta_clicks: clicks,
+          ctr_pct: views > 0 ? Number(((clicks / views) * 100).toFixed(2)) : 0,
+          mb_rewarded: Number((Number(row.bytes_rewarded || 0) / (1024 * 1024)).toFixed(1)),
+          ad_spend: Number(row.ad_spend || 0)
+        };
+      });
+
+      const sokoMatrix = (sokoMatrixRows || []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category || 'Gear',
+        price: Number(row.price || 0),
+        stock_qty: Number(row.stock_qty || 0),
+        units_sold: Number(row.units_sold || 0),
+        gross_revenue: Number(row.gross_revenue || 0),
+        bonus_mb: Number(row.bonus_mb || 0),
+        bonus_minutes: Number(row.bonus_minutes || 0),
+        is_active: Number(row.is_active || 0) === 1
+      }));
+
+      const routerProof = (routerProofRows || []).map((r) => ({
+        router_id: r.router_id,
+        router_name: r.router_name || r.router_id,
+        model: r.model || 'MikroTik',
+        location_name: r.location_name || 'Tanzania',
+        status: r.status || 'offline',
+        setup_status: r.setup_status || 'pending',
+        cpu_load: Number(r.cpu_load || 0),
+        memory_usage: Number(r.memory_usage || 0),
+        active_users: Number(r.active_users || 0),
+        radius_sessions: Number(r.radius_sessions || 0),
+        radius_gb: Number((Number(r.radius_bytes || 0) / (1024 ** 3)).toFixed(3)),
+        last_heartbeat_at: r.last_heartbeat_at || null
+      }));
+
+      const mapByDay = (rows) => {
+        const m = new Map();
+        (rows || []).forEach((r) => {
+          const k = r.day instanceof Date ? r.day.toISOString().slice(0, 10) : String(r.day || '').slice(0, 10);
+          if (k) m.set(k, Number(r.total || 0));
+        });
+        return m;
+      };
+      const payMap = mapByDay(dailyPayRows);
+      const usrMap = mapByDay(dailyUserRows);
+      const vwMap = mapByDay(dailyViewRows);
+      const ctaMap = mapByDay(dailyCtaRows);
+      const dailySeries = [];
+      for (let i = seriesDays - 1; i >= 0; i--) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() - i);
+        const key = dt.toISOString().slice(0, 10);
+        dailySeries.push({
+          day: key,
+          revenue: payMap.get(key) || 0,
+          new_users: usrMap.get(key) || 0,
+          ad_views: vwMap.get(key) || 0,
+          cta_clicks: ctaMap.get(key) || 0
+        });
+      }
+
+      return res.json({
+        success: true,
+        generatedAt: new Date().toISOString(),
+        periodDays: days,
+        overview: {
+          totalCustomers,
+          newCustomersPeriod: Number(c.new_customers_period || 0),
+          activeCustomers,
+          paidActive,
+          freeAdActive,
+          dormantCustomers,
+          verifiedDevices,
+          payingUsers,
+          repeatBuyers,
+          repeatRatePct,
+          paidConversionRatePct,
+          arpuTzs,
+          totalRouters: Number(rtr.total_routers || 0),
+          onlineRouters: Number(rtr.online_routers || 0),
+          reportedActiveUsers: Number(rtr.reported_active_users || 0),
+          totalRadiusSessions: Number(rad.total_sessions || 0),
+          radiusTrafficGb
+        },
+        revenueStreams: {
+          packages: { settled: packagesSettled, count: packagesTxCount },
+          vouchers: { settled: vouchersSettled, count: vouchersCount },
+          ads: { settled: adsSettled, count: adsCount },
+          soko: { settled: sokoSettled, orders: sokoOrders, bonus_mb_granted: Number(soko.bonus_mb_granted || 0) },
+          grandTotal: grandTotalRevenue
+        },
+        unitEconomics: {
+          totalViews,
+          completedViews,
+          uniqueViewers,
+          ctaClicks,
+          adCompletionRatePct,
+          ctaConversionRatePct,
+          avgWatchSeconds: Math.round(Number(av.avg_watch_seconds || 0)),
+          dataDistributedGb,
+          effectiveEcpm,
+          effectiveCpc,
+          effectiveCpcv
+        },
+        funnel,
+        adMatrix,
+        sokoMatrix,
+        routerProof,
+        dailySeries
+      });
+    } catch (error) {
+      console.error('Investor intelligence error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to mine platform intelligence report',
+        error: error.message
+      });
+    }
+  }
 }
 
 // ==================== EXPORT INSTANCE ====================

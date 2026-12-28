@@ -135,7 +135,13 @@ describe('Captive portal enforcement, zero free signup, and RouterOS RADIUS gati
             session
         }, res);
 
-        expect(res.body).toEqual({ success: true });
+        expect(res.body).toMatchObject({
+            success: true,
+            onWifi: true,
+            identityStatus: 'verified',
+            mac: 'AA:14:36:52:C5:94',
+            routerID: 'HB-RB2011'
+        });
         expect(addSpy).not.toHaveBeenCalled();
         const clearOtherSql = db.execute.mock.calls.find(([sql]) => /SET mac_address = NULL/i.test(sql));
         expect(clearOtherSql).toBeDefined();

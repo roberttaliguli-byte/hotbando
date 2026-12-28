@@ -31,7 +31,7 @@
         <p v-if="error" class="text-red-400 text-sm bg-red-500/10 p-3 rounded-lg">{{ error }}</p>
         <button type="submit" :disabled="loading" class="btn btn-primary w-full justify-center py-2.5">{{ loading ? t('Subiri...', 'Please wait...') : t('Ingia Sasa', 'Sign In') }}</button>
       </form>
-      <p class="text-center text-sm text-white/50 mt-4">{{ t('Huna akaunti?', 'No account yet?') }} <router-link to="/hotspot/signup" class="text-[#FF7A30] hover:underline">{{ t('Jisajili Hapa', 'Sign Up') }}</router-link></p>
+      <p class="text-center text-sm text-white/50 mt-4">{{ t('Huna akaunti?', 'No account yet?') }} <router-link :to="{ path: '/hotspot/signup', query: route.query }" class="text-[#FF7A30] hover:underline">{{ t('Jisajili Hapa', 'Sign Up') }}</router-link></p>
 
       <!-- Partnership Entry Point below main Sign In card -->
       <div class="mt-5 pt-4 border-t border-white/10 text-center space-y-2" data-testid="login-partnership-box">
@@ -109,9 +109,10 @@ async function handleLogin() {
   form.append('router_id', store.routerID || '')
   form.append('mac', store.mac || '')
   try {
-    await hotspotPost('/login', form, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+    const r = await hotspotPost('/login', form, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+    store.hydrateAuthResponse(r)
     await store.refreshUser()
-    router.replace('/hotspot/dashboard')
+    router.replace({ path: '/hotspot/dashboard', query: route.query })
   } catch (e) {
     error.value = e.response?.data?.error || 'Namba ya simu au neno la siri si sahihi.'
   } finally { loading.value = false }

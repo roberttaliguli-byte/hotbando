@@ -258,4 +258,25 @@ watch(route, () => {
 }
 .hb-notif-row.is-unread { background: var(--hb-brand-soft); }
 .hb-notif-row.is-hover { background: var(--hb-hover-wash); }
+
+@media print {
+  .hb-layout {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #111827 !important;
+  }
+  .hb-sidebar,
+  .hb-topbar {
+    display: none !important;
+  }
+  .hb-layout :deep(main),
+  .hb-layout :deep(.flex-1) {
+    height: auto !important;
+    overflow: visible !important;
+    margin-left: 0 !important;
+    padding: 0 !important;
+  }
+}
 </style>

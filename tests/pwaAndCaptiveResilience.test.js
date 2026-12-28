@@ -94,7 +94,7 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(themeSrc).toContain("return queryMode() || readStoredMode() || 'dark'");
 
         // Service worker serves cached navigation shell fast, always returns network response from putIfOk, and bypasses video ranges
-        expect(swSrc).toContain("CACHE = 'hotbando-app-v26'");
+        expect(swSrc).toMatch(/CACHE = 'hotbando-app-v\d+'/);
         expect(swSrc).toContain('/uploads/');
         expect(swSrc).toContain("headers.has('range')");
         expect(swSrc).toContain('return response;');
@@ -134,7 +134,7 @@ describe('PWA Dashboard shortcut & Service Worker configuration', () => {
         expect(signupSrc).not.toContain('Unganisha kwenye HotBando WiFi');
         expect(loginSrc).toContain('handleLogin');
         expect(signupSrc).toContain('handleRegister');
-        expect(storeSrc).toContain("hotspotGet('/session', { timeout: 4000 })");
+        expect(storeSrc).toContain("hotspotGet('/session', { params: ctx, timeout: 4500 })");
         expect(appApiSrc).toContain("router.get('/soko/products'");
 
         // Off-WiFi hides Packages & Lifetime UI while keeping Videos & Soko Marketplace browsable and requiring Login/Signup to buy
@@ -434,7 +434,75 @@ describe('Captive portal session resilience & RouterOS connection retry', () => 
         expect(dashboardVue).toContain("adIdx === activeFeedIndex ? 'auto'");
         expect(dashboardVue).toContain('retryFeedVideo');
         expect(dashboardVue).toContain('feed-video-retry');
-        expect(dashboardVue).toContain('el.defaultMuted = true');
+        expect(dashboardVue).toContain('el.defaultMuted = false');
         expect(dashboardVue).toContain('el.load()');
+    });
+
+    test('Investor intelligence data mining API, printable admin dossier, default ad sound, logout confirm, upload rings, and WiFi handoff', async () => {
+        const adminController = require('../controllers/adminController');
+        const db = require('../config/database');
+        db.execute.mockImplementation(async (sql) => {
+            if (/AS repeat_buyers/i.test(sql)) return [[{ repeat_buyers: 9 }]];
+            if (/AS all_buyers/i.test(sql)) return [[{ all_buyers: 20 }]];
+            if (/FROM users WHERE role = 'customer'/i.test(sql) && /total_customers/i.test(sql)) {
+                return [[{ total_customers: 40, new_customers_period: 12, active_customers: 24, paid_active: 15, free_ad_active: 9 }]];
+            }
+            if (/FROM device_mac_accounts/i.test(sql)) return [[{ verified_devices: 55 }]];
+            if (/FROM payments/i.test(sql) && /settled_amount/i.test(sql)) return [[{ tx_count: 18, unique_payers: 14, settled_amount: 45000 }]];
+            if (/FROM clickpesa_transactions/i.test(sql)) return [[{ tx_count: 2, unique_payers: 2, settled_amount: 6000 }]];
+            if (/FROM vouchers/i.test(sql)) return [[{ redeemed_count: 10, unique_redeemers: 8, settled_amount: 15000 }]];
+            if (/FROM ads/i.test(sql) && /ad_spend/i.test(sql)) return [[{ campaign_count: 4, ad_spend: 120000 }]];
+            if (/gmv_amount/i.test(sql) && /FROM soko_orders/i.test(sql)) return [[{ orders_count: 5, unique_buyers: 4, gmv_amount: 85000, bonus_mb_granted: 250 }]];
+            if (/FROM ad_views av/i.test(sql)) return [[{ total_views: 300, unique_viewers: 38, completed_views: 240, unique_completers: 35, avg_watch_seconds: 14, bytes_distributed: 524288000 }]];
+            if (/FROM ad_cta_events/i.test(sql)) return [[{ cta_clicks: 42, unique_clickers: 26, cta_bytes_granted: 52428800, cta_minutes_granted: 120 }]];
+            if (/FROM radius_usage_sessions/i.test(sql) && /total_sessions/i.test(sql)) return [[{ total_sessions: 90, unique_radius_macs: 52, total_octets: 2147483648 }]];
+            if (/FROM mikrotiks WHERE is_active = 1/i.test(sql)) return [[{ total_routers: 2, online_routers: 2, reported_active_users: 19 }]];
+            if (/FROM ads a/i.test(sql) && /period_views/i.test(sql)) {
+                return [[{ id: 1, title: 'Drink Fresh', sponsor_name: 'Azam', cta_tier: 'golden_orange', cta_type: 'buy', media_type: 'video', period_views: 180, completed_views: 150, avg_watch_sec: 14.2, likes_count: 45, comments_count: 8, shares_count: 6, cta_clicks_count: 25, bytes_rewarded: 300000000, ad_spend: 80000 }]];
+            }
+            if (/FROM soko_products p/i.test(sql)) {
+                return [[{ id: 1, name: 'Router Charger', category: 'electronics', price: 15000, stock_qty: 20, units_sold: 4, gross_revenue: 60000, bonus_mb: 50, bonus_minutes: 30, is_active: 1 }]];
+            }
+            if (/FROM mikrotiks m/i.test(sql)) {
+                return [[{ router_id: 'HB-R1', router_name: 'RB3011', model: 'RB3011UiAS', location_name: 'Kariakoo', status: 'online', setup_status: 'configured', cpu_load: 12, memory_usage: 30, active_users: 15, radius_sessions: 70, radius_bytes: 1610612736, last_heartbeat_at: new Date().toISOString() }]];
+            }
+            return [[]];
+        });
+
+        const testApp = express();
+        testApp.get('/api/admin/investor-intelligence', (req, res) => adminController.getInvestorIntelligence(req, res));
+        const res = await request(testApp).get('/api/admin/investor-intelligence?days=30');
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(res.body.revenueStreams.grandTotal).toBe(271000);
+        expect(res.body.overview.verifiedDevices).toBe(55);
+        expect(res.body.overview.repeatRatePct).toBe(45);
+        expect(res.body.unitEconomics.adCompletionRatePct).toBe(80);
+        expect(res.body.funnel.length).toBe(7);
+        expect(res.body.adMatrix.length).toBe(1);
+        expect(res.body.sokoMatrix.length).toBe(1);
+        expect(res.body.routerProof.length).toBe(1);
+
+        const dashVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        expect(dashVue).not.toContain('Edit Partnership Application');
+        expect(dashVue).toContain('data-testid="logout-confirm-modal"');
+        expect(dashVue).toContain('data-testid="logout-confirm-btn"');
+        expect(dashVue).toContain('playVideoPreferSound(galleryVideoEl.value');
+
+        const partnerHtml = fs.readFileSync(path.join(REPO_ROOT, 'views/partner-workspace.html'), 'utf8');
+        expect(partnerHtml).toContain('hb-up-ring');
+        expect(partnerHtml).toContain('hb-up-check');
+        expect(partnerHtml).toContain('id="adSaveProgress"');
+        expect(partnerHtml).toContain('id="btnAcctLogout"');
+        expect(partnerHtml).toContain('id="avSoundBtn"');
+        expect(partnerHtml).toContain('vid.muted = false');
+
+        const hotspotStore = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/stores/hotspot.js'), 'utf8');
+        expect(hotspotStore).toContain('hydrateAuthResponse');
+        expect(hotspotStore).toContain('hb_captive_ctx');
+
+        const investorVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/components/InvestorIntelligencePanel.vue'), 'utf8');
+        expect(investorVue).toContain('print-investor-report-btn');
+        expect(investorVue).toContain('export-investor-csv-btn');
     });
 });

@@ -387,6 +387,7 @@ router.post('/change-password', adminController.changePassword);
 
 // 📊 DASHBOARD & ANALYTICS API
 router.get('/dashboard-stats', adminController.dashboardStats);
+router.get('/investor-intelligence', adminController.getInvestorIntelligence);
 router.get('/analytics-data', adminController.getAnalyticsData);
 router.get('/reports-data', adminController.reportsData);
 
