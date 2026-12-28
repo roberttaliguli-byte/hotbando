@@ -324,7 +324,7 @@
                 loop
                 playsinline
                 webkit-playsinline
-                :preload="adIdx === activeFeedIndex ? 'auto' : (adIdx === activeFeedIndex + 1 ? 'metadata' : 'none')"
+                :preload="adIdx === activeFeedIndex ? 'auto' : (adIdx === activeFeedIndex + 1 ? 'auto' : 'none')"
                 @loadstart="onFeedVideoLoadStart(ad)"
                 @loadedmetadata="onFeedVideoMetadata(ad, $event)"
                 @loadeddata="onFeedVideoReady(ad)"
@@ -481,11 +481,11 @@
                         ? t('Inapokea zawadi...', 'Claiming reward...')
                         : feedClaimedIds[ad.id]
                           ? `${ad.cta_label || t('Tembelea Sasa', 'Visit Now')} · ✓`
-                          : `${ad.cta_label || t('Tembelea Sasa', 'Visit Now')} · +${ad.reward_mb} MB`
+                          : `${ad.cta_label || t('Tembelea Sasa', 'Visit Now')} · +${ad.cta_reward_mb || ad.reward_mb} MB`
                     }}
                   </span>
                   <span class="bg-black/25 px-2 py-0.5 rounded-full text-[10px] text-emerald-100">
-                    {{ feedClaimedIds[ad.id] ? t('Imepokelewa', 'Claimed') : `+${ad.reward_mb} MB` }}
+                    {{ feedClaimedIds[ad.id] ? t('Imepokelewa', 'Claimed') : `+${ad.cta_reward_mb || ad.reward_mb} MB` }}
                   </span>
                 </button>
 
@@ -1091,48 +1091,105 @@
       <!-- =================== BACKDROP =================== -->
       <div id="backdrop" class="sheet-backdrop" :class="{ open: anySheetOpen, 'comments-backdrop': activeSheet === 'comments' }" @click="closeAllSheets"></div>
 
-      <!-- =================== REAL DB COMMENTS SHEET (matched to next_highbrid/index.html) =================== -->
-      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[74%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
+      <!-- =================== REAL DB COMMENTS SHEET (exact UX match to next_highbrid/index.html) =================== -->
+      <div id="commentsSheet" class="sheet-panel glass-dark rounded-t-[32px] p-5 max-h-[70%] flex flex-col" :class="{ open: activeSheet === 'comments' }">
         <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3"></div>
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-extrabold">{{ t('Maoni', 'Comments') }} ({{ activeCommentAd?.comments_count ?? activeAdComments.length }}) — {{ activeCommentAd?.title }}</h3>
-          <button type="button" class="tap-scale w-8 h-8 rounded-full bg-white/10 text-white/80 hover:text-white text-sm font-bold flex items-center justify-center" @click="closeAllSheets">✕</button>
+          <h3 id="commentsTitle" class="text-sm font-extrabold">
+            {{ t('Maoni', 'Comments') }} ({{ formatShort(activeCommentAd?.comments_count ?? activeAdComments.length) }})
+          </h3>
+          <button type="button" class="tap-scale text-white/60 hover:text-white text-sm font-bold px-2" @click="closeAllSheets">✕</button>
         </div>
+
         <div ref="commentsListEl" class="flex-1 overflow-y-auto no-scrollbar space-y-3 mb-3 pr-1">
           <div v-if="commentsLoading" class="text-center py-6 text-xs text-white/60">{{ t('Inapakia maoni...', 'Loading comments...') }}</div>
-          <div v-else-if="!activeAdComments.length" class="text-center py-8 text-xs text-white/60">{{ t('Bado hakuna maoni. Kuwa wa kwanza kuchangia!', 'No comments yet. Be the first to comment!') }}</div>
-          <div v-for="c in activeAdComments" :key="c.id" class="flex gap-3 items-start bg-white/5 border border-white/10 rounded-2xl p-3">
-            <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
-              {{ String(c.author || 'MT').slice(0, 2).toUpperCase() }}
+          <div v-else-if="!groupedAdComments.length" class="text-center py-8 text-xs text-white/60">{{ t('Bado hakuna maoni. Kuwa wa kwanza kuchangia!', 'No comments yet. Be the first to comment!') }}</div>
+
+          <div v-for="c in groupedAdComments" :key="c.id" class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[10px] font-bold shrink-0 text-white">
+              {{ String(c.author || 'U').trim().charAt(0).toUpperCase() || 'U' }}
             </div>
             <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2">
-                <p class="text-xs font-bold text-orange-300 truncate">@{{ c.author }}</p>
-                <span class="text-[10px] text-white/45">{{ formatCommentTime(c.created_at) }}</span>
+              <p class="text-[11px] font-bold text-white/75 truncate">
+                @{{ c.author }}
+                <span class="font-normal text-[10px] text-white/40 ml-1.5">{{ formatCommentTime(c.created_at) }}</span>
+              </p>
+              <p class="text-xs text-white/95 leading-relaxed break-words mt-0.5">{{ c.text }}</p>
+              <div class="flex items-center gap-4 mt-1.5 text-[10px] text-white/50">
+                <button type="button" class="font-semibold hover:text-white" @click="openInlineReply(c)">{{ t('Jibu', 'Reply') }}</button>
+                <button
+                  v-if="c.replies.length"
+                  type="button"
+                  class="font-semibold text-orange-200/90"
+                  @click="toggleCommentReplies(c.id)"
+                >
+                  {{ isRepliesExpanded(c.id) ? t('Ficha', 'Hide') : t('Ona', 'View') }} {{ c.replies.length }} {{ c.replies.length === 1 ? t('jibu', 'reply') : t('majibu', 'replies') }}
+                </button>
               </div>
-              <p class="text-xs text-white/90 mt-1 break-words">{{ c.text }}</p>
-              <button
-                type="button"
-                class="mt-1.5 text-[10px] font-semibold text-white/55 hover:text-orange-300"
-                @click="replyToAdComment(c)"
-              >
-                {{ t('Jibu', 'Reply') }}
-              </button>
+
+              <!-- Inline Reply Input matching next_highbrid/index.html -->
+              <div v-if="replyingToCommentId === c.id" class="flex items-center gap-2 mt-2">
+                <input
+                  ref="replyInputEl"
+                  v-model="inlineReplyText"
+                  type="text"
+                  maxlength="240"
+                  :placeholder="t(`Mjibu @${c.author}...`, `Reply to @${c.author}...`)"
+                  class="flex-1 min-w-0 bg-white/[0.07] border border-white/10 rounded-full px-3 py-2 text-[11px] text-white placeholder-white/45 outline-none"
+                  @keyup.enter="submitInlineReply(c)"
+                />
+                <button
+                  type="button"
+                  :disabled="commentBusy"
+                  class="text-[11px] font-bold text-orange-300 px-1 disabled:opacity-50"
+                  @click="submitInlineReply(c)"
+                >
+                  {{ commentBusy ? '...' : t('Tuma', 'Send') }}
+                </button>
+              </div>
+
+              <!-- Expandable Replies Thread -->
+              <div v-if="c.replies.length && isRepliesExpanded(c.id)" class="mt-2 ml-1 pl-3 border-l border-white/10 space-y-2.5">
+                <div v-for="rep in c.replies" :key="rep.id" class="flex items-start gap-2.5 reply-comment">
+                  <div class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold shrink-0 text-white">
+                    {{ String(rep.author || 'U').trim().charAt(0).toUpperCase() || 'U' }}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-[11px] font-bold text-white/75 truncate">
+                      @{{ rep.author }}
+                      <span class="font-normal text-[10px] text-white/40 ml-1.5">{{ formatCommentTime(rep.created_at) }}</span>
+                    </p>
+                    <p class="text-xs text-white/95 leading-relaxed break-words mt-0.5">{{ rep.text }}</p>
+                    <div class="flex items-center gap-4 mt-1.5 text-[10px] text-white/50">
+                      <button type="button" class="font-semibold hover:text-white" @click="openInlineReply(c, rep.author)">{{ t('Jibu', 'Reply') }}</button>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    :aria-label="commentLikesMap[rep.id] ? 'Unlike comment' : 'Like comment'"
+                    class="tap-scale flex flex-col items-center gap-0.5 px-1 text-[10px]"
+                    :class="commentLikesMap[rep.id] ? 'text-[#FF6B73]' : 'text-white/45'"
+                    @click="toggleCommentLocalLike(rep)"
+                  >
+                    <i class="fa-heart text-[13px]" :class="commentLikesMap[rep.id] ? 'fa-solid' : 'fa-regular'"></i>
+                    <span>{{ commentLikesMap[rep.id] ? 1 : '' }}</span>
+                  </button>
+                </div>
+              </div>
             </div>
             <button
               type="button"
-              class="tap-scale flex flex-col items-center gap-0.5 text-white/60 pt-0.5 shrink-0"
+              :aria-label="commentLikesMap[c.id] ? 'Unlike comment' : 'Like comment'"
+              class="tap-scale flex flex-col items-center gap-0.5 px-1 text-[10px]"
+              :class="commentLikesMap[c.id] ? 'text-[#FF6B73]' : 'text-white/45'"
               @click="toggleCommentLocalLike(c)"
             >
-              <i class="fa-solid fa-heart text-xs transition" :class="commentLikesMap[c.id] ? 'text-[#FF5A36] scale-110' : 'text-white/50'"></i>
-              <span class="text-[10px] font-bold">{{ commentLikesMap[c.id] ? 1 : 0 }}</span>
+              <i class="fa-heart text-[13px]" :class="commentLikesMap[c.id] ? 'fa-solid' : 'fa-regular'"></i>
+              <span>{{ commentLikesMap[c.id] ? 1 : '' }}</span>
             </button>
           </div>
         </div>
-        <div v-if="replyTargetAuthor" class="flex items-center justify-between text-[11px] text-orange-200 bg-white/5 px-3 py-1.5 rounded-xl mb-2">
-          <span>{{ t('Unamjibu', 'Replying to') }} <b>@{{ replyTargetAuthor }}</b></span>
-          <button type="button" class="text-white/60 hover:text-white" @click="replyTargetAuthor = ''">{{ t('Futa', 'Clear') }}</button>
-        </div>
+
         <div v-if="!store.isLoggedIn" class="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#FF7A30]/12 border border-[#FF7A30]/30 px-3 py-2 text-[11px]">
           <span class="text-white/80">{{ t('Ingia au jisajili uweze kuandika maoni:', 'Sign in or register to comment:') }}</span>
           <div class="flex items-center gap-1.5 shrink-0">
@@ -1140,20 +1197,21 @@
             <router-link to="/hotspot/signup" class="px-2.5 py-1 rounded-lg bg-white/15 border border-white/20 text-white font-bold">{{ t('Jisajili', 'Sign Up') }}</router-link>
           </div>
         </div>
+
         <div class="flex items-center gap-2 pt-2 border-t border-white/10">
-          <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[11px] font-bold shrink-0 text-white">
-            {{ userInitials }}
+          <div class="w-8 h-8 rounded-full glass-orange flex items-center justify-center text-[10px] font-bold shrink-0 text-white">
+            {{ userInitials.charAt(0) }}
           </div>
           <input
             ref="commentInputEl"
             v-model="newCommentText"
             type="text"
-            :placeholder="t('Andika maoni yako...', 'Add a comment...')"
+            :placeholder="t('Andika maoni yako...', 'Add a vibe comment...')"
             class="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-3.5 py-2.5 text-xs text-white placeholder-white/50 outline-none"
             @keyup.enter="postAdComment"
           />
-          <button type="button" data-testid="comment-submit-btn" :disabled="commentBusy" class="tap-scale glass-orange px-4 py-2.5 rounded-full text-xs font-extrabold disabled:opacity-50" @click="postAdComment">
-            {{ commentBusy ? '...' : t('Tuma', 'Send') }}
+          <button type="button" data-testid="comment-submit-btn" :disabled="commentBusy" class="tap-scale glass-orange px-3.5 py-2.5 rounded-full text-xs font-extrabold disabled:opacity-50" @click="postAdComment">
+            {{ commentBusy ? '...' : t('Tuma', 'Post') }}
           </button>
         </div>
       </div>
@@ -1736,8 +1794,12 @@ const commentsLoading = ref(false)
 const commentBusy = ref(false)
 const newCommentText = ref('')
 const replyTargetAuthor = ref('')
+const replyingToCommentId = ref(null)
+const inlineReplyText = ref('')
+const expandedCommentReplies = ref({})
 const commentLikesMap = ref({})
 const commentInputEl = ref(null)
+const replyInputEl = ref(null)
 const commentsListEl = ref(null)
 const floatingHearts = ref([])
 const searchInputEl = ref(null)
@@ -1989,6 +2051,33 @@ const galleryMoreAds = computed(() => {
   return list.slice(0, 12)
 })
 
+const groupedAdComments = computed(() => {
+  const list = Array.isArray(activeAdComments.value) ? activeAdComments.value : []
+  if (!list.length) return []
+  const byAuthor = new Map()
+  const roots = []
+  const repliesPending = []
+  // Oldest first so parents register before child @mentions
+  const chrono = [...list].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
+  for (const item of chrono) {
+    const node = { ...item, replies: [] }
+    const m = String(item.text || '').match(/^@([^\s:]+)\s+(.+)$/)
+    const mentioned = m ? m[1].toLowerCase() : ''
+    if (mentioned && byAuthor.has(mentioned)) {
+      repliesPending.push({ parent: byAuthor.get(mentioned), reply: node })
+    } else {
+      roots.push(node)
+      const authorKey = String(item.author || '').trim().toLowerCase()
+      if (authorKey) byAuthor.set(authorKey, node)
+    }
+  }
+  for (const { parent, reply } of repliesPending) {
+    parent.replies.push(reply)
+  }
+  // Most recent root comments on top
+  return roots.reverse()
+})
+
 const galleryTargetSeconds = computed(() => {
   return Math.max(1, Math.ceil(Number(galleryRequiredSeconds.value || 15) * 0.8))
 })
@@ -2198,6 +2287,8 @@ function switchTab(tab) {
 function closeAllSheets() {
   activeSheet.value = ''
   replyTargetAuthor.value = ''
+  replyingToCommentId.value = null
+  inlineReplyText.value = ''
   if (galleryTimer) {
     clearInterval(galleryTimer)
     galleryTimer = null
@@ -2407,12 +2498,11 @@ async function loadSocialFeed({ silent = false } = {}) {
     const nextAds = Array.isArray(res?.recommendedAds)
       ? res.recommendedAds
       : (Array.isArray(res?.ads) ? res.ads : [])
-    if (nextAds.length || !feedAds.value.length) {
-      feedAds.value = nextAds
+    feedAds.value = nextAds
+    if (activeFeedIndex.value >= nextAds.length) {
+      activeFeedIndex.value = Math.max(0, nextAds.length - 1)
     }
-    if (nextAds.length) {
-      try { localStorage.setItem('hb_app_cache_feed', JSON.stringify(nextAds.slice(0, 60))) } catch (_) {}
-    }
+    try { localStorage.setItem('hb_app_cache_feed', JSON.stringify(nextAds.slice(0, 60))) } catch (_) {}
     lastFeedFetchAt = Date.now()
     recommendationWindow.value = adRewardsEnabled.value
       ? (res?.recommendationWindow || { capMB: 500, earnedMB: 0, remainingMB: 500, cooldownActive: false, cooldownSeconds: 0 })
@@ -2554,7 +2644,7 @@ function onFeedVideoCanPlay(ad, adIdx) {
 function onFeedVideoError(ad) {
   if (!ad?.id) return
   const tries = Number(feedVideoRetries.value[ad.id] || 0)
-  if (tries < 2 && ad.video_url) {
+  if (tries < 1 && ad.video_url) {
     feedVideoRetries.value = { ...feedVideoRetries.value, [ad.id]: tries + 1 }
     feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: true }
     setTimeout(() => {
@@ -2564,12 +2654,23 @@ function onFeedVideoError(ad) {
       if (filteredFeedAds.value[activeFeedIndex.value]?.id === ad.id && !feedUserPausedIds.value[ad.id]) {
         playVideoPreferSound(el, ad)
       }
-    }, 650 * (tries + 1))
+    }, 320)
     return
   }
   feedLoadingIds.value = { ...feedLoadingIds.value, [ad.id]: false }
   feedErrorIds.value = { ...feedErrorIds.value, [ad.id]: true }
   feedPausedIds.value = { ...feedPausedIds.value, [ad.id]: true }
+  // Fast prune if the underlying video was deleted on admin dashboard, so other videos load right away
+  void (async () => {
+    await loadSocialFeed({ silent: true })
+    if (!feedAds.value.some(item => String(item.id) === String(ad.id))) {
+      const nextErrs = { ...feedErrorIds.value }
+      delete nextErrs[ad.id]
+      feedErrorIds.value = nextErrs
+      await nextTick()
+      playActiveFeedVideo()
+    }
+  })()
 }
 
 function onFeedVideoPlay(ad) {
@@ -2905,15 +3006,65 @@ function formatCommentTime(iso) {
   return `Siku ${Math.floor(diffH / 24)}`
 }
 
-function replyToAdComment(c) {
-  if (!c?.author) return
-  replyTargetAuthor.value = c.author
-  if (!newCommentText.value.startsWith(`@${c.author}`)) {
-    newCommentText.value = `@${c.author} `
+function isRepliesExpanded(commentId) {
+  return !!expandedCommentReplies.value[commentId] || replyingToCommentId.value === commentId
+}
+
+function toggleCommentReplies(commentId) {
+  expandedCommentReplies.value = {
+    ...expandedCommentReplies.value,
+    [commentId]: !expandedCommentReplies.value[commentId]
   }
+}
+
+function openInlineReply(c, mentionOverride = '') {
+  if (!c?.id) return
+  replyingToCommentId.value = c.id
+  expandedCommentReplies.value = { ...expandedCommentReplies.value, [c.id]: true }
+  const handle = mentionOverride || c.author
+  inlineReplyText.value = ''
+  replyTargetAuthor.value = handle || ''
   void nextTick(() => {
-    try { commentInputEl.value?.focus() } catch {}
+    try {
+      const target = Array.isArray(replyInputEl.value) ? replyInputEl.value[0] : replyInputEl.value
+      target?.focus()
+    } catch {}
   })
+}
+
+async function submitInlineReply(parentComment) {
+  const txt = inlineReplyText.value.trim()
+  if (!txt || !activeCommentAd.value || commentBusy.value) return
+  const prefix = `@${replyTargetAuthor.value || parentComment.author} `
+  const payloadText = txt.startsWith('@') ? txt : `${prefix}${txt}`
+  commentBusy.value = true
+  try {
+    const res = store.onWifi
+      ? await hotspotPost(`/social-feed/${activeCommentAd.value.id}/comments`, { comment_text: payloadText })
+      : await apiPost(`/app/feed/${activeCommentAd.value.id}/comments`, { comment_text: payloadText })
+    if (res?.success && res.comment) {
+      activeAdComments.value = [res.comment, ...activeAdComments.value]
+      const nextCount = typeof res.commentsCount === 'number'
+        ? res.commentsCount
+        : Number(activeCommentAd.value.comments_count || 0) + 1
+      activeCommentAd.value.comments_count = nextCount
+      const targetInFeed = feedAds.value.find(item => item.id === activeCommentAd.value.id)
+      if (targetInFeed) targetInFeed.comments_count = nextCount
+      inlineReplyText.value = ''
+      replyingToCommentId.value = null
+      replyTargetAuthor.value = ''
+      expandedCommentReplies.value = { ...expandedCommentReplies.value, [parentComment.id]: true }
+      showToast(t('Jibu limetumwa!', 'Reply posted!'))
+    }
+  } catch (e) {
+    if (e.response?.status === 401) {
+      showToast(t('Ingia kwenye akaunti kwanza ujibu maoni.', 'Sign in first to post a reply.'))
+    } else {
+      showToast(t('Imeshindikana kutuma jibu.', 'Could not post reply.'))
+    }
+  } finally {
+    commentBusy.value = false
+  }
 }
 
 function toggleCommentLocalLike(c) {
@@ -2951,6 +3102,9 @@ async function toggleAdLike(ad, evt) {
 async function openAdComments(ad) {
   activeCommentAd.value = ad
   replyTargetAuthor.value = ''
+  replyingToCommentId.value = null
+  inlineReplyText.value = ''
+  expandedCommentReplies.value = {}
   activeAdComments.value = Array.isArray(ad?.recent_comments) ? ad.recent_comments : []
   activeSheet.value = 'comments'
   commentsLoading.value = !activeAdComments.value.length

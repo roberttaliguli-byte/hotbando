@@ -63,8 +63,19 @@
     <!-- ADS TAB -->
     <template v-if="activeTab === 'ads'">
       <div class="section-card">
-        <div class="section-header">
-          <h3 class="section-title"><i class="fas fa-ad" style="color: #FF7A30"></i> Video Advertisements</h3>
+        <div class="section-header flex flex-wrap items-center justify-between gap-2">
+          <h3 class="section-title"><i class="fas fa-ad" style="color: #FF7A30"></i> Video Advertisements ({{ visibleAds.length }})</h3>
+          <div class="flex items-center gap-2">
+            <button
+              v-if="removedAdsCount > 0"
+              type="button"
+              @click="showRemovedAds = !showRemovedAds"
+              class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition"
+              :class="showRemovedAds ? 'bg-red-500/15 border-red-400/40 text-red-300' : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'"
+            >
+              {{ showRemovedAds ? 'Hide removed' : `Show removed (${removedAdsCount})` }}
+            </button>
+          </div>
         </div>
         <div class="section-body">
           <div class="overflow-x-auto">
@@ -73,17 +84,17 @@
                 <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Title</th>
                   <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">Sponsor</th>
                   <th class="text-left py-3 px-4 text-xs font-medium" style="color: #6b7280">CTA Tier</th>
-                  <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Reward</th>
+                  <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Watch / Click MB</th>
                   <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Engagement</th>
                   <th class="text-center py-3 px-4 text-xs font-medium" style="color: #6b7280">Completion %</th>
                 <th class="text-center py-3 px-4 text-xs font-medium" style="color: #6b7280">Status</th>
                 <th class="text-right py-3 px-4 text-xs font-medium" style="color: #6b7280">Actions</th>
               </tr></thead>
               <tbody>
-                <tr v-for="ad in ads" :key="ad.id" style="border-bottom: 1px solid rgba(30,30,42,0.5)" class="hover:bg-white/[0.02]">
+                <tr v-for="ad in visibleAds" :key="ad.id" style="border-bottom: 1px solid rgba(30,30,42,0.5)" class="hover:bg-white/[0.02]">
                   <td class="py-3 px-4">
                     <div class="flex items-center gap-2">
-                      <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: rgba(59,130,246,0.1)">
+                      <div class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style="background: rgba(59,130,246,0.1)">
                         <i class="fas fa-play text-blue-400 text-xs"></i>
                       </div>
                       <div>
@@ -103,9 +114,9 @@
                     <span v-else class="text-[10px] text-gray-500">None</span>
                   </td>
                   <td class="py-3 px-4 text-right text-xs text-white">
-                    {{ fmtMB(ad.reward_bytes || ad.reward_mb) }}
-                    <span v-if="ad.cta_tier === 'golden_orange' && (ad.golden_reward_bytes || ad.golden_reward_minutes)" class="block text-[10px] text-orange-300">
-                      +{{ fmtMB(ad.golden_reward_bytes) }} / {{ ad.golden_reward_minutes || 0 }}m
+                    <span>Watch: {{ fmtMB(ad.reward_bytes || ad.reward_mb) }}</span>
+                    <span v-if="ad.cta_tier !== 'none'" class="block text-[10px]" :class="ad.cta_tier === 'golden_orange' ? 'text-orange-300' : 'text-emerald-300'">
+                      Click: +{{ fmtMB(ad.golden_reward_bytes || ad.reward_bytes) }}<template v-if="ad.golden_reward_minutes"> / {{ ad.golden_reward_minutes }}m</template>
                     </span>
                   </td>
                   <td class="py-3 px-4 text-right text-xs text-white">
@@ -131,10 +142,10 @@
                     <button @click="openAdView(ad)" class="p-1.5 rounded-lg transition-colors text-blue-400 hover:bg-blue-500/10" title="View and engagement"><i class="fas fa-eye text-xs"></i></button>
                     <button v-if="ad.ad_status !== 'removed' && !ad.is_active" @click="approveAd(ad)" class="p-1.5 rounded-lg transition-colors text-green-400 hover:bg-green-500/10" title="Activate"><i class="fas fa-check text-xs"></i></button>
                     <button v-if="ad.ad_status !== 'removed' && ad.is_active" @click="declineAd(ad)" class="p-1.5 rounded-lg transition-colors text-yellow-400 hover:bg-yellow-500/10" title="Pause"><i class="fas fa-pause text-xs"></i></button>
-                    <button v-if="ad.ad_status !== 'removed'" @click="openAdRemove(ad)" class="p-1.5 rounded-lg transition-colors text-red-400 hover:bg-red-500/10" title="Remove ad (reason required)"><i class="fas fa-trash text-xs"></i></button>
+                    <button v-if="ad.ad_status !== 'removed'" @click="openAdRemove(ad)" class="p-1.5 rounded-lg transition-colors text-red-400 hover:bg-red-500/10" title="Remove ad"><i class="fas fa-trash text-xs"></i></button>
                   </td>
                 </tr>
-                <tr v-if="!ads.length"><td colspan="8" class="text-center py-12" style="color: #6b7280"><p>No ads yet</p></td></tr>
+                <tr v-if="!visibleAds.length"><td colspan="8" class="text-center py-12" style="color: #6b7280"><p>No live ads yet</p></td></tr>
               </tbody>
             </table>
           </div>
@@ -394,83 +405,191 @@
 
     <!-- REMOVE AD MODAL -->
     <div v-if="removeAd" class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(4px)">
-      <div class="relative w-full max-w-md rounded-2xl p-6" style="background: #111118; border: 1px solid #1e1e2a">
+      <div class="relative w-full max-w-md rounded-2xl p-5" style="background: #111118; border: 1px solid #1e1e2a">
         <button @click="removeAd = null" class="absolute top-4 right-4" style="color: #6b7280"><i class="fas fa-times text-lg hover:text-white"></i></button>
-        <h3 class="text-lg font-bold text-white mb-2">Remove ad</h3>
-        <p class="text-sm mb-3" style="color: #9ca3af">"{{ removeAd.title }}" will stop showing to customers immediately and be deleted from the database after 24 hours.</p>
+        <h3 class="text-base font-bold text-white mb-1.5">Remove ad</h3>
+        <p class="text-xs mb-3" style="color: #9ca3af">"{{ removeAd.title }}" stops showing to customers immediately.</p>
+        <div class="flex flex-wrap gap-1.5 mb-2.5">
+          <button
+            v-for="preset in ['Demo video removed', 'Expired campaign', 'Duplicate upload', 'Replace with new edit']"
+            :key="preset"
+            type="button"
+            @click="removeReason = preset"
+            class="text-[11px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#FF7A30]/20 border border-white/10 text-gray-300"
+          >
+            {{ preset }}
+          </button>
+        </div>
         <label class="input-label">Reason (required)</label>
-        <textarea v-model="removeReason" class="form-input" rows="3" placeholder="e.g. Offensive content, misleading claims"></textarea>
-        <button @click="confirmRemoveAd()" class="btn w-full mt-4 bg-red-600 text-white" :disabled="removeReason.trim().length < 5 || removing"><i v-if="removing" class="fas fa-spinner fa-spin mr-1"></i> Remove ad</button>
+        <textarea v-model="removeReason" class="form-input text-xs" rows="2" placeholder="Tap a reason above or type custom reason..."></textarea>
+        <button @click="confirmRemoveAd()" class="btn w-full mt-3 bg-red-600 text-white" :disabled="removeReason.trim().length < 3 || removing">
+          <i v-if="removing" class="fas fa-spinner fa-spin mr-1"></i>
+          {{ removing ? 'Removing...' : 'Remove ad immediately' }}
+        </button>
       </div>
     </div>
 
-    <!-- CREATE AD MODAL -->
-    <div v-if="showCreateAd" class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(4px)">
-      <div class="relative w-full max-w-md rounded-2xl p-6" style="background: #111118; border: 1px solid #1e1e2a">
-        <button @click="showCreateAd = false" class="absolute top-4 right-4" style="color: #6b7280"><i class="fas fa-times text-lg hover:text-white"></i></button>
-        <h3 class="text-lg font-bold text-white mb-4">Create Ad</h3>
+    <!-- CREATE AD MODAL (Compact, Organized, Flexible Video Chunk Upload + Watch/Click MB Rewards) -->
+    <div v-if="showCreateAd" data-testid="admin-create-ad-modal" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" style="background: rgba(0,0,0,0.72); backdrop-filter: blur(4px)">
+      <div class="relative w-full max-w-xl rounded-2xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto" style="background: #111118; border: 1px solid #262636">
+        <button @click="closeCreateAdModal" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-400 hover:text-white"><i class="fas fa-times text-sm"></i></button>
+        <div class="mb-3 pr-8">
+          <h3 class="text-base font-bold text-white">Upload &amp; Publish Ad</h3>
+          <p class="text-[11px] text-gray-400">Supports any video length/format via fast chunked upload. Set watch &amp; button-click rewards clearly.</p>
+        </div>
+
         <div class="space-y-3">
-          <div><label class="input-label">Title *</label><input v-model="adForm.title" class="form-input" placeholder="Ad title"></div>
-          <div><label class="input-label">Description</label><textarea v-model="adForm.description" class="form-input" rows="2" placeholder="Ad description"></textarea></div>
-          <div><label class="input-label">Video, banner or poster *</label>
-            <input type="file" accept="video/mp4,video/webm,image/jpeg,image/png,image/webp" @change="onAdFile($event)" class="form-input text-xs">
-            <p v-if="adForm.file" class="text-xs mt-1" style="color: #6b7280">{{ adForm.file.name }} ({{ (adForm.file.size / 1048576).toFixed(1) }} MB)</p>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="input-label">Runs for *</label>
-              <select v-model="adForm.duration_option" class="form-input">
-                <option value="" disabled>Choose</option>
-                <option value="1d">1 day</option>
-                <option value="5d">5 days</option>
-                <option value="1w">1 week</option>
-                <option value="2w">2 weeks</option>
-                <option value="1m">1 month</option>
-              </select>
-            </div>
-            <div><label class="input-label">Shown for (sec, max 45) *</label><input v-model.number="adForm.duration_seconds" type="number" min="1" max="45" class="form-input" placeholder="30"></div>
-          </div>
-          <div><label class="input-label">Reward (MB)</label><input v-model.number="adForm.reward_mb" type="number" min="1" class="form-input" placeholder="15"></div>
-          <div class="p-3 rounded-xl bg-[#0a0a0f] border border-[#1e1e2a] space-y-2.5">
-            <p class="text-xs font-bold text-orange-300">Action Button Tier (Green vs Golden Orange)</p>
-            <div class="grid grid-cols-2 gap-2">
+          <!-- 1. Campaign Basics -->
+          <div class="p-3 rounded-xl bg-[#0a0a10] border border-[#1e1e2a] space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="sm:col-span-2">
+                <label class="input-label">Ad Title *</label>
+                <input v-model="adForm.title" class="form-input text-xs py-2" placeholder="Short, catchy headline">
+              </div>
               <div>
-                <label class="input-label">Button Color / Tier</label>
-                <select v-model="adForm.cta_tier" class="form-input text-xs">
-                  <option value="standard_green">Green (Phone/WhatsApp/Social/Web)</option>
-                  <option value="golden_orange">Orange Golden (Buy/Order/Apply/App)</option>
-                  <option value="none">No Action Button</option>
-                </select>
-              </div>
-              <div v-if="adForm.cta_tier !== 'none'">
-                <label class="input-label">Action Type</label>
-                <select v-model="adForm.cta_type" class="form-input text-xs">
-                  <template v-if="adForm.cta_tier === 'standard_green'">
-                    <option value="phone">Phone Call</option>
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="social">Social Media</option>
-                    <option value="website">External Website</option>
-                  </template>
-                  <template v-else>
-                    <option value="buy">Buy Product/Offer</option>
-                    <option value="order">Order Service</option>
-                    <option value="apply">Apply Now</option>
-                    <option value="install_app">Install App</option>
-                  </template>
+                <label class="input-label">Runs For</label>
+                <select v-model="adForm.duration_option" class="form-input text-xs py-2">
+                  <option value="1d">1 day</option>
+                  <option value="5d">5 days</option>
+                  <option value="1w">1 week</option>
+                  <option value="2w">2 weeks</option>
+                  <option value="1m">1 month</option>
                 </select>
               </div>
             </div>
-            <div v-if="adForm.cta_tier !== 'none'" class="grid grid-cols-2 gap-2">
-              <div><label class="input-label">Button Label</label><input v-model="adForm.cta_label" class="form-input text-xs" placeholder="e.g. Tembelea / Nunua"></div>
-              <div><label class="input-label">Target Phone / URL</label><input v-model="adForm.cta_target" class="form-input text-xs" placeholder="https:// or 07XXXXXXXX"></div>
-            </div>
-            <div v-if="adForm.cta_tier === 'golden_orange'" class="grid grid-cols-2 gap-2">
-              <div><label class="input-label">Golden MB</label><input v-model.number="adForm.golden_reward_mb" type="number" min="0" class="form-input text-xs" placeholder="50"></div>
-              <div><label class="input-label">Internet Time (mins)</label><input v-model.number="adForm.golden_reward_minutes" type="number" min="0" class="form-input text-xs" placeholder="30"></div>
+            <div>
+              <label class="input-label">Caption / Description</label>
+              <textarea v-model="adForm.description" class="form-input text-xs py-1.5" rows="2" placeholder="Short description customers see below the video"></textarea>
             </div>
           </div>
-          <p class="text-xs" style="color: #6b7280">The ad goes live immediately and is removed from customers when it expires.</p>
-          <p v-if="createError" class="text-xs text-red-400">{{ createError }}</p>
-          <button @click="createAd()" class="btn btn-primary w-full" :disabled="!adForm.title || !adForm.file || !adForm.duration_option || !adForm.duration_seconds || creating"><i v-if="creating" class="fas fa-spinner fa-spin mr-1"></i> Upload and publish</button>
+
+          <!-- 2. Flexible Video / Media Upload + Spinner Arch -->
+          <div class="p-3 rounded-xl bg-[#0a0a10] border border-[#1e1e2a] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="input-label m-0">Video or Image Media *</label>
+              <span class="text-[10px] text-gray-400">MP4, WebM, MOV, MKV, AVI, JPG, PNG · Auto-resumable</span>
+            </div>
+            <input type="file" accept="video/*,image/*,.mp4,.webm,.mov,.m4v,.mkv,.avi,.3gp" @change="onAdFile($event)" class="form-input text-xs py-1.5">
+            <div v-if="adForm.file || uploadProgress.show" class="flex items-center gap-3 p-2.5 rounded-xl bg-[#151520] border border-white/10">
+              <!-- Spinner Arch -> Green Check Ring -->
+              <div class="hb-admin-ring shrink-0" :class="{ spin: uploadProgress.show && !uploadProgress.done, done: uploadProgress.done }">
+                <svg viewBox="0 0 36 36" class="w-8 h-8">
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3" />
+                  <circle
+                    cx="18" cy="18" r="14" fill="none"
+                    :stroke="uploadProgress.done ? '#22c55e' : '#FF7A30'"
+                    stroke-width="3" stroke-linecap="round"
+                    stroke-dasharray="88"
+                    :stroke-dashoffset="Math.max(0, 88 - Math.max(14, (88 * uploadProgress.pct) / 100))"
+                  />
+                  <path
+                    v-if="uploadProgress.done"
+                    d="M11.5 18.5l4.2 4.2 8.8-9.2"
+                    fill="none" stroke="#22c55e" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold text-white truncate">{{ adForm.file?.name || 'Media selected' }}</span>
+                  <span class="font-mono font-bold shrink-0" :class="uploadProgress.done ? 'text-emerald-400' : 'text-orange-300'">
+                    {{ uploadProgress.done ? '✓' : (uploadProgress.show ? `${uploadProgress.pct}%` : `${((adForm.file?.size || 0) / 1048576).toFixed(1)} MB`) }}
+                  </span>
+                </div>
+                <p class="text-[10.5px] text-gray-400 mt-0.5 truncate">
+                  {{ uploadProgress.label || (adForm.file ? `${((adForm.file.size) / 1048576).toFixed(2)} MB · Ready to upload` : '') }}
+                </p>
+                <div v-if="uploadProgress.show" class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden mt-1.5">
+                  <div
+                    class="h-full transition-all duration-150"
+                    :class="uploadProgress.done ? 'bg-emerald-500' : 'bg-[#FF7A30]'"
+                    :style="{ width: uploadProgress.pct + '%' }"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Watch Video & Click Button MB Rewards (Noticeable & Structured) -->
+          <div class="p-3 rounded-xl bg-[#0a0a10] border border-[#FF7A30]/30 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-bold text-[#FF7A30] flex items-center gap-1.5">
+                <i class="fas fa-gift"></i> Customer MB &amp; Action Rewards
+              </p>
+              <span class="text-[10px] text-gray-400">Watch MB + Click Button MB</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="input-label text-emerald-300">Watch Video Reward (MB) *</label>
+                <input v-model.number="adForm.reward_mb" data-testid="ad-watch-reward-mb" type="number" min="0" class="form-input text-xs py-1.5" placeholder="15">
+              </div>
+              <div>
+                <label class="input-label">Watch Duration (sec)</label>
+                <input v-model.number="adForm.duration_seconds" type="number" min="1" max="600" class="form-input text-xs py-1.5" placeholder="30">
+              </div>
+              <div class="col-span-2 sm:col-span-1">
+                <label class="input-label">Action Button Tier</label>
+                <select v-model="adForm.cta_tier" class="form-input text-xs py-1.5">
+                  <option value="standard_green">Green Button (Visit/Call)</option>
+                  <option value="golden_orange">Orange Golden (Buy/Order)</option>
+                  <option value="none">Watch Only (No Button)</option>
+                </select>
+              </div>
+            </div>
+
+            <template v-if="adForm.cta_tier !== 'none'">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-white/5">
+                <div>
+                  <label class="input-label">Action Type</label>
+                  <select v-model="adForm.cta_type" class="form-input text-xs py-1.5">
+                    <template v-if="adForm.cta_tier === 'standard_green'">
+                      <option value="phone">Phone Call</option>
+                      <option value="whatsapp">WhatsApp</option>
+                      <option value="social">Social Media</option>
+                      <option value="website">External Website</option>
+                    </template>
+                    <template v-else>
+                      <option value="buy">Buy Product/Offer</option>
+                      <option value="order">Order Service</option>
+                      <option value="apply">Apply Now</option>
+                      <option value="install_app">Install App</option>
+                    </template>
+                  </select>
+                </div>
+                <div>
+                  <label class="input-label">Button Label</label>
+                  <input v-model="adForm.cta_label" class="form-input text-xs py-1.5" placeholder="e.g. Tembelea / Nunua">
+                </div>
+                <div>
+                  <label class="input-label">Target Phone / URL</label>
+                  <input v-model="adForm.cta_target" class="form-input text-xs py-1.5" placeholder="https:// or 07XXXXXXXX">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="input-label text-orange-300">Click Button Reward (MB) *</label>
+                  <input v-model.number="adForm.cta_reward_mb" data-testid="ad-click-reward-mb" type="number" min="0" class="form-input text-xs py-1.5" :placeholder="adForm.cta_tier === 'golden_orange' ? '50' : '20'">
+                </div>
+                <div>
+                  <label class="input-label">Click Bonus Time (mins)</label>
+                  <input v-model.number="adForm.golden_reward_minutes" type="number" min="0" class="form-input text-xs py-1.5" :placeholder="adForm.cta_tier === 'golden_orange' ? '30' : '0'">
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <p v-if="createError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">{{ createError }}</p>
+
+          <button
+            @click="createAd()"
+            class="btn btn-primary w-full py-2.5 text-sm font-bold flex items-center justify-center gap-2"
+            :disabled="!adForm.title || !adForm.file || creating"
+          >
+            <i v-if="creating" class="fas fa-circle-notch fa-spin"></i>
+            <span>{{ creating ? (uploadProgress.label || 'Uploading & publishing...') : 'Upload and Publish Ad' }}</span>
+          </button>
         </div>
       </div>
     </div>
@@ -568,10 +687,16 @@ let adsChart = null
 let sokoChart = null
 
 const emptyAdForm = () => ({
-  title: '', description: '', file: null, duration_option: '', duration_seconds: 30, reward_mb: 15,
-  cta_tier: 'standard_green', cta_type: 'website', cta_label: '', cta_target: '', golden_reward_mb: 50, golden_reward_minutes: 30
+  title: '', description: '', file: null, duration_option: '1m', duration_seconds: 30, reward_mb: 15,
+  cta_tier: 'standard_green', cta_type: 'website', cta_label: '', cta_target: '', cta_reward_mb: 25, golden_reward_mb: 50, golden_reward_minutes: 0
 })
 const adForm = ref(emptyAdForm())
+const showRemovedAds = ref(false)
+const visibleAds = computed(() => showRemovedAds.value ? ads.value : ads.value.filter(a => a.ad_status !== 'removed'))
+const removedAdsCount = computed(() => ads.value.filter(a => a.ad_status === 'removed').length)
+const uploadProgress = ref({ show: false, pct: 0, done: false, label: '' })
+let adminUploadToken = 0
+const adminPreupload = ref({ token: 0, mediaUrl: '', duration: 30, done: false, promise: null })
 const emptySokoForm = () => ({ name: '', category: 'Gear', price: 0, stock_qty: 10, bonus_mb: 100, bonus_minutes: 60, badge_label: '', description: '' })
 const sokoForm = ref(emptySokoForm())
 const viewAd = ref(null)
@@ -718,44 +843,257 @@ function openAdRemove(ad) { removeAd.value = ad; removeReason.value = '' }
 async function confirmRemoveAd() {
   if (!removeAd.value) return
   removing.value = true
+  const targetId = removeAd.value.id
   try {
-    await api.delete(`/admin/business/ads/${removeAd.value.id}`, { data: { reason: removeReason.value.trim() } })
-    showToast('Ad removed from customers')
+    await api.delete(`/admin/business/ads/${targetId}`, { data: { reason: removeReason.value.trim() }, timeout: 30000 })
+    ads.value = ads.value.map(a => a.id === targetId ? { ...a, ad_status: 'removed', is_active: 0 } : a)
+    showToast('Ad removed immediately from customers')
     removeAd.value = null
-    loadAll()
+    void loadAll()
   } catch (e) {
     showToast('Failed: ' + (e.response?.data?.message || e.message), 'error')
   }
   removing.value = false
 }
 
+function closeCreateAdModal() {
+  adminUploadToken += 1
+  adminPreupload.value = { token: 0, mediaUrl: '', duration: 30, done: false, promise: null }
+  uploadProgress.value = { show: false, pct: 0, done: false, label: '' }
+  showCreateAd.value = false
+}
+
+function fingerprintFile(file, chunkBytes) {
+  const raw = `${file.name || 'media'}|${file.size}|${file.lastModified || 0}|${chunkBytes}`
+  let h = 2166136261
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return `adm_${file.size.toString(36)}_${(h >>> 0).toString(36)}`
+}
+
+async function uploadAdminMediaChunked(file, token, onPct) {
+  const CHUNK_BYTES = 192 * 1024
+  const conn = typeof navigator !== 'undefined' ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null
+  const slowNet = Boolean(conn && (conn.saveData || /2g/i.test(String(conn.effectiveType || ''))))
+  const CONCURRENCY = slowNet ? 1 : 2
+  const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_BYTES))
+  const uploadId = fingerprintFile(file, CHUNK_BYTES)
+  const loadedPerChunk = new Array(totalChunks).fill(0)
+
+  let alreadyUploaded = new Set()
+  try {
+    const st = await api.get(`/admin/business/uploads/status?uploadId=${encodeURIComponent(uploadId)}`, { timeout: 30000 })
+    if (Array.isArray(st.data?.uploaded)) {
+      alreadyUploaded = new Set(st.data.uploaded.filter(i => Number.isInteger(i) && i >= 0 && i < totalChunks))
+      for (const i of alreadyUploaded) {
+        const start = i * CHUNK_BYTES
+        loadedPerChunk[i] = Math.min(file.size, start + CHUNK_BYTES) - start
+      }
+    }
+  } catch {}
+
+  const report = () => {
+    const sent = loadedPerChunk.reduce((a, b) => a + b, 0)
+    const pct = Math.min(99, Math.round((sent / Math.max(1, file.size)) * 100))
+    if (onPct) onPct(pct, sent)
+  }
+  report()
+
+  const pending = []
+  for (let i = 0; i < totalChunks; i++) {
+    if (!alreadyUploaded.has(i)) pending.push(i)
+  }
+
+  let cursor = 0
+  const sendChunk = async (idx) => {
+    if (token !== adminUploadToken) throw new Error('Upload cancelled')
+    const start = idx * CHUNK_BYTES
+    const end = Math.min(file.size, start + CHUNK_BYTES)
+    const slice = file.slice(start, end)
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (token !== adminUploadToken) throw new Error('Upload cancelled')
+      try {
+        const fd = new FormData()
+        fd.append('uploadId', uploadId)
+        fd.append('index', String(idx))
+        fd.append('chunk', slice, 'chunk.bin')
+        await api.post('/admin/business/uploads/chunk', fd, {
+          timeout: 60000,
+          onUploadProgress: (ev) => {
+            if (ev.total) {
+              const frac = Math.min(0.85, ev.loaded / ev.total)
+              loadedPerChunk[idx] = Math.round((end - start) * frac)
+              report()
+            }
+          }
+        })
+        loadedPerChunk[idx] = end - start
+        report()
+        return
+      } catch (err) {
+        loadedPerChunk[idx] = 0
+        report()
+        if (attempt === 4) throw err
+        await new Promise(r => setTimeout(r, Math.min(4000, 650 * (attempt + 1))))
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
+      while (cursor < pending.length) {
+        const nextIdx = pending[cursor++]
+        await sendChunk(nextIdx)
+      }
+    })
+  )
+
+  if (token !== adminUploadToken) throw new Error('Upload cancelled')
+  const doneRes = await api.post('/admin/business/uploads/complete', {
+    uploadId,
+    totalChunks,
+    filename: file.name || 'video.mp4',
+    mime: file.type || ''
+  }, { timeout: 60000 })
+  return doneRes.data
+}
+
 function onAdFile(event) {
-  adForm.value.file = event.target.files?.[0] || null
+  const file = event.target.files?.[0] || null
+  adForm.value.file = file
+  createError.value = ''
+  if (!file) {
+    uploadProgress.value = { show: false, pct: 0, done: false, label: '' }
+    return
+  }
+
+  // Probe local video metadata to suggest exact duration flexibly
+  if (file.type?.startsWith('video/') && typeof URL !== 'undefined') {
+    try {
+      const objUrl = URL.createObjectURL(file)
+      const vid = document.createElement('video')
+      vid.preload = 'metadata'
+      vid.onloadedmetadata = () => {
+        const d = Math.round(Number(vid.duration || 0))
+        if (Number.isFinite(d) && d > 0) {
+          adForm.value.duration_seconds = Math.min(600, Math.max(1, d))
+        }
+        URL.revokeObjectURL(objUrl)
+      }
+      vid.onerror = () => URL.revokeObjectURL(objUrl)
+      vid.src = objUrl
+    } catch {}
+  }
+
+  if (file.size <= 384 * 1024) {
+    adminPreupload.value = { token: 0, mediaUrl: '', duration: adForm.value.duration_seconds || 30, done: false, promise: null }
+    uploadProgress.value = { show: true, pct: 100, done: true, label: 'Media ready · Instant upload' }
+    return
+  }
+
+  const token = ++adminUploadToken
+  const totalMb = (file.size / 1048576).toFixed(1)
+  uploadProgress.value = { show: true, pct: 2, done: false, label: `Uploading 0% (0.0 / ${totalMb} MB)...` }
+  const preState = { token, mediaUrl: '', duration: 30, done: false, promise: null }
+  preState.promise = uploadAdminMediaChunked(file, token, (pct, sent) => {
+    if (token !== adminUploadToken) return
+    uploadProgress.value = {
+      show: true,
+      pct,
+      done: false,
+      label: `Uploading ${pct}% (${(sent / 1048576).toFixed(1)} / ${totalMb} MB)...`
+    }
+  }).then((res) => {
+    if (token !== adminUploadToken) return null
+    preState.mediaUrl = res?.mediaUrl || ''
+    preState.duration = Number(res?.duration || adForm.value.duration_seconds || 30)
+    preState.done = !!preState.mediaUrl
+    uploadProgress.value = { show: true, pct: 100, done: true, label: 'Uploaded · Ready to publish!' }
+    return preState
+  }).catch(() => {
+    if (token !== adminUploadToken) return null
+    uploadProgress.value = { show: false, pct: 0, done: false, label: 'Paused — click Publish to finish upload' }
+    return null
+  })
+  adminPreupload.value = preState
 }
 
 async function createAd() {
   creating.value = true
   createError.value = ''
   try {
+    const file = adForm.value.file
+    let uploadedMediaUrl = ''
+
+    if (file && file.size > 384 * 1024) {
+      if (adminPreupload.value.promise) {
+        uploadProgress.value = {
+          show: true,
+          pct: adminPreupload.value.done ? 100 : uploadProgress.value.pct,
+          done: adminPreupload.value.done,
+          label: adminPreupload.value.done ? 'Media ready · Saving ad...' : uploadProgress.value.label
+        }
+        await adminPreupload.value.promise
+      }
+      if (adminPreupload.value.done && adminPreupload.value.mediaUrl) {
+        uploadedMediaUrl = adminPreupload.value.mediaUrl
+      } else {
+        const token = ++adminUploadToken
+        const totalMb = (file.size / 1048576).toFixed(1)
+        const res = await uploadAdminMediaChunked(file, token, (pct, sent) => {
+          uploadProgress.value = {
+            show: true,
+            pct,
+            done: false,
+            label: `Uploading ${pct}% (${(sent / 1048576).toFixed(1)} / ${totalMb} MB)...`
+          }
+        })
+        uploadedMediaUrl = res?.mediaUrl || ''
+      }
+    }
+
+    uploadProgress.value = { show: true, pct: 95, done: false, label: 'Publishing ad campaign...' }
+
     const body = new FormData()
     body.append('title', adForm.value.title)
     body.append('description', adForm.value.description || '')
-    body.append('duration_option', adForm.value.duration_option)
-    body.append('duration_seconds', String(adForm.value.duration_seconds))
-    body.append('reward_mb', String(adForm.value.reward_mb || 15))
+    body.append('duration_option', adForm.value.duration_option || '1m')
+    body.append('duration_seconds', String(adForm.value.duration_seconds || 30))
+    body.append('reward_mb', String(adForm.value.reward_mb ?? 15))
     body.append('cta_tier', adForm.value.cta_tier || 'standard_green')
     body.append('cta_type', adForm.value.cta_type || 'website')
     body.append('cta_label', adForm.value.cta_label || '')
     body.append('cta_target', adForm.value.cta_target || '')
-    body.append('golden_reward_mb', String(adForm.value.golden_reward_mb || 0))
+    const btnMb = Number(adForm.value.cta_reward_mb ?? adForm.value.golden_reward_mb ?? 0)
+    body.append('cta_reward_mb', String(btnMb))
+    body.append('golden_reward_mb', String(btnMb))
     body.append('golden_reward_minutes', String(adForm.value.golden_reward_minutes || 0))
-    body.append('media', adForm.value.file)
-    await api.post('/admin/business/ads', body, { headers: { 'Content-Type': 'multipart/form-data' } })
+    if (uploadedMediaUrl) {
+      body.append('uploadedMediaUrl', uploadedMediaUrl)
+    } else if (file) {
+      body.append('media', file)
+    }
+
+    await api.post('/admin/business/ads', body, {
+      timeout: 300000,
+      onUploadProgress: (ev) => {
+        if (!uploadedMediaUrl && ev.total) {
+          const p = Math.min(95, Math.round((ev.loaded / ev.total) * 100))
+          uploadProgress.value = { show: true, pct: p, done: false, label: `Uploading ad ${p}%...` }
+        }
+      }
+    })
+
+    uploadProgress.value = { show: true, pct: 100, done: true, label: 'Ad uploaded & published!' }
+    await new Promise(r => setTimeout(r, 600))
     showToast('Ad uploaded and published')
-    showCreateAd.value = false
+    closeCreateAdModal()
     adForm.value = emptyAdForm()
     loadAll()
   } catch (e) {
+    uploadProgress.value = { ...uploadProgress.value, done: false }
     createError.value = e.response?.data?.message || e.message
     showToast('Failed: ' + createError.value, 'error')
   }
@@ -828,3 +1166,19 @@ async function lifecycle(c, action) {
 
 onMounted(loadAll)
 </script>
+
+<style scoped>
+.hb-admin-ring svg {
+  transform: rotate(-90deg);
+}
+.hb-admin-ring.spin svg {
+  animation: hbAdminSpin 1s linear infinite;
+}
+.hb-admin-ring.done svg {
+  animation: none;
+  transform: rotate(0deg);
+}
+@keyframes hbAdminSpin {
+  to { transform: rotate(270deg); }
+}
+</style>

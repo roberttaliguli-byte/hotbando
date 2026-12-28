@@ -2,11 +2,13 @@
 const express = require('express');
 const router = express.Router();
 const fs = require('fs');
+const path = require('path');
 const { adminAuth } = require('../middleware/authMiddleware');
 const db = require('../config/database');
-const { DURATION_OPTIONS, MAX_AD_SECONDS, UPLOAD_ROOT, normalizeAdCta } = require('../utils/adPolicy');
-const { adUpload, ALLOWED_AD_MEDIA, MAX_IMAGE_BYTES } = require('../utils/adUpload');
+const { DURATION_OPTIONS, MAX_AD_SECONDS, UPLOAD_ROOT, normalizeAdCta, removeAdMedia } = require('../utils/adPolicy');
+const { adUpload, chunkUpload, ALLOWED_AD_MEDIA, ALLOWED_AD_EXTS, MAX_IMAGE_BYTES, classifyAdMedia } = require('../utils/adUpload');
 const { getMp4DurationSeconds } = require('../utils/mediaDuration');
+const partnerWorkspaceController = require('../controllers/partnerWorkspaceController');
 
 router.use(adminAuth);
 
@@ -463,53 +465,89 @@ router.post('/campaigns/:id/lifecycle', async (req, res) => {
   }
 });
 
-// POST /ads — Create an ad (admin). Ads created here are approved and active
-// immediately because an admin is the approver.
-router.post('/ads', adUpload.single('media'), async (req, res) => {
+// Resumable chunked media uploads for Admin ads (avoids mobile/proxy single-request timeouts)
+router.get('/uploads/status', partnerWorkspaceController.getChunkUploadStatus);
+router.post('/uploads/chunk', chunkUpload.single('chunk'), partnerWorkspaceController.uploadMediaChunk);
+router.post('/uploads/complete', partnerWorkspaceController.completeMediaUpload);
+
+// POST /ads — Create an ad (admin). Supports chunked pre-upload (uploadedMediaUrl)
+// or direct multipart media upload, flexible video durations/formats, and separate
+// watch-video MB + CTA button-click MB/minutes rewards.
+router.post('/ads', (req, res, next) => {
+  adUpload.single('media')(req, res, (err) => {
+    if (err) {
+      return res.status(err.statusCode || 400).json({ success: false, message: err.message || 'Invalid ad media upload' });
+    }
+    next();
+  });
+}, async (req, res) => {
   const file = req.file;
   const discardUpload = () => { if (file) fs.unlink(file.path, () => {}); };
   try {
     const {
       title, description, duration_option, duration, duration_seconds,
-      reward_mb, reward_bytes: rewardBytesInput, sponsor_id, category_id, is_active
+      reward_mb, reward_bytes: rewardBytesInput, sponsor_id, category_id, is_active,
+      uploadedMediaUrl
     } = req.body;
 
-    if (!title) { discardUpload(); return res.status(400).json({ success: false, message: 'Title is required' }); }
-    if (!file) {
-      return res.status(400).json({ success: false, message: 'Upload a video (MP4/WebM), banner or poster (JPG/PNG/WebP)' });
-    }
-    const mediaType = ALLOWED_AD_MEDIA[file.mimetype];
-    if (mediaType === 'image' && file.size > MAX_IMAGE_BYTES) {
+    if (!String(title || '').trim()) {
       discardUpload();
-      return res.status(400).json({ success: false, message: 'Image is too large. Maximum is 10MB' });
+      return res.status(400).json({ success: false, message: 'Title is required' });
     }
 
-    const policy = DURATION_OPTIONS[duration_option];
-    if (!policy) {
-      discardUpload();
-      return res.status(400).json({ success: false, message: 'Choose how long the ad runs: 1d, 5d, 1w, 2w or 1m' });
+    const cleanPreUrl = typeof uploadedMediaUrl === 'string' ? uploadedMediaUrl.trim() : '';
+    const hasPreUploaded = cleanPreUrl.startsWith('/uploads/ads/');
+
+    if (!file && !hasPreUploaded) {
+      return res.status(400).json({ success: false, message: 'Upload a video or image for this ad' });
     }
 
-    const parsedDuration = parseInt(duration ?? duration_seconds, 10);
-    if (!Number.isFinite(parsedDuration) || parsedDuration <= 0) {
-      discardUpload();
-      return res.status(400).json({ success: false, message: `Set how long the ad is shown (1 to ${MAX_AD_SECONDS} seconds)` });
-    }
-    if (parsedDuration > MAX_AD_SECONDS) {
-      discardUpload();
-      return res.status(400).json({ success: false, message: `Ads can be at most ${MAX_AD_SECONDS} seconds long` });
+    let videoUrl = '';
+    let imageUrl = '';
+    let detectedDuration = null;
+
+    if (file) {
+      const mediaType = classifyAdMedia(file);
+      if (!mediaType) {
+        discardUpload();
+        return res.status(400).json({ success: false, message: 'Unsupported media format. Upload a video or image.' });
+      }
+      if (mediaType === 'image' && file.size > MAX_IMAGE_BYTES) {
+        discardUpload();
+        return res.status(400).json({ success: false, message: 'Image is too large. Maximum is 20MB' });
+      }
+      const url = `/uploads/ads/${file.filename}`;
+      videoUrl = mediaType === 'video' ? url : '';
+      imageUrl = mediaType === 'image' ? url : '';
+      detectedDuration = mediaType === 'video' ? getMp4DurationSeconds(file.path) : null;
+    } else if (hasPreUploaded) {
+      const prePath = path.join(UPLOAD_ROOT, path.basename(cleanPreUrl));
+      if (!fs.existsSync(prePath)) {
+        return res.status(400).json({ success: false, message: 'Uploaded media file expired. Please upload again.' });
+      }
+      const ext = path.extname(prePath).toLowerCase();
+      const preType = ALLOWED_AD_EXTS[ext] || 'video';
+      videoUrl = preType === 'video' ? cleanPreUrl : '';
+      imageUrl = preType === 'image' ? cleanPreUrl : '';
+      detectedDuration = preType === 'video' ? getMp4DurationSeconds(prePath) : null;
     }
 
-    const rewardBytes = rewardBytesInput != null
+    const resolvedOpt = DURATION_OPTIONS[duration_option] ? duration_option : '1m';
+    const policy = DURATION_OPTIONS[resolvedOpt];
+
+    const rawParsed = parseInt(duration ?? duration_seconds, 10);
+    let storedDuration = Number.isFinite(rawParsed) && rawParsed > 0
+      ? Math.min(MAX_AD_SECONDS, rawParsed)
+      : (detectedDuration ? Math.min(MAX_AD_SECONDS, Math.max(1, Math.round(detectedDuration))) : 30);
+    if (detectedDuration && detectedDuration > 0 && detectedDuration <= MAX_AD_SECONDS && (!Number.isFinite(rawParsed) || rawParsed > detectedDuration)) {
+      storedDuration = Math.max(1, Math.round(detectedDuration));
+    }
+
+    const rewardBytes = rewardBytesInput != null && rewardBytesInput !== ''
       ? Math.max(0, parseInt(rewardBytesInput, 10) || 0)
-      : Math.max(0, Math.round((Number(reward_mb) || 15) * 1024 * 1024));
+      : Math.max(0, Math.round((Number(reward_mb ?? 15) || 0) * 1024 * 1024));
 
     const active = is_active === false || is_active === 0 || is_active === '0' ? 0 : 1;
-    const url = `/uploads/ads/${file.filename}`;
-    const videoUrl = mediaType === 'video' ? url : '';
-    const imageUrl = mediaType === 'image' ? url : '';
-    const detectedDuration = mediaType === 'video' ? getMp4DurationSeconds(file.path) : null;
-    const storedDuration = detectedDuration && parsedDuration > detectedDuration ? detectedDuration : parsedDuration;
     const cta = normalizeAdCta(req.body);
 
     const [result] = await db.execute(
@@ -518,7 +556,7 @@ router.post('/ads', adUpload.single('media'), async (req, res) => {
          sponsor_id, approved, is_active, expires_at,
          cta_tier, cta_type, cta_label, cta_target, golden_reward_bytes, golden_reward_minutes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, DATE_ADD(NOW(), INTERVAL ? DAY), ?, ?, ?, ?, ?, ?, NOW())`,
-      [title, description || '', imageUrl, videoUrl, storedDuration, duration_option, rewardBytes,
+      [String(title).trim(), description || '', imageUrl, videoUrl, storedDuration, resolvedOpt, rewardBytes,
        category_id || null, sponsor_id || null, active, policy.days,
        cta.cta_tier, cta.cta_type, cta.cta_label, cta.cta_target, cta.golden_reward_bytes, cta.golden_reward_minutes]
     );
@@ -532,17 +570,27 @@ router.post('/ads', adUpload.single('media'), async (req, res) => {
 
 router.delete('/ads/:id', async (req, res) => {
   const reason = String(req.body?.reason || '').trim();
-  if (reason.length < 5) {
-    return res.status(400).json({ success: false, message: 'Give a reason for removing this ad (at least 5 characters)' });
+  if (reason.length < 3) {
+    return res.status(400).json({ success: false, message: 'Give a short reason for removing this ad (at least 3 characters)' });
   }
   try {
+    const [existing] = await db.execute(
+      'SELECT id, video_url, image_url FROM ads WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      [req.params.id]
+    );
+    if (!existing.length) return res.status(404).json({ success: false, message: 'Ad not found or already removed' });
+
     const [result] = await db.execute(
-      `UPDATE ads SET deleted_at = NOW(), deleted_by = ?, delete_reason = ?, is_active = 0, updated_at = NOW()
+      `UPDATE ads SET deleted_at = NOW(), deleted_by = ?, delete_reason = ?, approved = 0, is_active = 0, updated_at = NOW()
        WHERE id = ? AND deleted_at IS NULL`,
       [req.session?.admin_user?.id || null, reason.slice(0, 500), req.params.id]
     );
     if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Ad not found or already removed' });
-    res.json({ success: true, message: 'Ad removed from customers. It is deleted from the database after 24 hours.' });
+    try {
+      if (existing[0].video_url) removeAdMedia(existing[0].video_url);
+      if (existing[0].image_url) removeAdMedia(existing[0].image_url);
+    } catch (_) {}
+    res.json({ success: true, message: 'Ad removed immediately from customers.' });
   } catch (error) {
     console.error('Ad delete error:', error.message);
     res.status(500).json({ success: false, message: error.message });
@@ -583,7 +631,7 @@ router.put('/ads/:id', async (req, res) => {
       updates.push('approved = ?');
       values.push(body.approved === false || body.approved === 0 || body.approved === '0' ? 0 : 1);
     }
-    if (body.cta_tier !== undefined || body.cta_type !== undefined || body.cta_target !== undefined) {
+    if (body.cta_tier !== undefined || body.cta_type !== undefined || body.cta_target !== undefined || body.cta_reward_mb !== undefined || body.golden_reward_mb !== undefined) {
       const cta = normalizeAdCta(body);
       updates.push('cta_tier = ?', 'cta_type = ?', 'cta_label = ?', 'cta_target = ?', 'golden_reward_bytes = ?', 'golden_reward_minutes = ?');
       values.push(cta.cta_tier, cta.cta_type, cta.cta_label, cta.cta_target, cta.golden_reward_bytes, cta.golden_reward_minutes);

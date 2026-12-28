@@ -505,4 +505,34 @@ describe('Captive portal session resilience & RouterOS connection retry', () => 
         expect(investorVue).toContain('print-investor-report-btn');
         expect(investorVue).toContain('export-investor-csv-btn');
     });
+
+    test('commentsSheet matches next_highbrid UX, admin ad upload uses chunking without 15s timeout, supports Watch+Click MB rewards, and prunes removed demo videos immediately', () => {
+        const dashVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/hotspot/Dashboard.vue'), 'utf8');
+        expect(dashVue).toContain('groupedAdComments');
+        expect(dashVue).toContain('openInlineReply');
+        expect(dashVue).toContain('toggleCommentReplies');
+        expect(dashVue).toContain('reply-comment');
+        expect(dashVue).toContain('ad.cta_reward_mb || ad.reward_mb');
+
+        const campaignsVue = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/views/admin/Campaigns.vue'), 'utf8');
+        expect(campaignsVue).toContain('/admin/business/uploads/chunk');
+        expect(campaignsVue).toContain('timeout: 300000');
+        expect(campaignsVue).toContain('data-testid="ad-watch-reward-mb"');
+        expect(campaignsVue).toContain('data-testid="ad-click-reward-mb"');
+        expect(campaignsVue).toContain('showRemovedAds');
+
+        const businessJs = fs.readFileSync(path.join(REPO_ROOT, 'routes/business.js'), 'utf8');
+        expect(businessJs).toContain("router.post('/uploads/chunk'");
+        expect(businessJs).toContain('removeAdMedia');
+
+        const appApiJs = fs.readFileSync(path.join(REPO_ROOT, 'routes/appApi.js'), 'utf8');
+        expect(appApiJs).toContain("'no-store, private'");
+        expect(appApiJs).not.toContain("'public, max-age=30'");
+
+        const { MAX_AD_SECONDS, normalizeAdCta } = jest.requireActual('../utils/adPolicy');
+        expect(MAX_AD_SECONDS).toBeGreaterThanOrEqual(300);
+        const greenCustom = normalizeAdCta({ cta_tier: 'standard_green', cta_type: 'whatsapp', cta_target: '0712345678', cta_reward_mb: 35 });
+        expect(greenCustom.cta_tier).toBe('standard_green');
+        expect(greenCustom.golden_reward_bytes).toBe(35 * 1024 * 1024);
+    });
 });

@@ -98,8 +98,9 @@ function formatAdForSocialFeed(ad, { likedSet, claimedCtaSet, commentsByAd }) {
     const cta = normalizeAdCta(ad);
     const { effectiveDuration } = resolveEffectiveAdDuration(ad);
     const rewardBytes = Math.max(0, Number(ad.reward_bytes || 0));
-    const goldenBytes = cta.cta_tier === 'golden_orange' ? Math.max(0, Number(cta.golden_reward_bytes || 0)) : 0;
-    const goldenMinutes = cta.cta_tier === 'golden_orange' ? Math.max(0, Number(cta.golden_reward_minutes || 0)) : 0;
+    const goldenBytes = cta.cta_tier !== 'none' ? Math.max(0, Number(cta.golden_reward_bytes || 0)) : 0;
+    const ctaEffectiveBytes = cta.cta_tier !== 'none' ? Math.max(0, Number(cta.golden_reward_bytes || rewardBytes || 0)) : 0;
+    const goldenMinutes = cta.cta_tier !== 'none' ? Math.max(0, Number(cta.golden_reward_minutes || 0)) : 0;
     let ctas = [];
     if (ad.ctas_json) {
         try {
@@ -134,6 +135,7 @@ function formatAdForSocialFeed(ad, { likedSet, claimedCtaSet, commentsByAd }) {
         cta_target: cta.cta_target,
         golden_reward_bytes: goldenBytes,
         golden_reward_mb: Math.round(goldenBytes / (1024 * 1024)),
+        cta_reward_mb: Math.round(ctaEffectiveBytes / (1024 * 1024)),
         golden_reward_minutes: goldenMinutes,
         recent_comments: commentsByAd.get(Number(ad.id)) || []
     };
@@ -386,10 +388,8 @@ exports.triggerAdCta = async (req, res) => {
         }
 
         const isGolden = cta.cta_tier === 'golden_orange';
-        const candidateRewardBytes = isGolden
-            ? Math.max(0, Number(cta.golden_reward_bytes || ad.reward_bytes || 0))
-            : Math.max(0, Number(ad.reward_bytes || 0));
-        const candidateMinutes = isGolden ? Math.max(0, Number(cta.golden_reward_minutes || 0)) : 0;
+        const candidateRewardBytes = Math.max(0, Number(cta.golden_reward_bytes || ad.reward_bytes || 0));
+        const candidateMinutes = Math.max(0, Number(cta.golden_reward_minutes || 0));
 
         let grantedBytes = 0;
         let grantedMinutes = 0;

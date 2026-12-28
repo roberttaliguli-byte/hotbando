@@ -51,7 +51,7 @@ router.get('/feed', async (req, res) => {
                 commentsByAd.set(Number(c.ad_id), list);
             }
         }
-        res.set('Cache-Control', 'public, max-age=30');
+        res.set('Cache-Control', 'no-store, private');
         res.json({
             success: true,
             ads: (ads[0] || []).map(ad => formatAdForSocialFeed(ad, { likedSet, claimedCtaSet: new Set(), commentsByAd }))
@@ -77,7 +77,7 @@ router.get('/packages', async (req, res) => {
              ORDER BY a.golden_reward_bytes DESC, a.reward_bytes DESC
              LIMIT 12`
         );
-        res.set('Cache-Control', 'public, max-age=30');
+        res.set('Cache-Control', 'no-store, private');
         res.json({
             success: true,
             packages: packages || [],
@@ -109,7 +109,7 @@ router.get('/soko/products', async (_req, res) => {
              WHERE is_active = 1
              ORDER BY total_sold DESC, id DESC`
         );
-        res.set('Cache-Control', 'public, max-age=30');
+        res.set('Cache-Control', 'no-store, private');
         res.json({ success: true, products: products || [] });
     } catch (error) {
         console.error('❌ App soko products error:', error);

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../config/database');
 
-const MAX_AD_SECONDS = 45;
+const MAX_AD_SECONDS = 600;
 const MAX_DAILY_AD_REWARD_BYTES = 500 * 1024 * 1024;
 const MAX_AD_WINDOW_BYTES = 500 * 1024 * 1024;
 const AD_COOLDOWN_MINUTES = 20;
@@ -38,11 +38,15 @@ function normalizeAdCta(input = {}) {
             ? (STANDARD_GREEN_TYPES.has(rawType) ? rawType : 'website')
             : null;
 
-    const goldenMB = tier === 'golden_orange'
-        ? Math.max(0, Number(input.golden_reward_mb ?? (input.golden_reward_bytes ? Number(input.golden_reward_bytes) / (1024 * 1024) : 25)) || 0)
-        : 0;
-    const goldenMinutes = tier === 'golden_orange'
-        ? Math.max(0, parseInt(input.golden_reward_minutes ?? 30, 10) || 0)
+    const rawBtnMb = input.cta_reward_mb ?? input.button_reward_mb ?? input.golden_reward_mb;
+    const rawBtnBytes = rawBtnMb !== undefined && rawBtnMb !== null && rawBtnMb !== ''
+        ? Math.max(0, Number(rawBtnMb) || 0) * 1024 * 1024
+        : (input.golden_reward_bytes !== undefined && input.golden_reward_bytes !== null && input.golden_reward_bytes !== ''
+            ? Math.max(0, Number(input.golden_reward_bytes) || 0)
+            : (tier === 'golden_orange' ? 25 * 1024 * 1024 : 0));
+
+    const goldenMinutes = tier !== 'none'
+        ? Math.max(0, parseInt(input.cta_reward_minutes ?? input.golden_reward_minutes ?? (tier === 'golden_orange' ? 30 : 0), 10) || 0)
         : 0;
 
     return {
@@ -50,7 +54,7 @@ function normalizeAdCta(input = {}) {
         cta_type: type,
         cta_label: label || (tier === 'golden_orange' ? 'Nunua / Agiza Sasa' : tier === 'standard_green' ? 'Tembelea Sasa' : null),
         cta_target: target || null,
-        golden_reward_bytes: Math.round(goldenMB * 1024 * 1024),
+        golden_reward_bytes: Math.round(rawBtnBytes),
         golden_reward_minutes: goldenMinutes,
     };
 }
